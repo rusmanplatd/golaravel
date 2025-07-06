@@ -48,7 +48,7 @@ func (e *BaseBroadcastEvent) GetBroadcastName() string {
 // GetBroadcastData returns the data to broadcast
 func (e *BaseBroadcastEvent) GetBroadcastData() map[string]interface{} {
 	if e.BroadcastData == nil {
-		return e.GetData()
+		return e.GetPayload().(map[string]interface{})
 	}
 	return e.BroadcastData
 }
@@ -639,8 +639,8 @@ func (h *WebSocketHandler) handleCustomEvent(conn *websocket.Conn, userID string
 		// Broadcast to other users in the channel
 		event := &BaseBroadcastEvent{
 			BaseEvent: BaseEvent{
-				Name: msg.Event,
-				Data: msg.Data,
+				Name:    msg.Event,
+				Payload: msg.Data,
 			},
 			Channels:    []string{msg.Channel},
 			ShouldBcast: true,
@@ -747,7 +747,7 @@ func NewUserJoinedEvent(userID, userName, channel string) *UserJoinedEvent {
 		BaseBroadcastEvent: &BaseBroadcastEvent{
 			BaseEvent: BaseEvent{
 				Name: "user.joined",
-				Data: map[string]interface{}{
+				Payload: map[string]interface{}{
 					"user_id":   userID,
 					"user_name": userName,
 					"channel":   channel,
@@ -775,7 +775,7 @@ func NewUserLeftEvent(userID, channel string) *UserLeftEvent {
 		BaseBroadcastEvent: &BaseBroadcastEvent{
 			BaseEvent: BaseEvent{
 				Name: "user.left",
-				Data: map[string]interface{}{
+				Payload: map[string]interface{}{
 					"user_id": userID,
 					"channel": channel,
 				},
@@ -803,7 +803,7 @@ func NewMessageSentEvent(messageID, userID, content, channel string) *MessageSen
 		BaseBroadcastEvent: &BaseBroadcastEvent{
 			BaseEvent: BaseEvent{
 				Name: "message.sent",
-				Data: map[string]interface{}{
+				Payload: map[string]interface{}{
 					"message_id": messageID,
 					"user_id":    userID,
 					"content":    content,

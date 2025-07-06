@@ -40,7 +40,32 @@ func NewApplication() (*Application, error) {
 	}
 
 	// Initialize logger
-	appLogger := logger.NewLogger(cfg.Log.Level, cfg.Log.Channel)
+	loggerConfig := &logger.Config{
+		Level:       logger.InfoLevel,
+		Environment: cfg.App.Env,
+		Channels:    make(map[string]logger.ChannelConfig),
+	}
+
+	// Set log level based on config
+	switch cfg.Log.Level {
+	case "debug":
+		loggerConfig.Level = logger.DebugLevel
+	case "info":
+		loggerConfig.Level = logger.InfoLevel
+	case "warn":
+		loggerConfig.Level = logger.WarnLevel
+	case "error":
+		loggerConfig.Level = logger.ErrorLevel
+	case "fatal":
+		loggerConfig.Level = logger.FatalLevel
+	default:
+		loggerConfig.Level = logger.InfoLevel
+	}
+
+	appLogger, err := logger.NewLogger(loggerConfig)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize logger: %w", err)
+	}
 
 	// Create container
 	cont := container.NewContainer()

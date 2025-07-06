@@ -2,8 +2,6 @@ package resources
 
 import (
 	"github.com/gin-gonic/gin"
-	
-	"github.com/rusman-plat-d/golaravel/app/models"
 )
 
 // UserResource transforms model data for API responses
@@ -21,7 +19,7 @@ type UserResource struct {
 func (r *UserResource) Transform(model interface{}) map[string]interface{} {
 	// Type assertion - replace with your actual model type
 	// m := model.(*models.YourModel)
-	
+
 	return map[string]interface{}{
 		"id":          "example-id",
 		"name":        "example-name",

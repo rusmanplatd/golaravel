@@ -533,8 +533,10 @@ func (m *BaseModel) HasOne(related Model, foreignKey, localKey string) *HasOneRe
 	}
 
 	return &HasOneRelation{
-		parent:     m,
-		related:    related,
+		BaseRelation: &BaseRelation{
+			parent:  m,
+			related: related,
+		},
 		foreignKey: foreignKey,
 		localKey:   localKey,
 	}
@@ -550,8 +552,10 @@ func (m *BaseModel) HasMany(related Model, foreignKey, localKey string) *HasMany
 	}
 
 	return &HasManyRelation{
-		parent:     m,
-		related:    related,
+		BaseRelation: &BaseRelation{
+			parent:  m,
+			related: related,
+		},
 		foreignKey: foreignKey,
 		localKey:   localKey,
 	}
@@ -567,8 +571,11 @@ func (m *BaseModel) BelongsTo(related Model, foreignKey, ownerKey string) *Belon
 	}
 
 	return &BelongsToRelation{
+		BaseRelation: &BaseRelation{
+			parent:  m,
+			related: related,
+		},
 		child:      m,
-		related:    related,
 		foreignKey: foreignKey,
 		ownerKey:   ownerKey,
 	}
@@ -588,8 +595,10 @@ func (m *BaseModel) BelongsToMany(related Model, table, foreignPivotKey, related
 	}
 
 	return &BelongsToManyRelation{
-		parent:          m,
-		related:         related,
+		BaseRelation: &BaseRelation{
+			parent:  m,
+			related: related,
+		},
 		table:           table,
 		foreignPivotKey: foreignPivotKey,
 		relatedPivotKey: relatedPivotKey,
@@ -617,8 +626,10 @@ func (m *BaseModel) HasManyThrough(related, through Model, firstKey, secondKey, 
 	}
 
 	return &HasManyThroughRelation{
-		parent:         m,
-		related:        related,
+		BaseRelation: &BaseRelation{
+			parent:  m,
+			related: related,
+		},
 		through:        through,
 		firstKey:       firstKey,
 		secondKey:      secondKey,
@@ -637,6 +648,9 @@ func (m *BaseModel) MorphTo(name, typeColumn, idColumn string) *MorphToRelation 
 	}
 
 	return &MorphToRelation{
+		BaseRelation: &BaseRelation{
+			parent: m,
+		},
 		child:      m,
 		name:       name,
 		typeColumn: typeColumn,
@@ -654,8 +668,10 @@ func (m *BaseModel) MorphOne(related Model, name, typeColumn, idColumn string) *
 	}
 
 	return &MorphOneRelation{
-		parent:     m,
-		related:    related,
+		BaseRelation: &BaseRelation{
+			parent:  m,
+			related: related,
+		},
 		name:       name,
 		typeColumn: typeColumn,
 		idColumn:   idColumn,
@@ -672,8 +688,10 @@ func (m *BaseModel) MorphMany(related Model, name, typeColumn, idColumn string) 
 	}
 
 	return &MorphManyRelation{
-		parent:     m,
-		related:    related,
+		BaseRelation: &BaseRelation{
+			parent:  m,
+			related: related,
+		},
 		name:       name,
 		typeColumn: typeColumn,
 		idColumn:   idColumn,
@@ -693,8 +711,10 @@ func (m *BaseModel) MorphToMany(related Model, name, table, foreignPivotKey, rel
 	}
 
 	return &MorphToManyRelation{
-		parent:          m,
-		related:         related,
+		BaseRelation: &BaseRelation{
+			parent:  m,
+			related: related,
+		},
 		name:            name,
 		table:           table,
 		foreignPivotKey: foreignPivotKey,
@@ -717,14 +737,18 @@ func (m *BaseModel) MorphedByMany(related Model, name, table, foreignPivotKey, r
 	}
 
 	return &MorphedByManyRelation{
-		parent:          m,
-		related:         related,
-		name:            name,
-		table:           table,
-		foreignPivotKey: foreignPivotKey,
-		relatedPivotKey: relatedPivotKey,
-		morphType:       name + "_type",
-		morphClass:      reflect.TypeOf(related).Elem().Name(),
+		MorphToManyRelation: &MorphToManyRelation{
+			BaseRelation: &BaseRelation{
+				parent:  m,
+				related: related,
+			},
+			name:            name,
+			table:           table,
+			foreignPivotKey: foreignPivotKey,
+			relatedPivotKey: relatedPivotKey,
+			morphType:       name + "_type",
+			morphClass:      reflect.TypeOf(related).Elem().Name(),
+		},
 	}
 }
 
@@ -820,24 +844,8 @@ func (s StringArray) Value() (driver.Value, error) {
 	return json.Marshal(s)
 }
 
-// Scope represents a query scope
-type Scope func(*Builder) *Builder
-
 // ScopeFunc represents a scope function
 type ScopeFunc func(*Builder) *Builder
-
-// GlobalScope represents a global scope
-type GlobalScope interface {
-	Apply(*Builder) *Builder
-}
-
-// SoftDeleteScope implements soft delete global scope
-type SoftDeleteScope struct{}
-
-// Apply applies the soft delete scope
-func (s *SoftDeleteScope) Apply(builder *Builder) *Builder {
-	return builder.WhereNull("deleted_at")
-}
 
 // ModelScope represents model-specific scopes
 type ModelScope interface {

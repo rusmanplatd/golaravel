@@ -18,7 +18,7 @@ type Repository interface {
 	FindWhere(condition string, args []interface{}, entities interface{}) error
 	Count(entity interface{}) (int64, error)
 	Exists(id string, entity interface{}) (bool, error)
-	Paginate(cursor string, limit int, entities interface{}) (*PaginationResult, error)
+	Paginate(cursor string, limit int, entities interface{}) (*CursorPaginationResult, error)
 }
 
 // BaseRepository provides common database operations
@@ -76,7 +76,7 @@ func (r *BaseRepository) Exists(id string, entity interface{}) (bool, error) {
 }
 
 // Paginate implements cursor-based pagination using ULID ordering
-func (r *BaseRepository) Paginate(cursor string, limit int, entities interface{}) (*PaginationResult, error) {
+func (r *BaseRepository) Paginate(cursor string, limit int, entities interface{}) (*CursorPaginationResult, error) {
 	if limit <= 0 {
 		limit = 10
 	}
@@ -117,10 +117,11 @@ func (r *BaseRepository) Paginate(cursor string, limit int, entities interface{}
 		count = limit
 	}
 
-	result := &PaginationResult{
+	result := &CursorPaginationResult{
 		Data:    entities,
 		HasMore: hasMore,
 		Count:   count,
+		PerPage: limit,
 	}
 
 	// Set next cursor if there are more records
@@ -143,7 +144,7 @@ func (r *BaseRepository) Paginate(cursor string, limit int, entities interface{}
 }
 
 // PaginateWithOrder implements cursor-based pagination with custom ordering
-func (r *BaseRepository) PaginateWithOrder(cursor string, limit int, orderBy string, entities interface{}) (*PaginationResult, error) {
+func (r *BaseRepository) PaginateWithOrder(cursor string, limit int, orderBy string, entities interface{}) (*CursorPaginationResult, error) {
 	if limit <= 0 {
 		limit = 10
 	}
@@ -189,10 +190,11 @@ func (r *BaseRepository) PaginateWithOrder(cursor string, limit int, orderBy str
 		count = limit
 	}
 
-	result := &PaginationResult{
+	result := &CursorPaginationResult{
 		Data:    entities,
 		HasMore: hasMore,
 		Count:   count,
+		PerPage: limit,
 	}
 
 	// Set cursors

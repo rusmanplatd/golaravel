@@ -530,8 +530,8 @@ func RelatedFactory(factoryName string, registry *FactoryRegistry) func() interf
 	}
 }
 
-// HasMany creates multiple related models
-func HasMany(factoryName string, count int, registry *FactoryRegistry) func() interface{} {
+// HasManyFactory creates multiple related models
+func HasManyFactory(factoryName string, count int, registry *FactoryRegistry) func() interface{} {
 	return func() interface{} {
 		var results []interface{}
 		for i := 0; i < count; i++ {

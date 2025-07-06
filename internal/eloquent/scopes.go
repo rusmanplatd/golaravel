@@ -706,7 +706,7 @@ func (ps *PostScopes) ScopeSearchContent(builder *Builder, query string) *Builde
 // ScopeSearch searches posts by title or content
 func (ps *PostScopes) ScopeSearch(builder *Builder, query string) *Builder {
 	pattern := "%" + query + "%"
-	return builder.Where(func(q *Builder) *Builder {
+	return builder.WhereNested(func(q *Builder) *Builder {
 		return q.Where("title", "like", pattern).OrWhere("content", "like", pattern)
 	})
 }

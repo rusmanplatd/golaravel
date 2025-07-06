@@ -278,6 +278,21 @@ func (e *BaseBroadcastEvent) GetEventName() string {
 	return e.EventName
 }
 
+// GetName returns the event name (for internal/events.Event interface compatibility)
+func (e *BaseBroadcastEvent) GetName() string {
+	return e.EventName
+}
+
+// GetPayload returns the event data (for internal/events.Event interface compatibility)
+func (e *BaseBroadcastEvent) GetPayload() interface{} {
+	return e.Data
+}
+
+// GetTimestamp returns the current time (for internal/events.Event interface compatibility)
+func (e *BaseBroadcastEvent) GetTimestamp() time.Time {
+	return time.Now()
+}
+
 // GetChannels returns the channels to broadcast to
 func (e *BaseBroadcastEvent) GetChannels() []string {
 	return e.Channels

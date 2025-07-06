@@ -14,6 +14,7 @@ type EmailServiceInterface interface {
 	SendEmailVerificationEmail(to, token, verificationURL string) error
 	SendWelcomeEmail(to, name string) error
 	SendPasswordChangedEmail(to, name string) error
+	SendHTML(to, subject, body string) error
 }
 
 // EmailService implements email functionality
@@ -211,6 +212,11 @@ func (s *EmailService) SendPasswordChangedEmail(to, name string) error {
 </html>
 `, name)
 
+	return s.sendEmail(to, subject, body)
+}
+
+// SendHTML sends a custom HTML email
+func (s *EmailService) SendHTML(to, subject, body string) error {
 	return s.sendEmail(to, subject, body)
 }
 

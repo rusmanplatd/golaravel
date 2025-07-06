@@ -563,11 +563,11 @@ func (k *HTTPKernel) CreateParameterizedMiddleware(name string, parameters ...in
 		if len(parameters) >= 2 {
 			if requests, ok := parameters[0].(int); ok {
 				if minutes, ok := parameters[1].(int); ok {
-					return middleware.RateLimitMiddleware(requests, minutes)
+					return middleware.RateLimitMiddleware(float64(requests), minutes)
 				}
 			}
 		}
-		return middleware.RateLimitMiddleware(60, 60) // Default
+		return middleware.RateLimitMiddleware(60.0, 60) // Default
 
 	case "cache":
 		if len(parameters) >= 1 {
@@ -627,7 +627,8 @@ func (k *HTTPKernel) ParseMiddlewareString(middlewareStr string) gin.HandlerFunc
 
 // parseInt attempts to parse a string as an integer
 func parseInt(s string) *int {
-	if val := 0; fmt.Sscanf(s, "%d", &val) == 1 {
+	var val int
+	if n, err := fmt.Sscanf(s, "%d", &val); n == 1 && err == nil {
 		return &val
 	}
 	return nil

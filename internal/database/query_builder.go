@@ -614,9 +614,13 @@ func (qb *QueryBuilder) Paginate(page, perPage int) (*PaginationResult, error) {
 	}
 
 	return &PaginationResult{
-		Data:    results,
-		HasMore: page < lastPage,
-		Count:   int(total),
+		Data:        results,
+		CurrentPage: page,
+		PerPage:     perPage,
+		Total:       total,
+		LastPage:    lastPage,
+		From:        offset + 1,
+		To:          offset + perPage,
 	}, nil
 }
 

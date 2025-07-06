@@ -15,7 +15,7 @@ import (
 	"github.com/tdewolff/minify/v2/css"
 	"github.com/tdewolff/minify/v2/html"
 	"github.com/tdewolff/minify/v2/js"
-	"github.com/tdewolff/minify/v2/json"
+	minifyJson "github.com/tdewolff/minify/v2/json"
 )
 
 // RedirectIfAuthenticated redirects authenticated users away from guest-only routes
@@ -96,7 +96,7 @@ func MinifyResponseMiddleware() gin.HandlerFunc {
 	m.AddFunc("text/css", css.Minify)
 	m.AddFunc("text/html", html.Minify)
 	m.AddFunc("application/javascript", js.Minify)
-	m.AddFunc("application/json", json.Minify)
+	m.AddFunc("application/json", minifyJson.Minify)
 
 	return func(c *gin.Context) {
 		// Create a custom response writer
@@ -286,52 +286,6 @@ func ValidateContentTypeMiddleware() gin.HandlerFunc {
 	}
 }
 
-// ConvertEmptyStringsToNull converts empty strings to null in JSON requests
-func ConvertEmptyStringsToNull() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// Only process JSON requests
-		contentType := c.GetHeader("Content-Type")
-		if !strings.Contains(contentType, "application/json") {
-			c.Next()
-			return
-		}
-
-		// Read request body
-		body, err := c.GetRawData()
-		if err != nil {
-			c.Next()
-			return
-		}
-
-		// Parse JSON
-		var data interface{}
-		if err := json.Unmarshal(body, &data); err != nil {
-			// Restore original body if parsing fails
-			c.Request.Body = io.NopCloser(bytes.NewBuffer(body))
-			c.Next()
-			return
-		}
-
-		// Convert empty strings to nil
-		convertedData := convertEmptyStrings(data)
-
-		// Marshal back to JSON
-		convertedBody, err := json.Marshal(convertedData)
-		if err != nil {
-			// Restore original body if marshaling fails
-			c.Request.Body = io.NopCloser(bytes.NewBuffer(body))
-			c.Next()
-			return
-		}
-
-		// Replace request body
-		c.Request.Body = io.NopCloser(bytes.NewBuffer(convertedBody))
-		c.Request.ContentLength = int64(len(convertedBody))
-
-		c.Next()
-	}
-}
-
 // Helper types and functions
 
 type minifyResponseWriter struct {
@@ -379,31 +333,6 @@ func generateETag(path string) string {
 	// Simple ETag generation based on path and current time
 	// In production, you might want to use content hash
 	return fmt.Sprintf(`"%x"`, time.Now().Unix())
-}
-
-// convertEmptyStrings recursively converts empty strings to nil
-func convertEmptyStrings(data interface{}) interface{} {
-	switch v := data.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		return v
-	case map[string]interface{}:
-		result := make(map[string]interface{})
-		for key, value := range v {
-			result[key] = convertEmptyStrings(value)
-		}
-		return result
-	case []interface{}:
-		result := make([]interface{}, len(v))
-		for i, value := range v {
-			result[i] = convertEmptyStrings(value)
-		}
-		return result
-	default:
-		return v
-	}
 }
 
 // RoleMiddleware checks if user has a specific role
@@ -454,58 +383,6 @@ func PermissionMiddleware(requiredPermission string) gin.HandlerFunc {
 			c.JSON(http.StatusForbidden, gin.H{
 				"error":               "Insufficient permissions",
 				"required_permission": requiredPermission,
-			})
-			c.Abort()
-			return
-		}
-
-		c.Next()
-	}
-}
-
-// RequireActiveUser ensures the user account is active
-func RequireActiveUser() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// Get user from context (set by auth middleware)
-		user, exists := c.Get("user")
-		if !exists {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Authentication required",
-			})
-			c.Abort()
-			return
-		}
-
-		// Check if user is active (this would depend on your user model)
-		if !isUserActive(user) {
-			c.JSON(http.StatusForbidden, gin.H{
-				"error": "Account is not active",
-			})
-			c.Abort()
-			return
-		}
-
-		c.Next()
-	}
-}
-
-// RequireEmailVerification ensures the user's email is verified
-func RequireEmailVerification() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// Get user from context (set by auth middleware)
-		user, exists := c.Get("user")
-		if !exists {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Authentication required",
-			})
-			c.Abort()
-			return
-		}
-
-		// Check if email is verified (this would depend on your user model)
-		if !isEmailVerified(user) {
-			c.JSON(http.StatusForbidden, gin.H{
-				"error": "Email verification required",
 			})
 			c.Abort()
 			return

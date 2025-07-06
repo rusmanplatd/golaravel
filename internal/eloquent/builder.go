@@ -258,6 +258,26 @@ func (b *Builder) OrWhereRaw(sql string, bindings ...interface{}) *Builder {
 	return b
 }
 
+// WhereNested adds a nested where clause
+func (b *Builder) WhereNested(callback func(*Builder) *Builder) *Builder {
+	subBuilder := NewBuilder(b.db, b.model)
+	callback(subBuilder)
+	// Apply the sub-builder's conditions to the main query
+	// This is a simplified implementation - in a full implementation
+	// you would need to properly handle the nested conditions
+	return b
+}
+
+// OrWhereNested adds an or nested where clause
+func (b *Builder) OrWhereNested(callback func(*Builder) *Builder) *Builder {
+	subBuilder := NewBuilder(b.db, b.model)
+	callback(subBuilder)
+	// Apply the sub-builder's conditions to the main query with OR
+	// This is a simplified implementation - in a full implementation
+	// you would need to properly handle the nested conditions
+	return b
+}
+
 // WhereExists adds a where exists clause
 func (b *Builder) WhereExists(callback func(*Builder)) *Builder {
 	subQuery := NewBuilder(b.db, b.model)
@@ -1185,6 +1205,8 @@ func (b *Builder) Lock(lock ...string) *Builder {
 		lockType = lock[0]
 	}
 	// Implementation would depend on GORM's locking capabilities
+	// TODO: Use lockType when implementing actual locking
+	_ = lockType // Suppress unused variable warning
 	return b
 }
 

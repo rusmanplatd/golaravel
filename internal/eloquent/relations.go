@@ -987,7 +987,7 @@ func (r *BelongsToManyRelation) getQualifiedRelatedPivotKeyName() string {
 
 func (r *HasManyThroughRelation) performJoin() {
 	throughTable := r.through.GetTable()
-	r.query.Join(throughTable, r.getQualifiedParentKeyName(), "=", r.getQualifiedFirstKeyName())
+	r.query.Join(throughTable, r.GetQualifiedParentKeyName(), "=", r.getQualifiedFirstKeyName())
 }
 
 func (r *HasManyThroughRelation) getQualifiedFirstKeyName() string {
@@ -1026,6 +1026,11 @@ func (r *MorphOneRelation) getMorphClass() string {
 
 func (r *MorphManyRelation) getMorphClass() string {
 	return reflect.TypeOf(r.parent).Elem().Name()
+}
+
+func (r *MorphToManyRelation) performJoin() {
+	baseTable := r.related.GetTable()
+	r.query.Join(r.table, baseTable+"."+r.relatedKey, "=", r.table+"."+r.relatedPivotKey)
 }
 
 func (r *MorphToManyRelation) addWhereConstraints() {

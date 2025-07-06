@@ -254,7 +254,7 @@ func (rl *RelationshipLoader) executeRelationQuery(rel *Relationship, dest inter
 
 // loadBelongsTo loads a belongs-to relationship
 func (rl *RelationshipLoader) loadBelongsTo(rel *Relationship, query *QueryBuilder, dest interface{}) error {
-	foreignKeyValue := getFieldValue(rl.parentModel, rel.ForeignKey)
+	foreignKeyValue := getModelFieldValue(rl.parentModel, rel.ForeignKey)
 	if foreignKeyValue == nil {
 		return nil // No foreign key value, return empty result
 	}
@@ -264,7 +264,7 @@ func (rl *RelationshipLoader) loadBelongsTo(rel *Relationship, query *QueryBuild
 
 // loadHasOne loads a has-one relationship
 func (rl *RelationshipLoader) loadHasOne(rel *Relationship, query *QueryBuilder, dest interface{}) error {
-	localKeyValue := getFieldValue(rl.parentModel, rel.LocalKey)
+	localKeyValue := getModelFieldValue(rl.parentModel, rel.LocalKey)
 	if localKeyValue == nil {
 		return nil
 	}
@@ -274,7 +274,7 @@ func (rl *RelationshipLoader) loadHasOne(rel *Relationship, query *QueryBuilder,
 
 // loadHasMany loads a has-many relationship
 func (rl *RelationshipLoader) loadHasMany(rel *Relationship, query *QueryBuilder, dest interface{}) error {
-	localKeyValue := getFieldValue(rl.parentModel, rel.LocalKey)
+	localKeyValue := getModelFieldValue(rl.parentModel, rel.LocalKey)
 	if localKeyValue == nil {
 		return nil
 	}
@@ -284,101 +284,83 @@ func (rl *RelationshipLoader) loadHasMany(rel *Relationship, query *QueryBuilder
 
 // loadManyToMany loads a many-to-many relationship
 func (rl *RelationshipLoader) loadManyToMany(rel *Relationship, query *QueryBuilder, dest interface{}) error {
-	localKeyValue := getFieldValue(rl.parentModel, "ID")
+	localKeyValue := getModelFieldValue(rl.parentModel, "ID")
 	if localKeyValue == nil {
 		return nil
 	}
 
-	// Get the table name for the related model
+	// Join with pivot table
+	pivotTable := rel.PivotTable
 	relatedTable := getTableName(rel.RelatedModel)
+	query = query.Join(pivotTable, fmt.Sprintf("%s.%s", pivotTable, rel.LocalKey), "=", fmt.Sprintf("%s.id", relatedTable))
 
-	// Build the many-to-many query with pivot table
-	queryBuilder := query.
-		Join(rel.PivotTable, fmt.Sprintf("%s.id", relatedTable), "=", fmt.Sprintf("%s.%s", rel.PivotTable, rel.LocalKey)).
-		Where(fmt.Sprintf("%s.%s", rel.PivotTable, rel.ForeignKey), "=", localKeyValue)
-
-	// Add pivot fields to select if specified
-	if len(rel.PivotFields) > 0 {
-		selectFields := []string{fmt.Sprintf("%s.*", relatedTable)}
-		for _, field := range rel.PivotFields {
-			selectFields = append(selectFields, fmt.Sprintf("%s.%s as pivot_%s", rel.PivotTable, field, field))
-		}
-		queryBuilder = queryBuilder.Select(selectFields...)
-	}
-
-	return queryBuilder.Get(dest)
+	return query.Where(fmt.Sprintf("%s.%s", pivotTable, rel.ForeignKey), "=", localKeyValue).Get(dest)
 }
 
 // loadMorphTo loads a polymorphic belongs-to relationship
 func (rl *RelationshipLoader) loadMorphTo(rel *Relationship, query *QueryBuilder, dest interface{}) error {
-	morphTypeValue := getFieldValue(rl.parentModel, rel.MorphType)
-	morphIDValue := getFieldValue(rl.parentModel, rel.MorphID)
+	morphTypeValue := getModelFieldValue(rl.parentModel, rel.MorphType)
+	morphIDValue := getModelFieldValue(rl.parentModel, rel.MorphID)
 
 	if morphTypeValue == nil || morphIDValue == nil {
 		return nil
 	}
 
-	// This would need a registry of morph types to models
-	// For now, we'll implement a basic version
-	morphType, ok := morphTypeValue.(string)
-	if !ok {
-		return fmt.Errorf("morph type must be a string")
+	// Get the model for the morph type
+	morphModel := getMorphModel(morphTypeValue.(string))
+	if morphModel == nil {
+		return fmt.Errorf("unknown morph type: %s", morphTypeValue)
 	}
 
-	// You would need to register morph types with their corresponding models
-	// This is a simplified implementation
-	relatedModel := getMorphModel(morphType)
-	if relatedModel == nil {
-		return fmt.Errorf("unknown morph type: %s", morphType)
-	}
-
-	return NewQueryBuilder(rl.db, relatedModel).Where("id", "=", morphIDValue).First(dest)
+	// Create query for the specific morph model
+	morphQuery := NewQueryBuilder(rl.db, morphModel)
+	return morphQuery.Where("id", "=", morphIDValue).First(dest)
 }
 
 // loadMorphOne loads a polymorphic has-one relationship
 func (rl *RelationshipLoader) loadMorphOne(rel *Relationship, query *QueryBuilder, dest interface{}) error {
-	localKeyValue := getFieldValue(rl.parentModel, "ID")
+	localKeyValue := getModelFieldValue(rl.parentModel, "ID")
 	if localKeyValue == nil {
 		return nil
 	}
 
-	modelType := getModelName(rl.parentModel)
+	morphClass := getModelName(rl.parentModel)
 
-	return query.
-		Where(rel.MorphType, "=", modelType).
+	return query.Where(rel.MorphType, "=", morphClass).
 		Where(rel.MorphID, "=", localKeyValue).
 		First(dest)
 }
 
 // loadMorphMany loads a polymorphic has-many relationship
 func (rl *RelationshipLoader) loadMorphMany(rel *Relationship, query *QueryBuilder, dest interface{}) error {
-	localKeyValue := getFieldValue(rl.parentModel, "ID")
+	localKeyValue := getModelFieldValue(rl.parentModel, "ID")
 	if localKeyValue == nil {
 		return nil
 	}
 
-	modelType := getModelName(rl.parentModel)
+	morphClass := getModelName(rl.parentModel)
 
-	return query.
-		Where(rel.MorphType, "=", modelType).
+	return query.Where(rel.MorphType, "=", morphClass).
 		Where(rel.MorphID, "=", localKeyValue).
 		Get(dest)
 }
 
 // loadMorphToMany loads a polymorphic many-to-many relationship
 func (rl *RelationshipLoader) loadMorphToMany(rel *Relationship, query *QueryBuilder, dest interface{}) error {
-	localKeyValue := getFieldValue(rl.parentModel, "ID")
+	localKeyValue := getModelFieldValue(rl.parentModel, "ID")
 	if localKeyValue == nil {
 		return nil
 	}
 
-	modelType := getModelName(rl.parentModel)
-	relatedTable := getTableName(rel.RelatedModel)
+	morphClass := getModelName(rl.parentModel)
+	pivotTable := rel.PivotTable
 
-	return query.
-		Join(rel.PivotTable, fmt.Sprintf("%s.id", relatedTable), "=", fmt.Sprintf("%s.%s", rel.PivotTable, rel.LocalKey)).
-		Where(fmt.Sprintf("%s.%s", rel.PivotTable, rel.MorphType), "=", modelType).
-		Where(fmt.Sprintf("%s.%s", rel.PivotTable, rel.MorphID), "=", localKeyValue).
+	// Join with pivot table
+	relatedTable := getTableName(rel.RelatedModel)
+	query = query.Join(pivotTable, fmt.Sprintf("%s.%s", pivotTable, rel.LocalKey), "=", fmt.Sprintf("%s.id", relatedTable))
+
+	return query.Where(fmt.Sprintf("%s.%s", pivotTable, rel.ForeignKey), "=", localKeyValue).
+		Where(fmt.Sprintf("%s.%s", pivotTable, rel.MorphType), "=", morphClass).
 		Get(dest)
 }
 
@@ -399,12 +381,12 @@ func NewRelationshipAttacher(db *gorm.DB, parentModel interface{}) *Relationship
 // Attach attaches a model to a many-to-many relationship
 func (ra *RelationshipAttacher) Attach(relationship *Relationship, relatedID interface{}, pivotData ...map[string]interface{}) error {
 	if relationship.Type != ManyToMany && relationship.Type != MorphToMany {
-		return fmt.Errorf("attach can only be used with many-to-many relationships")
+		return fmt.Errorf("attach is only supported for many-to-many relationships")
 	}
 
-	parentID := getFieldValue(ra.parentModel, "ID")
+	parentID := getModelFieldValue(ra.parentModel, "ID")
 	if parentID == nil {
-		return fmt.Errorf("parent model must have an ID")
+		return fmt.Errorf("parent model has no ID")
 	}
 
 	// Prepare pivot data
@@ -457,12 +439,12 @@ func (ra *RelationshipAttacher) Attach(relationship *Relationship, relatedID int
 // Detach detaches a model from a many-to-many relationship
 func (ra *RelationshipAttacher) Detach(relationship *Relationship, relatedIDs ...interface{}) error {
 	if relationship.Type != ManyToMany && relationship.Type != MorphToMany {
-		return fmt.Errorf("detach can only be used with many-to-many relationships")
+		return fmt.Errorf("detach is only supported for many-to-many relationships")
 	}
 
-	parentID := getFieldValue(ra.parentModel, "ID")
+	parentID := getModelFieldValue(ra.parentModel, "ID")
 	if parentID == nil {
-		return fmt.Errorf("parent model must have an ID")
+		return fmt.Errorf("parent model has no ID")
 	}
 
 	query := ra.db.Table(relationship.PivotTable).Where(relationship.ForeignKey, parentID)
@@ -484,7 +466,12 @@ func (ra *RelationshipAttacher) Detach(relationship *Relationship, relatedIDs ..
 // Sync synchronizes a many-to-many relationship
 func (ra *RelationshipAttacher) Sync(relationship *Relationship, relatedIDs []interface{}, pivotData ...map[string]interface{}) error {
 	if relationship.Type != ManyToMany && relationship.Type != MorphToMany {
-		return fmt.Errorf("sync can only be used with many-to-many relationships")
+		return fmt.Errorf("sync is only supported for many-to-many relationships")
+	}
+
+	parentID := getModelFieldValue(ra.parentModel, "ID")
+	if parentID == nil {
+		return fmt.Errorf("parent model has no ID")
 	}
 
 	// Start transaction
@@ -512,7 +499,7 @@ func (ra *RelationshipAttacher) Toggle(relationship *Relationship, relatedIDs []
 		return fmt.Errorf("toggle can only be used with many-to-many relationships")
 	}
 
-	parentID := getFieldValue(ra.parentModel, "ID")
+	parentID := getModelFieldValue(ra.parentModel, "ID")
 	if parentID == nil {
 		return fmt.Errorf("parent model must have an ID")
 	}
@@ -602,8 +589,8 @@ func getTableName(model interface{}) string {
 	return strings.ToLower(modelName) + "s"
 }
 
-// getFieldValue gets a field value from a model using reflection
-func getFieldValue(model interface{}, fieldName string) interface{} {
+// getModelFieldValue gets a field value from a model using reflection
+func getModelFieldValue(model interface{}, fieldName string) interface{} {
 	modelValue := reflect.ValueOf(model)
 	if modelValue.Kind() == reflect.Ptr {
 		modelValue = modelValue.Elem()

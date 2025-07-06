@@ -267,3 +267,60 @@ func NewUserDeactivated(user *models.User, deactivatedBy, reason string) *UserDe
 		Reason:        reason,
 	}
 }
+
+// UserRegistered event is fired when a new user registers
+type UserRegistered struct {
+	*BaseEvent
+	User *models.User `json:"user"`
+}
+
+// NewUserRegistered creates a new UserRegistered event
+func NewUserRegistered(user *models.User) *UserRegistered {
+	return &UserRegistered{
+		BaseEvent: NewBaseEvent("user.registered", map[string]interface{}{
+			"user": user,
+		}),
+		User: user,
+	}
+}
+
+// UserLoggedIn event is fired when a user logs in
+type UserLoggedIn struct {
+	*BaseEvent
+	User      *models.User `json:"user"`
+	IPAddress string       `json:"ip_address"`
+	UserAgent string       `json:"user_agent"`
+}
+
+// NewUserLoggedIn creates a new UserLoggedIn event
+func NewUserLoggedIn(user *models.User, ipAddress, userAgent string) *UserLoggedIn {
+	return &UserLoggedIn{
+		BaseEvent: NewBaseEvent("user.logged_in", map[string]interface{}{
+			"user":       user,
+			"ip_address": ipAddress,
+			"user_agent": userAgent,
+		}),
+		User:      user,
+		IPAddress: ipAddress,
+		UserAgent: userAgent,
+	}
+}
+
+// UserPasswordResetRequested event is fired when a user requests a password reset
+type UserPasswordResetRequested struct {
+	*BaseEvent
+	User  *models.User `json:"user"`
+	Token string       `json:"token"`
+}
+
+// NewUserPasswordResetRequested creates a new UserPasswordResetRequested event
+func NewUserPasswordResetRequested(user *models.User, token string) *UserPasswordResetRequested {
+	return &UserPasswordResetRequested{
+		BaseEvent: NewBaseEvent("user.password_reset_requested", map[string]interface{}{
+			"user":  user,
+			"token": token,
+		}),
+		User:  user,
+		Token: token,
+	}
+}
