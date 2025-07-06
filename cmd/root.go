@@ -40,6 +40,7 @@ func init() {
 	rootCmd.AddCommand(queueCmd)
 	rootCmd.AddCommand(dbCmd)
 	rootCmd.AddCommand(viewCmd)
+	rootCmd.AddCommand(notificationCmd)
 }
 
 // getVerbose returns whether verbose mode is enabled

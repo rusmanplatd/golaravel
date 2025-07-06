@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rusman-plat-d/golaravel/app/facades"
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/notifications/channels"
 	"github.com/rusman-plat-d/golaravel/internal/response"
 )
 
@@ -236,21 +238,20 @@ func (c *NotificationController) Delete(ctx *gin.Context) {
 	})
 }
 
-// SendNotification sends a notification to a user (admin only)
+// SendNotification sends a notification using the new notification system
 // POST /api/notifications/send
 func (c *NotificationController) SendNotification(ctx *gin.Context) {
 	var request struct {
-		UserID     string                  `json:"user_id" binding:"required"`
-		Title      string                  `json:"title" binding:"required"`
-		Message    string                  `json:"message" binding:"required"`
-		Type       models.NotificationType `json:"type"`
-		Data       map[string]interface{}  `json:"data,omitempty"`
-		Channel    string                  `json:"channel,omitempty"`
-		ActionURL  string                  `json:"action_url,omitempty"`
-		ActionText string                  `json:"action_text,omitempty"`
-		IconURL    string                  `json:"icon_url,omitempty"`
-		Priority   int                     `json:"priority,omitempty"`
-		ExpiresAt  *time.Time              `json:"expires_at,omitempty"`
+		RecipientID  string                 `json:"recipient_id" binding:"required"`
+		Title        string                 `json:"title" binding:"required"`
+		Message      string                 `json:"message" binding:"required"`
+		Type         string                 `json:"type"`
+		Data         map[string]interface{} `json:"data,omitempty"`
+		Channels     []string               `json:"channels,omitempty"`
+		Priority     int                    `json:"priority,omitempty"`
+		SendNow      bool                   `json:"send_now,omitempty"`
+		Email        string                 `json:"email,omitempty"`
+		SlackChannel string                 `json:"slack_channel,omitempty"`
 	}
 
 	if err := ctx.ShouldBindJSON(&request); err != nil {
@@ -260,51 +261,76 @@ func (c *NotificationController) SendNotification(ctx *gin.Context) {
 
 	// Set default type if not provided
 	if request.Type == "" {
-		request.Type = models.NotificationTypeInfo
+		request.Type = "info"
 	}
 
-	notification := &models.Notification{
-		UserID:     request.UserID,
-		Title:      request.Title,
-		Message:    request.Message,
-		Type:       request.Type,
-		Status:     models.NotificationStatusUnread,
-		Data:       request.Data,
-		Channel:    request.Channel,
-		ActionURL:  request.ActionURL,
-		ActionText: request.ActionText,
-		IconURL:    request.IconURL,
-		Priority:   request.Priority,
-		ExpiresAt:  request.ExpiresAt,
+	// Build recipient using the facade
+	recipient := facades.Notification().NewRecipient(request.RecipientID)
+	if request.Email != "" {
+		recipient = recipient.WithEmail(request.Email)
+	}
+	if request.SlackChannel != "" {
+		recipient = recipient.WithSlack(request.SlackChannel)
 	}
 
-	err := c.notificationService.Send(ctx, notification)
+	// Build notification
+	notification := facades.Notification().NewNotification(request.Type).
+		WithTitle(request.Title).
+		WithMessage(request.Message).
+		WithPriority(request.Priority)
+
+	// Add data if provided
+	if request.Data != nil {
+		notification = notification.WithAllData(request.Data)
+	}
+
+	// Add channels if specified
+	if len(request.Channels) > 0 {
+		notification = notification.Via(request.Channels...)
+	}
+
+	// Send notification
+	var err error
+	if request.SendNow {
+		if len(request.Channels) > 0 {
+			err = facades.Notification().SendNowVia(ctx, notification.Build(), recipient.Build(), request.Channels)
+		} else {
+			err = facades.Notification().SendNow(ctx, notification.Build(), recipient.Build())
+		}
+	} else {
+		if len(request.Channels) > 0 {
+			err = facades.Notification().SendVia(ctx, notification.Build(), recipient.Build(), request.Channels)
+		} else {
+			err = facades.Notification().Send(ctx, notification.Build(), recipient.Build())
+		}
+	}
+
 	if err != nil {
 		response.Error(ctx, http.StatusInternalServerError, "Failed to send notification")
 		return
 	}
 
 	response.Success(ctx, gin.H{
-		"message":      "Notification sent successfully",
-		"notification": notification,
+		"message": "Notification sent successfully",
 	})
 }
 
-// SendBulkNotification sends notifications to multiple users (admin only)
+// SendBulkNotification sends notifications to multiple users using the new system
 // POST /api/notifications/send-bulk
 func (c *NotificationController) SendBulkNotification(ctx *gin.Context) {
 	var request struct {
-		UserIDs    []string                `json:"user_ids" binding:"required"`
-		Title      string                  `json:"title" binding:"required"`
-		Message    string                  `json:"message" binding:"required"`
-		Type       models.NotificationType `json:"type"`
-		Data       map[string]interface{}  `json:"data,omitempty"`
-		Channel    string                  `json:"channel,omitempty"`
-		ActionURL  string                  `json:"action_url,omitempty"`
-		ActionText string                  `json:"action_text,omitempty"`
-		IconURL    string                  `json:"icon_url,omitempty"`
-		Priority   int                     `json:"priority,omitempty"`
-		ExpiresAt  *time.Time              `json:"expires_at,omitempty"`
+		Recipients []struct {
+			ID           string `json:"id" binding:"required"`
+			Email        string `json:"email,omitempty"`
+			SlackChannel string `json:"slack_channel,omitempty"`
+		} `json:"recipients" binding:"required"`
+		Title    string                 `json:"title" binding:"required"`
+		Message  string                 `json:"message" binding:"required"`
+		Type     string                 `json:"type"`
+		Data     map[string]interface{} `json:"data,omitempty"`
+		Channels []string               `json:"channels,omitempty"`
+		Priority int                    `json:"priority,omitempty"`
+		SendNow  bool                   `json:"send_now,omitempty"`
 	}
 
 	if err := ctx.ShouldBindJSON(&request); err != nil {
@@ -314,10 +340,40 @@ func (c *NotificationController) SendBulkNotification(ctx *gin.Context) {
 
 	// Set default type if not provided
 	if request.Type == "" {
-		request.Type = models.NotificationTypeInfo
+		request.Type = "info"
 	}
 
-	err := c.notificationService.SendToUsers(ctx, request.UserIDs, request.Title, request.Message, request.Type, request.Data)
+	// Build recipients
+	var recipients []channels.Recipient
+	for _, r := range request.Recipients {
+		recipient := facades.Notification().NewRecipient(r.ID)
+		if r.Email != "" {
+			recipient = recipient.WithEmail(r.Email)
+		}
+		if r.SlackChannel != "" {
+			recipient = recipient.WithSlack(r.SlackChannel)
+		}
+		recipients = append(recipients, recipient.Build())
+	}
+
+	// Build notification
+	notification := facades.Notification().NewNotification(request.Type).
+		WithTitle(request.Title).
+		WithMessage(request.Message).
+		WithPriority(request.Priority)
+
+	// Add data if provided
+	if request.Data != nil {
+		notification = notification.WithAllData(request.Data)
+	}
+
+	// Add channels if specified
+	if len(request.Channels) > 0 {
+		notification = notification.Via(request.Channels...)
+	}
+
+	// Send bulk notification
+	err := facades.Notification().Broadcast(ctx, notification.Build(), recipients)
 	if err != nil {
 		response.Error(ctx, http.StatusInternalServerError, "Failed to send bulk notifications")
 		return
@@ -325,7 +381,7 @@ func (c *NotificationController) SendBulkNotification(ctx *gin.Context) {
 
 	response.Success(ctx, gin.H{
 		"message":    "Bulk notifications sent successfully",
-		"user_count": len(request.UserIDs),
+		"user_count": len(request.Recipients),
 	})
 }
 
@@ -334,8 +390,10 @@ func (c *NotificationController) SendBulkNotification(ctx *gin.Context) {
 func (c *NotificationController) SendFromTemplate(ctx *gin.Context) {
 	var request struct {
 		TemplateName string                 `json:"template_name" binding:"required"`
-		UserID       string                 `json:"user_id" binding:"required"`
+		RecipientID  string                 `json:"recipient_id" binding:"required"`
 		Variables    map[string]interface{} `json:"variables,omitempty"`
+		Email        string                 `json:"email,omitempty"`
+		SlackChannel string                 `json:"slack_channel,omitempty"`
 	}
 
 	if err := ctx.ShouldBindJSON(&request); err != nil {
@@ -343,7 +401,17 @@ func (c *NotificationController) SendFromTemplate(ctx *gin.Context) {
 		return
 	}
 
-	err := c.notificationService.SendFromTemplate(ctx, request.TemplateName, request.UserID, request.Variables)
+	// Build recipient
+	recipient := facades.Notification().NewRecipient(request.RecipientID)
+	if request.Email != "" {
+		recipient = recipient.WithEmail(request.Email)
+	}
+	if request.SlackChannel != "" {
+		recipient = recipient.WithSlack(request.SlackChannel)
+	}
+
+	// Send from template
+	err := facades.Notification().SendFromTemplate(ctx, request.TemplateName, recipient.Build(), request.Variables)
 	if err != nil {
 		response.Error(ctx, http.StatusInternalServerError, "Failed to send notification from template")
 		return
@@ -481,5 +549,58 @@ func (c *NotificationController) BroadcastToChannel(ctx *gin.Context) {
 
 	response.Success(ctx, gin.H{
 		"message": "Message broadcasted successfully",
+	})
+}
+
+// GetAvailableChannels returns all available notification channels
+// GET /api/notifications/channels
+func (c *NotificationController) GetAvailableChannels(ctx *gin.Context) {
+	channels := facades.Notification().GetChannelNames()
+
+	response.Success(ctx, gin.H{
+		"channels": channels,
+	})
+}
+
+// TestNotificationChannel tests a specific notification channel
+// POST /api/notifications/test-channel
+func (c *NotificationController) TestNotificationChannel(ctx *gin.Context) {
+	var request struct {
+		Channel      string `json:"channel" binding:"required"`
+		RecipientID  string `json:"recipient_id" binding:"required"`
+		Email        string `json:"email,omitempty"`
+		SlackChannel string `json:"slack_channel,omitempty"`
+	}
+
+	if err := ctx.ShouldBindJSON(&request); err != nil {
+		response.Error(ctx, http.StatusBadRequest, "Invalid request data")
+		return
+	}
+
+	// Build recipient
+	recipient := facades.Notification().NewRecipient(request.RecipientID)
+	if request.Email != "" {
+		recipient = recipient.WithEmail(request.Email)
+	}
+	if request.SlackChannel != "" {
+		recipient = recipient.WithSlack(request.SlackChannel)
+	}
+
+	// Build test notification
+	notification := facades.Notification().NewNotification("info").
+		WithTitle("Test Notification").
+		WithMessage("This is a test notification to verify channel functionality").
+		WithData("test_time", time.Now().Format(time.RFC3339))
+
+	// Send test notification
+	err := facades.Notification().SendNowVia(ctx, notification.Build(), recipient.Build(), []string{request.Channel})
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, "Failed to send test notification")
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message": "Test notification sent successfully",
+		"channel": request.Channel,
 	})
 }
