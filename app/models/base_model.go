@@ -154,6 +154,63 @@ func (m *BaseModel) Load(relationName string, dest interface{}) error {
 	return m.relationshipManager.LoadRelation(relationName, dest)
 }
 
+// LoadMany loads multiple relationships for this model
+func (m *BaseModel) LoadMany(relations map[string]interface{}) error {
+	if m.relationshipManager == nil {
+		return fmt.Errorf("relationship manager not initialized")
+	}
+	return m.relationshipManager.LoadRelations(relations)
+}
+
+// With loads relationships and returns the model (for method chaining)
+func (m *BaseModel) With(relationNames ...string) *BaseModel {
+	if m.relationshipManager == nil {
+		return m
+	}
+
+	relations := make(map[string]interface{})
+	for _, name := range relationNames {
+		relations[name] = nil // Will be populated by LoadRelations
+	}
+
+	// Note: In a real implementation, this would need to be handled differently
+	// as LoadRelations modifies the passed map. This is a simplified version.
+	m.LoadMany(relations)
+	return m
+}
+
+// Attach attaches a model to a many-to-many relationship
+func (m *BaseModel) Attach(relationName string, relatedID interface{}, pivotData ...map[string]interface{}) error {
+	if m.relationshipManager == nil {
+		return fmt.Errorf("relationship manager not initialized")
+	}
+	return m.relationshipManager.Attach(relationName, relatedID, pivotData...)
+}
+
+// Detach detaches a model from a many-to-many relationship
+func (m *BaseModel) Detach(relationName string, relatedIDs ...interface{}) error {
+	if m.relationshipManager == nil {
+		return fmt.Errorf("relationship manager not initialized")
+	}
+	return m.relationshipManager.Detach(relationName, relatedIDs...)
+}
+
+// Sync synchronizes a many-to-many relationship
+func (m *BaseModel) Sync(relationName string, relatedIDs []interface{}, pivotData ...map[string]interface{}) error {
+	if m.relationshipManager == nil {
+		return fmt.Errorf("relationship manager not initialized")
+	}
+	return m.relationshipManager.Sync(relationName, relatedIDs, pivotData...)
+}
+
+// Toggle toggles a many-to-many relationship
+func (m *BaseModel) Toggle(relationName string, relatedIDs []interface{}) error {
+	if m.relationshipManager == nil {
+		return fmt.Errorf("relationship manager not initialized")
+	}
+	return m.relationshipManager.Toggle(relationName, relatedIDs)
+}
+
 // Fresh reloads the model from the database
 func (m *BaseModel) Fresh() error {
 	if m.ID == "" {

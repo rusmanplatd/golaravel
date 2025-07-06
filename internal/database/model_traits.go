@@ -96,6 +96,9 @@ type RelationshipManager struct {
 	relationships map[string]*Relationship
 	model         interface{}
 	db            *gorm.DB
+	builder       *RelationshipBuilder
+	loader        *RelationshipLoader
+	attacher      *RelationshipAttacher
 }
 
 // NewRelationshipManager creates a new relationship manager
@@ -104,139 +107,66 @@ func NewRelationshipManager(model interface{}, db *gorm.DB) *RelationshipManager
 		relationships: make(map[string]*Relationship),
 		model:         model,
 		db:            db,
+		builder:       NewRelationshipBuilder(db, model),
+		loader:        NewRelationshipLoader(db, model),
+		attacher:      NewRelationshipAttacher(db, model),
 	}
 }
 
 // BelongsTo defines a belongs-to relationship
-func (rm *RelationshipManager) BelongsTo(name string, relatedModel interface{}, foreignKey ...string) *Relationship {
-	fk := name + "_id"
-	if len(foreignKey) > 0 {
-		fk = foreignKey[0]
-	}
-
-	rel := &Relationship{
-		Type:         BelongsTo,
-		RelatedModel: relatedModel,
-		ForeignKey:   fk,
-		LocalKey:     "id",
-	}
-
-	rm.relationships[name] = rel
-	return rel
+func (rm *RelationshipManager) BelongsTo(name string, relatedModel interface{}, foreignKey ...string) *RelationshipBuilder {
+	builder := rm.builder.BelongsTo(relatedModel, foreignKey...)
+	rm.relationships[name] = builder.Build()
+	return builder
 }
 
 // HasOne defines a has-one relationship
-func (rm *RelationshipManager) HasOne(name string, relatedModel interface{}, foreignKey ...string) *Relationship {
-	// Get the model name for foreign key
-	modelType := reflect.TypeOf(rm.model)
-	if modelType.Kind() == reflect.Ptr {
-		modelType = modelType.Elem()
-	}
-
-	fk := strings.ToLower(modelType.Name()) + "_id"
-	if len(foreignKey) > 0 {
-		fk = foreignKey[0]
-	}
-
-	rel := &Relationship{
-		Type:         HasOne,
-		RelatedModel: relatedModel,
-		ForeignKey:   fk,
-		LocalKey:     "id",
-	}
-
-	rm.relationships[name] = rel
-	return rel
+func (rm *RelationshipManager) HasOne(name string, relatedModel interface{}, foreignKey ...string) *RelationshipBuilder {
+	builder := rm.builder.HasOne(relatedModel, foreignKey...)
+	rm.relationships[name] = builder.Build()
+	return builder
 }
 
 // HasMany defines a has-many relationship
-func (rm *RelationshipManager) HasMany(name string, relatedModel interface{}, foreignKey ...string) *Relationship {
-	// Get the model name for foreign key
-	modelType := reflect.TypeOf(rm.model)
-	if modelType.Kind() == reflect.Ptr {
-		modelType = modelType.Elem()
-	}
-
-	fk := strings.ToLower(modelType.Name()) + "_id"
-	if len(foreignKey) > 0 {
-		fk = foreignKey[0]
-	}
-
-	rel := &Relationship{
-		Type:         HasMany,
-		RelatedModel: relatedModel,
-		ForeignKey:   fk,
-		LocalKey:     "id",
-	}
-
-	rm.relationships[name] = rel
-	return rel
+func (rm *RelationshipManager) HasMany(name string, relatedModel interface{}, foreignKey ...string) *RelationshipBuilder {
+	builder := rm.builder.HasMany(relatedModel, foreignKey...)
+	rm.relationships[name] = builder.Build()
+	return builder
 }
 
 // BelongsToMany defines a many-to-many relationship
-func (rm *RelationshipManager) BelongsToMany(name string, relatedModel interface{}, pivotTable string, foreignKey, relatedKey string) *Relationship {
-	rel := &Relationship{
-		Type:         ManyToMany,
-		RelatedModel: relatedModel,
-		ForeignKey:   foreignKey,
-		LocalKey:     relatedKey,
-		PivotTable:   pivotTable,
-	}
-
-	rm.relationships[name] = rel
-	return rel
+func (rm *RelationshipManager) BelongsToMany(name string, relatedModel interface{}, pivotTable string, foreignKey, relatedKey string) *RelationshipBuilder {
+	builder := rm.builder.BelongsToMany(relatedModel, pivotTable, foreignKey, relatedKey)
+	rm.relationships[name] = builder.Build()
+	return builder
 }
 
 // MorphTo defines a polymorphic belongs-to relationship
-func (rm *RelationshipManager) MorphTo(name string, morphType, morphID string) *Relationship {
-	rel := &Relationship{
-		Type:      MorphTo,
-		MorphType: morphType,
-		MorphID:   morphID,
-	}
-
-	rm.relationships[name] = rel
-	return rel
+func (rm *RelationshipManager) MorphTo(name string, morphType, morphID string) *RelationshipBuilder {
+	builder := rm.builder.MorphTo(morphType, morphID)
+	rm.relationships[name] = builder.Build()
+	return builder
 }
 
 // MorphOne defines a polymorphic has-one relationship
-func (rm *RelationshipManager) MorphOne(name string, relatedModel interface{}, morphType, morphID string) *Relationship {
-	rel := &Relationship{
-		Type:         MorphOne,
-		RelatedModel: relatedModel,
-		MorphType:    morphType,
-		MorphID:      morphID,
-	}
-
-	rm.relationships[name] = rel
-	return rel
+func (rm *RelationshipManager) MorphOne(name string, relatedModel interface{}, morphType, morphID string) *RelationshipBuilder {
+	builder := rm.builder.MorphOne(relatedModel, morphType, morphID)
+	rm.relationships[name] = builder.Build()
+	return builder
 }
 
 // MorphMany defines a polymorphic has-many relationship
-func (rm *RelationshipManager) MorphMany(name string, relatedModel interface{}, morphType, morphID string) *Relationship {
-	rel := &Relationship{
-		Type:         MorphMany,
-		RelatedModel: relatedModel,
-		MorphType:    morphType,
-		MorphID:      morphID,
-	}
-
-	rm.relationships[name] = rel
-	return rel
+func (rm *RelationshipManager) MorphMany(name string, relatedModel interface{}, morphType, morphID string) *RelationshipBuilder {
+	builder := rm.builder.MorphMany(relatedModel, morphType, morphID)
+	rm.relationships[name] = builder.Build()
+	return builder
 }
 
 // HasManyThrough defines a has-many-through relationship
-func (rm *RelationshipManager) HasManyThrough(name string, relatedModel, throughModel interface{}, firstKey, secondKey, localKey, secondLocalKey string) *Relationship {
-	rel := &Relationship{
-		Type:         HasMany,
-		RelatedModel: relatedModel,
-		Through:      throughModel,
-		ForeignKey:   firstKey,
-		LocalKey:     secondKey,
-	}
-
-	rm.relationships[name] = rel
-	return rel
+func (rm *RelationshipManager) HasManyThrough(name string, relatedModel, throughModel interface{}, firstKey, secondKey string) *RelationshipBuilder {
+	builder := rm.builder.HasManyThrough(relatedModel, throughModel, firstKey, secondKey)
+	rm.relationships[name] = builder.Build()
+	return builder
 }
 
 // GetRelationship returns a relationship by name
@@ -252,7 +182,61 @@ func (rm *RelationshipManager) LoadRelation(name string, dest interface{}) error
 		return fmt.Errorf("relationship %s not found", name)
 	}
 
-	return rm.executeRelationQuery(rel, dest)
+	return rm.loader.Load(name, rel, dest)
+}
+
+// LoadRelations loads multiple relationships for the model
+func (rm *RelationshipManager) LoadRelations(relations map[string]interface{}) error {
+	relationshipMap := make(map[string]*Relationship)
+	for name := range relations {
+		rel, exists := rm.GetRelationship(name)
+		if !exists {
+			return fmt.Errorf("relationship %s not found", name)
+		}
+		relationshipMap[name] = rel
+	}
+
+	return rm.loader.LoadMany(relationshipMap, relations)
+}
+
+// Attach attaches a model to a many-to-many relationship
+func (rm *RelationshipManager) Attach(relationName string, relatedID interface{}, pivotData ...map[string]interface{}) error {
+	rel, exists := rm.GetRelationship(relationName)
+	if !exists {
+		return fmt.Errorf("relationship %s not found", relationName)
+	}
+
+	return rm.attacher.Attach(rel, relatedID, pivotData...)
+}
+
+// Detach detaches a model from a many-to-many relationship
+func (rm *RelationshipManager) Detach(relationName string, relatedIDs ...interface{}) error {
+	rel, exists := rm.GetRelationship(relationName)
+	if !exists {
+		return fmt.Errorf("relationship %s not found", relationName)
+	}
+
+	return rm.attacher.Detach(rel, relatedIDs...)
+}
+
+// Sync synchronizes a many-to-many relationship
+func (rm *RelationshipManager) Sync(relationName string, relatedIDs []interface{}, pivotData ...map[string]interface{}) error {
+	rel, exists := rm.GetRelationship(relationName)
+	if !exists {
+		return fmt.Errorf("relationship %s not found", relationName)
+	}
+
+	return rm.attacher.Sync(rel, relatedIDs, pivotData...)
+}
+
+// Toggle toggles a many-to-many relationship
+func (rm *RelationshipManager) Toggle(relationName string, relatedIDs []interface{}) error {
+	rel, exists := rm.GetRelationship(relationName)
+	if !exists {
+		return fmt.Errorf("relationship %s not found", relationName)
+	}
+
+	return rm.attacher.Toggle(rel, relatedIDs)
 }
 
 // executeRelationQuery executes the relationship query

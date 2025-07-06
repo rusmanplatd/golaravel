@@ -39,9 +39,12 @@ func (u *User) InitializeRelationships() {
 
 	rm := u.GetRelationshipManager()
 
-	// Define many-to-many relationships
-	rm.BelongsToMany("roles", &Role{}, "user_roles", "user_id", "role_id")
-	rm.BelongsToMany("tenants", &Tenant{}, "user_tenants", "user_id", "tenant_id")
+	// Define many-to-many relationships with pivot timestamps
+	rm.BelongsToMany("roles", &Role{}, "user_roles", "user_id", "role_id").
+		WithTimestamps()
+
+	rm.BelongsToMany("tenants", &Tenant{}, "user_tenants", "user_id", "tenant_id").
+		WithTimestamps()
 
 	// Define has-many relationships
 	rm.HasMany("access_tokens", &OAuthAccessToken{}, "user_id")
@@ -49,6 +52,13 @@ func (u *User) InitializeRelationships() {
 
 	// Define morph relationships for activity logs
 	rm.MorphMany("activities", &ActivityLog{}, "subject_type", "subject_id")
+
+	// Define has-many relationship with constraints
+	rm.HasMany("active_tokens", &OAuthAccessToken{}, "user_id").
+		Where(func(qb *database.QueryBuilder) *database.QueryBuilder {
+			return qb.Where("is_revoked", "=", false).
+				Where("expires_at", ">", "NOW()")
+		})
 }
 
 // InitializeScopes sets up the model scopes
