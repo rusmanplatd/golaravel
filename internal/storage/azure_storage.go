@@ -488,7 +488,8 @@ func (a *AzureStorage) TemporaryURL(path string, expiration time.Duration) (stri
 	}
 
 	// Combine URL with SAS token
-	urlWithSAS := fmt.Sprintf("%s?%s", blobURL.URL(), sasQueryParams.Encode())
+	blobURLStr := blobURL.URL()
+	urlWithSAS := fmt.Sprintf("%s?%s", blobURLStr.String(), sasQueryParams.Encode())
 	return urlWithSAS, nil
 }
 

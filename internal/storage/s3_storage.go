@@ -156,18 +156,11 @@ func extractS3Config(diskConfig DiskConfig) (*S3Config, error) {
 func generateBaseURL(config *S3Config) string {
 	switch config.Provider {
 	case "r2":
-		if config.Endpoint != "" {
-			return fmt.Sprintf("https://%s", config.Endpoint)
-		}
+		// For R2, don't use the endpoint as base URL, use the bucket domain instead
 		return fmt.Sprintf("https://%s.r2.cloudflarestorage.com", config.Bucket)
 	case "minio":
-		if config.Endpoint != "" {
-			protocol := "https"
-			if !config.UseSSL {
-				protocol = "http"
-			}
-			return fmt.Sprintf("%s://%s", protocol, config.Endpoint)
-		}
+		// For MinIO, don't generate a base URL automatically
+		// Let the MinIO URL method handle it properly
 		return ""
 	default: // s3
 		return fmt.Sprintf("https://%s.s3.%s.amazonaws.com", config.Bucket, config.Region)

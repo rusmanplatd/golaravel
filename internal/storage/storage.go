@@ -114,6 +114,10 @@ func (sm *StorageManager) createDisk(config DiskConfig) (Storage, error) {
 		return NewLocalStorage(config)
 	case "s3":
 		return NewS3Storage(config)
+	case "r2":
+		return NewR2Storage(config)
+	case "minio":
+		return NewMinIOStorage(config)
 	case "ftp":
 		return NewFTPStorage(config)
 	case "sftp":
@@ -146,7 +150,7 @@ func (sm *StorageManager) Default() Storage {
 func (sm *StorageManager) Cloud() Storage {
 	for _, disk := range sm.disks {
 		switch disk.(type) {
-		case *S3Storage, *AzureStorage, *GCSStorage, *RackspaceStorage:
+		case *S3Storage, *R2Storage, *MinIOStorage, *AzureStorage, *GCSStorage, *RackspaceStorage:
 			return disk
 		}
 	}
