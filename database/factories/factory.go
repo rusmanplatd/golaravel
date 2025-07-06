@@ -3,82 +3,179 @@ package factories
 import (
 	"fmt"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/oklog/ulid/v2"
+	"gorm.io/gorm"
 )
 
-// Factory represents a model factory
+// Factory represents a model factory interface
 type Factory interface {
-	// Create creates and saves a model instance
+	// Create creates and saves model instances
 	Create(attributes ...map[string]interface{}) (interface{}, error)
-	// Make creates a model instance without saving
+	// Make creates model instances without saving
 	Make(attributes ...map[string]interface{}) (interface{}, error)
 	// Count sets the number of models to create
 	Count(count int) Factory
 	// State applies a state transformation
 	State(state string) Factory
-	// With sets relationships
-	With(relationship string, factory Factory) Factory
+	// Sequence applies a sequence transformation
+	Sequence(callback func(int) map[string]interface{}) Factory
+	// For sets relationships
+	For(relationship string, factory Factory) Factory
+	// Has sets has-many relationships
+	Has(relationship string, factory Factory, count ...int) Factory
+	// AfterMaking sets after making callback
+	AfterMaking(callback func(interface{}) error) Factory
+	// AfterCreating sets after creating callback
+	AfterCreating(callback func(interface{}) error) Factory
+	// Raw returns raw attributes without creating instances
+	Raw(attributes ...map[string]interface{}) (interface{}, error)
 }
 
 // BaseFactory provides common factory functionality
 type BaseFactory struct {
-	count         int
-	states        []string
-	relationships map[string]Factory
-	modelType     reflect.Type
-	definition    map[string]interface{}
-	stateMap      map[string]map[string]interface{}
+	count            int
+	states           []string
+	sequences        []func(int) map[string]interface{}
+	relationships    map[string]Factory
+	hasRelationships map[string]hasRelationship
+	modelType        reflect.Type
+	definition       map[string]interface{}
+	stateMap         map[string]map[string]interface{}
+	afterMaking      []func(interface{}) error
+	afterCreating    []func(interface{}) error
+	db               *gorm.DB
+	mutex            sync.RWMutex
+}
+
+// hasRelationship represents a has-many relationship
+type hasRelationship struct {
+	factory Factory
+	count   int
 }
 
 // NewBaseFactory creates a new base factory
 func NewBaseFactory(modelType reflect.Type, definition map[string]interface{}) *BaseFactory {
 	return &BaseFactory{
-		count:         1,
-		states:        []string{},
-		relationships: make(map[string]Factory),
-		modelType:     modelType,
-		definition:    definition,
-		stateMap:      make(map[string]map[string]interface{}),
+		count:            1,
+		states:           []string{},
+		sequences:        []func(int) map[string]interface{}{},
+		relationships:    make(map[string]Factory),
+		hasRelationships: make(map[string]hasRelationship),
+		modelType:        modelType,
+		definition:       definition,
+		stateMap:         make(map[string]map[string]interface{}),
+		afterMaking:      []func(interface{}) error{},
+		afterCreating:    []func(interface{}) error{},
 	}
+}
+
+// SetDB sets the database connection for the factory
+func (f *BaseFactory) SetDB(db *gorm.DB) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.db = db
 }
 
 // Count sets the number of models to create
 func (f *BaseFactory) Count(count int) Factory {
-	newFactory := *f
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	newFactory := f.clone()
 	newFactory.count = count
-	return &newFactory
+	return newFactory
 }
 
 // State applies a state transformation
 func (f *BaseFactory) State(state string) Factory {
-	newFactory := *f
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	newFactory := f.clone()
 	newFactory.states = append(newFactory.states, state)
-	return &newFactory
+	return newFactory
 }
 
-// With sets relationships
-func (f *BaseFactory) With(relationship string, factory Factory) Factory {
-	newFactory := *f
+// Sequence applies a sequence transformation
+func (f *BaseFactory) Sequence(callback func(int) map[string]interface{}) Factory {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	newFactory := f.clone()
+	newFactory.sequences = append(newFactory.sequences, callback)
+	return newFactory
+}
+
+// For sets belongs-to relationships
+func (f *BaseFactory) For(relationship string, factory Factory) Factory {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	newFactory := f.clone()
 	newFactory.relationships[relationship] = factory
-	return &newFactory
+	return newFactory
+}
+
+// Has sets has-many relationships
+func (f *BaseFactory) Has(relationship string, factory Factory, count ...int) Factory {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	relationshipCount := 1
+	if len(count) > 0 {
+		relationshipCount = count[0]
+	}
+
+	newFactory := f.clone()
+	newFactory.hasRelationships[relationship] = hasRelationship{
+		factory: factory,
+		count:   relationshipCount,
+	}
+	return newFactory
+}
+
+// AfterMaking sets after making callback
+func (f *BaseFactory) AfterMaking(callback func(interface{}) error) Factory {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	newFactory := f.clone()
+	newFactory.afterMaking = append(newFactory.afterMaking, callback)
+	return newFactory
+}
+
+// AfterCreating sets after creating callback
+func (f *BaseFactory) AfterCreating(callback func(interface{}) error) Factory {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	newFactory := f.clone()
+	newFactory.afterCreating = append(newFactory.afterCreating, callback)
+	return newFactory
 }
 
 // DefineState defines a state for the factory
 func (f *BaseFactory) DefineState(name string, attributes map[string]interface{}) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
 	f.stateMap[name] = attributes
 }
 
 // Make creates model instances without saving
 func (f *BaseFactory) Make(attributes ...map[string]interface{}) (interface{}, error) {
+	f.mutex.RLock()
+	defer f.mutex.RUnlock()
+
 	if f.count == 1 {
-		return f.makeOne(attributes...)
+		return f.makeOne(0, attributes...)
 	}
 
 	results := make([]interface{}, f.count)
 	for i := 0; i < f.count; i++ {
-		instance, err := f.makeOne(attributes...)
+		instance, err := f.makeOne(i, attributes...)
 		if err != nil {
 			return nil, err
 		}
@@ -94,38 +191,76 @@ func (f *BaseFactory) Create(attributes ...map[string]interface{}) (interface{},
 		return nil, err
 	}
 
-	// For now, just return the instances since we don't have a global DB connection
-	// In a real implementation, this would save to the database
-	return instances, nil
-}
+	// Save to database if DB connection is available
+	if f.db != nil {
+		if f.count == 1 {
+			if err := f.db.Create(instances).Error; err != nil {
+				return nil, fmt.Errorf("failed to create instance: %w", err)
+			}
 
-// makeOne creates a single model instance
-func (f *BaseFactory) makeOne(attributes ...map[string]interface{}) (interface{}, error) {
-	// Create new instance of the model type
-	instance := reflect.New(f.modelType).Interface()
+			// Execute after creating callbacks
+			for _, callback := range f.afterCreating {
+				if err := callback(instances); err != nil {
+					return nil, fmt.Errorf("after creating callback failed: %w", err)
+				}
+			}
+		} else {
+			if instanceSlice, ok := instances.([]interface{}); ok {
+				for _, instance := range instanceSlice {
+					if err := f.db.Create(instance).Error; err != nil {
+						return nil, fmt.Errorf("failed to create instance: %w", err)
+					}
 
-	// Apply base definition
-	if err := f.applyAttributes(instance, f.definition); err != nil {
-		return nil, err
-	}
-
-	// Apply state transformations
-	for _, state := range f.states {
-		if stateAttrs, exists := f.stateMap[state]; exists {
-			if err := f.applyAttributes(instance, stateAttrs); err != nil {
-				return nil, err
+					// Execute after creating callbacks
+					for _, callback := range f.afterCreating {
+						if err := callback(instance); err != nil {
+							return nil, fmt.Errorf("after creating callback failed: %w", err)
+						}
+					}
+				}
 			}
 		}
 	}
 
-	// Apply custom attributes
-	for _, attrs := range attributes {
-		if err := f.applyAttributes(instance, attrs); err != nil {
-			return nil, err
-		}
+	return instances, nil
+}
+
+// Raw returns raw attributes without creating instances
+func (f *BaseFactory) Raw(attributes ...map[string]interface{}) (interface{}, error) {
+	f.mutex.RLock()
+	defer f.mutex.RUnlock()
+
+	if f.count == 1 {
+		return f.generateAttributes(0, attributes...)
 	}
 
-	// Apply relationships
+	results := make([]map[string]interface{}, f.count)
+	for i := 0; i < f.count; i++ {
+		attrs, err := f.generateAttributes(i, attributes...)
+		if err != nil {
+			return nil, err
+		}
+		results[i] = attrs
+	}
+	return results, nil
+}
+
+// makeOne creates a single model instance
+func (f *BaseFactory) makeOne(index int, attributes ...map[string]interface{}) (interface{}, error) {
+	// Create new instance of the model type
+	instance := reflect.New(f.modelType).Interface()
+
+	// Generate and apply attributes
+	attrs, err := f.generateAttributes(index, attributes...)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := f.applyAttributes(instance, attrs); err != nil {
+		return nil, err
+	}
+
+	// Apply belongs-to relationships
 	for relationship, factory := range f.relationships {
 		related, err := factory.Make()
 		if err != nil {
@@ -137,7 +272,57 @@ func (f *BaseFactory) makeOne(attributes ...map[string]interface{}) (interface{}
 		}
 	}
 
+	// Execute after making callbacks
+	for _, callback := range f.afterMaking {
+		if err := callback(instance); err != nil {
+			return nil, fmt.Errorf("after making callback failed: %w", err)
+		}
+	}
+
 	return instance, nil
+}
+
+// generateAttributes generates attributes for a model instance
+func (f *BaseFactory) generateAttributes(index int, attributes ...map[string]interface{}) (map[string]interface{}, error) {
+	result := make(map[string]interface{})
+
+	// Apply base definition
+	for key, value := range f.definition {
+		result[key] = value
+	}
+
+	// Apply state transformations
+	for _, state := range f.states {
+		if stateAttrs, exists := f.stateMap[state]; exists {
+			for key, value := range stateAttrs {
+				result[key] = value
+			}
+		}
+	}
+
+	// Apply sequence transformations
+	for _, sequence := range f.sequences {
+		sequenceAttrs := sequence(index)
+		for key, value := range sequenceAttrs {
+			result[key] = value
+		}
+	}
+
+	// Apply custom attributes
+	for _, attrs := range attributes {
+		for key, value := range attrs {
+			result[key] = value
+		}
+	}
+
+	// Evaluate function values (lazy evaluation)
+	for key, value := range result {
+		if fn, ok := value.(func() interface{}); ok {
+			result[key] = fn()
+		}
+	}
+
+	return result, nil
 }
 
 // applyAttributes applies attributes to a model instance
@@ -145,30 +330,45 @@ func (f *BaseFactory) applyAttributes(instance interface{}, attributes map[strin
 	instanceValue := reflect.ValueOf(instance).Elem()
 
 	for key, value := range attributes {
-		field := instanceValue.FieldByName(key)
-		if !field.IsValid() {
-			continue // Skip if field doesn't exist
+		if err := f.setFieldValue(instanceValue, key, value); err != nil {
+			return fmt.Errorf("failed to set field %s: %w", key, err)
 		}
-
-		if !field.CanSet() {
-			continue // Skip if field can't be set
-		}
-
-		// Handle function values (lazy evaluation)
-		if fn, ok := value.(func() interface{}); ok {
-			value = fn()
-		}
-
-		// Convert value to appropriate type
-		fieldType := field.Type()
-		convertedValue, err := f.convertValue(value, fieldType)
-		if err != nil {
-			return fmt.Errorf("failed to convert value for field %s: %w", key, err)
-		}
-
-		field.Set(convertedValue)
 	}
 
+	return nil
+}
+
+// setFieldValue sets a field value on a struct
+func (f *BaseFactory) setFieldValue(instanceValue reflect.Value, fieldName string, value interface{}) error {
+	field := instanceValue.FieldByName(fieldName)
+	if !field.IsValid() {
+		// Try to find field in embedded structs
+		for i := 0; i < instanceValue.NumField(); i++ {
+			structField := instanceValue.Type().Field(i)
+			if structField.Anonymous {
+				embeddedField := instanceValue.Field(i)
+				if embeddedField.Kind() == reflect.Struct {
+					if err := f.setFieldValue(embeddedField, fieldName, value); err == nil {
+						return nil
+					}
+				}
+			}
+		}
+		return fmt.Errorf("field %s not found", fieldName)
+	}
+
+	if !field.CanSet() {
+		return fmt.Errorf("field %s cannot be set", fieldName)
+	}
+
+	// Convert value to appropriate type
+	fieldType := field.Type()
+	convertedValue, err := f.convertValue(value, fieldType)
+	if err != nil {
+		return fmt.Errorf("failed to convert value for field %s: %w", fieldName, err)
+	}
+
+	field.Set(convertedValue)
 	return nil
 }
 
@@ -195,12 +395,38 @@ func (f *BaseFactory) convertValue(value interface{}, targetType reflect.Type) (
 		}
 	}
 
-	// Handle string to other types conversion
+	// Handle string conversions
 	if valueType.Kind() == reflect.String {
 		stringValue := value.(string)
 		switch targetType.Kind() {
 		case reflect.String:
 			return reflect.ValueOf(stringValue), nil
+		}
+	}
+
+	// Handle time.Time conversions
+	if targetType == reflect.TypeOf(time.Time{}) {
+		switch v := value.(type) {
+		case time.Time:
+			return reflect.ValueOf(v), nil
+		case string:
+			if t, err := time.Parse(time.RFC3339, v); err == nil {
+				return reflect.ValueOf(t), nil
+			}
+		}
+	}
+
+	// Handle pointer to time.Time
+	if targetType == reflect.TypeOf((*time.Time)(nil)) {
+		switch v := value.(type) {
+		case time.Time:
+			return reflect.ValueOf(&v), nil
+		case *time.Time:
+			return reflect.ValueOf(v), nil
+		case string:
+			if t, err := time.Parse(time.RFC3339, v); err == nil {
+				return reflect.ValueOf(&t), nil
+			}
 		}
 	}
 
@@ -210,10 +436,29 @@ func (f *BaseFactory) convertValue(value interface{}, targetType reflect.Type) (
 // setRelationship sets a relationship on a model instance
 func (f *BaseFactory) setRelationship(instance interface{}, relationship string, related interface{}) error {
 	instanceValue := reflect.ValueOf(instance).Elem()
-	field := instanceValue.FieldByName(relationship)
 
+	// Try to find the relationship field
+	field := instanceValue.FieldByName(relationship)
 	if !field.IsValid() {
-		return fmt.Errorf("relationship field %s not found", relationship)
+		// Try to find field with "ID" suffix for foreign key
+		field = instanceValue.FieldByName(relationship + "ID")
+		if !field.IsValid() {
+			return fmt.Errorf("relationship field %s not found", relationship)
+		}
+
+		// Extract ID from related model
+		relatedValue := reflect.ValueOf(related)
+		if relatedValue.Kind() == reflect.Ptr {
+			relatedValue = relatedValue.Elem()
+		}
+
+		idField := relatedValue.FieldByName("ID")
+		if !idField.IsValid() {
+			return fmt.Errorf("ID field not found in related model")
+		}
+
+		field.Set(idField)
+		return nil
 	}
 
 	if !field.CanSet() {
@@ -228,9 +473,43 @@ func (f *BaseFactory) setRelationship(instance interface{}, relationship string,
 	return nil
 }
 
+// clone creates a copy of the factory
+func (f *BaseFactory) clone() *BaseFactory {
+	newFactory := &BaseFactory{
+		count:            f.count,
+		states:           make([]string, len(f.states)),
+		sequences:        make([]func(int) map[string]interface{}, len(f.sequences)),
+		relationships:    make(map[string]Factory),
+		hasRelationships: make(map[string]hasRelationship),
+		modelType:        f.modelType,
+		definition:       f.definition,
+		stateMap:         f.stateMap,
+		afterMaking:      make([]func(interface{}) error, len(f.afterMaking)),
+		afterCreating:    make([]func(interface{}) error, len(f.afterCreating)),
+		db:               f.db,
+	}
+
+	copy(newFactory.states, f.states)
+	copy(newFactory.sequences, f.sequences)
+	copy(newFactory.afterMaking, f.afterMaking)
+	copy(newFactory.afterCreating, f.afterCreating)
+
+	for k, v := range f.relationships {
+		newFactory.relationships[k] = v
+	}
+
+	for k, v := range f.hasRelationships {
+		newFactory.hasRelationships[k] = v
+	}
+
+	return newFactory
+}
+
 // FactoryManager manages all factories
 type FactoryManager struct {
 	factories map[string]Factory
+	db        *gorm.DB
+	mutex     sync.RWMutex
 }
 
 // NewFactoryManager creates a new factory manager
@@ -240,13 +519,39 @@ func NewFactoryManager() *FactoryManager {
 	}
 }
 
+// SetDB sets the database connection for all factories
+func (m *FactoryManager) SetDB(db *gorm.DB) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+
+	m.db = db
+	for _, factory := range m.factories {
+		if baseFactory, ok := factory.(*BaseFactory); ok {
+			baseFactory.SetDB(db)
+		}
+	}
+}
+
 // Register registers a factory
 func (m *FactoryManager) Register(name string, factory Factory) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+
 	m.factories[name] = factory
+
+	// Set DB connection if available
+	if m.db != nil {
+		if baseFactory, ok := factory.(*BaseFactory); ok {
+			baseFactory.SetDB(m.db)
+		}
+	}
 }
 
 // Get gets a factory by name
 func (m *FactoryManager) Get(name string) (Factory, bool) {
+	m.mutex.RLock()
+	defer m.mutex.RUnlock()
+
 	factory, exists := m.factories[name]
 	return factory, exists
 }
@@ -271,8 +576,35 @@ func (m *FactoryManager) Make(name string, attributes ...map[string]interface{})
 	return factory.Make(attributes...)
 }
 
+// Raw returns raw attributes using a named factory
+func (m *FactoryManager) Raw(name string, attributes ...map[string]interface{}) (interface{}, error) {
+	factory, exists := m.Get(name)
+	if !exists {
+		return nil, fmt.Errorf("factory %s not found", name)
+	}
+
+	return factory.Raw(attributes...)
+}
+
+// GetAll returns all registered factories
+func (m *FactoryManager) GetAll() map[string]Factory {
+	m.mutex.RLock()
+	defer m.mutex.RUnlock()
+
+	result := make(map[string]Factory)
+	for name, factory := range m.factories {
+		result[name] = factory
+	}
+	return result
+}
+
 // Global factory manager instance
 var globalManager = NewFactoryManager()
+
+// SetGlobalDB sets the database connection for the global factory manager
+func SetGlobalDB(db *gorm.DB) {
+	globalManager.SetDB(db)
+}
 
 // Register registers a factory globally
 func Register(name string, factory Factory) {
@@ -289,7 +621,26 @@ func Make(name string, attributes ...map[string]interface{}) (interface{}, error
 	return globalManager.Make(name, attributes...)
 }
 
+// Raw returns raw attributes using a named factory globally
+func Raw(name string, attributes ...map[string]interface{}) (interface{}, error) {
+	return globalManager.Raw(name, attributes...)
+}
+
 // Helper functions for common data generation
+
+// Sequence generates a sequence-based value
+func Sequence(callback func(int) interface{}) func() interface{} {
+	var counter int
+	return func() interface{} {
+		counter++
+		return callback(counter)
+	}
+}
+
+// LazyValue creates a lazy-evaluated value
+func LazyValue(callback func() interface{}) func() interface{} {
+	return callback
+}
 
 // FakeEmail generates a fake email address
 func FakeEmail() string {
@@ -328,4 +679,29 @@ func FakeAddress() string {
 func FakeCompany() string {
 	companies := []string{"Acme Corp", "TechCorp Inc", "Global Solutions", "Innovation Labs", "Digital Dynamics", "Future Systems", "Smart Solutions", "Tech Innovations", "Digital Corp", "Modern Systems"}
 	return companies[time.Now().Nanosecond()%len(companies)]
+}
+
+// FakeULID generates a fake ULID
+func FakeULID() string {
+	return ulid.Make().String()
+}
+
+// FakeText generates fake text of specified length
+func FakeText(length int) string {
+	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
+	b := make([]byte, length)
+	for i := range b {
+		b[i] = charset[time.Now().Nanosecond()%len(charset)]
+	}
+	return string(b)
+}
+
+// FakeNumber generates a fake number between min and max
+func FakeNumber(min, max int) int {
+	return min + (time.Now().Nanosecond() % (max - min + 1))
+}
+
+// FakeBoolean generates a random boolean
+func FakeBoolean() bool {
+	return time.Now().Nanosecond()%2 == 0
 }
