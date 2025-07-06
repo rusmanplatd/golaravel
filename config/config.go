@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -22,11 +21,11 @@ type Config struct {
 
 // AppConfig holds application-specific configuration
 type AppConfig struct {
-	Name    string `mapstructure:"name"`
-	Env     string `mapstructure:"env"`
-	Debug   bool   `mapstructure:"debug"`
-	URL     string `mapstructure:"url"`
-	Port    string `mapstructure:"port"`
+	Name     string `mapstructure:"name"`
+	Env      string `mapstructure:"env"`
+	Debug    bool   `mapstructure:"debug"`
+	URL      string `mapstructure:"url"`
+	Port     string `mapstructure:"port"`
 	Timezone string `mapstructure:"timezone"`
 }
 
@@ -102,7 +101,7 @@ func LoadConfig() (*Config, error) {
 	viper.SetDefault("app.url", "http://localhost:8080")
 	viper.SetDefault("app.port", "8080")
 	viper.SetDefault("app.timezone", "UTC")
-	
+
 	viper.SetDefault("database.connection", "postgres")
 	viper.SetDefault("database.host", "localhost")
 	viper.SetDefault("database.port", "5432")
@@ -113,27 +112,27 @@ func LoadConfig() (*Config, error) {
 	viper.SetDefault("database.max_idle", 10)
 	viper.SetDefault("database.max_open", 100)
 	viper.SetDefault("database.max_life", 3600)
-	
+
 	viper.SetDefault("cache.driver", "memory")
 	viper.SetDefault("cache.redis_host", "localhost")
 	viper.SetDefault("cache.redis_port", "6379")
 	viper.SetDefault("cache.redis_db", 0)
-	
+
 	viper.SetDefault("mail.driver", "smtp")
 	viper.SetDefault("mail.host", "smtp.gmail.com")
 	viper.SetDefault("mail.port", "587")
 	viper.SetDefault("mail.from_address", "noreply@golaravel.com")
 	viper.SetDefault("mail.from_name", "GoLaravel")
-	
+
 	viper.SetDefault("jwt.expire_hours", 24)
-	
-	viper.SetDefault("oauth.access_token_ttl", 86400)  // 24 hours
+
+	viper.SetDefault("oauth.access_token_ttl", 86400)    // 24 hours
 	viper.SetDefault("oauth.refresh_token_ttl", 2592000) // 30 days
-	
+
 	viper.SetDefault("queue.connection", "sync")
 	viper.SetDefault("queue.redis_host", "localhost")
 	viper.SetDefault("queue.redis_port", "6379")
-	
+
 	viper.SetDefault("log.level", "info")
 	viper.SetDefault("log.channel", "stack")
 
@@ -145,7 +144,7 @@ func LoadConfig() (*Config, error) {
 
 	// Map environment variables to config keys
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	
+
 	// Read .env file if it exists
 	if err := viper.ReadInConfig(); err != nil {
 		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
@@ -264,4 +263,4 @@ func (c *Config) GetMailAddr() string {
 // GetAppAddr returns the application address
 func (c *Config) GetAppAddr() string {
 	return fmt.Sprintf(":%s", c.App.Port)
-} 
+}

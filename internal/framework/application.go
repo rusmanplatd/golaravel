@@ -2,7 +2,6 @@ package framework
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -135,7 +134,7 @@ func (app *Application) Run() error {
 	go func() {
 		addr := app.config.GetAppAddr()
 		app.logger.Info(fmt.Sprintf("Starting server on %s", addr))
-		
+
 		if err := app.router.Run(addr); err != nil {
 			app.logger.Error(fmt.Sprintf("Server failed to start: %v", err))
 		}
@@ -250,7 +249,7 @@ func (app *Application) URL() string {
 // GetStats returns application statistics
 func (app *Application) GetStats() map[string]interface{} {
 	stats := make(map[string]interface{})
-	
+
 	// Application info
 	stats["app"] = map[string]interface{}{
 		"name":        app.Name(),
@@ -259,32 +258,32 @@ func (app *Application) GetStats() map[string]interface{} {
 		"debug":       app.IsDebug(),
 		"url":         app.URL(),
 	}
-	
+
 	// Database stats
 	stats["database"] = app.database.GetStats()
-	
+
 	// Router stats
 	stats["router"] = map[string]interface{}{
 		"routes_count": len(app.router.GetRoutes()),
 		"routes":       app.router.GetRoutes(),
 	}
-	
+
 	// Container stats
 	stats["container"] = map[string]interface{}{
 		"bindings_count":   len(app.container.GetBindings()),
 		"singletons_count": len(app.container.GetSingletons()),
 	}
-	
+
 	return stats
 }
 
 // Health checks the health of the application
 func (app *Application) Health() map[string]interface{} {
 	health := make(map[string]interface{})
-	
+
 	// Overall status
 	health["status"] = "healthy"
-	
+
 	// Database health
 	if err := app.database.Ping(); err != nil {
 		health["status"] = "unhealthy"
@@ -297,10 +296,10 @@ func (app *Application) Health() map[string]interface{} {
 			"status": "healthy",
 		}
 	}
-	
+
 	// Add timestamp
 	health["timestamp"] = "2024-01-01T00:00:00Z" // This would be current time
-	
+
 	return health
 }
 
@@ -318,4 +317,4 @@ func (app *Application) RegisterMiddleware(middleware ...interface{}) {
 // Call invokes a function with dependency injection
 func (app *Application) Call(fn interface{}) ([]interface{}, error) {
 	return app.container.Call(fn)
-} 
+}

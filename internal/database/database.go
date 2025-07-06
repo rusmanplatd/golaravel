@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -157,40 +158,35 @@ func (db *Database) Transaction(fn func(*gorm.DB) error) error {
 }
 
 // WithContext returns a new database instance with the given context
-func (db *Database) WithContext(ctx interface{}) *gorm.DB {
+func (db *Database) WithContext(ctx context.Context) *gorm.DB {
 	conn := db.Default()
 	if conn == nil {
 		return nil
 	}
 
-	// Type assertion for context.Context
-	if ctx, ok := ctx.(interface{ Deadline() (time.Time, bool) }); ok {
-		return conn.WithContext(ctx)
-	}
-
-	return conn
+	return conn.WithContext(ctx)
 }
 
 // GetStats returns database connection statistics
 func (db *Database) GetStats() map[string]interface{} {
 	stats := make(map[string]interface{})
-	
+
 	for name, conn := range db.connections {
 		if sqlDB, err := conn.DB(); err == nil {
 			dbStats := sqlDB.Stats()
 			stats[name] = map[string]interface{}{
 				"open_connections":     dbStats.OpenConnections,
-				"in_use":              dbStats.InUse,
-				"idle":                dbStats.Idle,
-				"wait_count":          dbStats.WaitCount,
-				"wait_duration":       dbStats.WaitDuration,
-				"max_idle_closed":     dbStats.MaxIdleClosed,
+				"in_use":               dbStats.InUse,
+				"idle":                 dbStats.Idle,
+				"wait_count":           dbStats.WaitCount,
+				"wait_duration":        dbStats.WaitDuration,
+				"max_idle_closed":      dbStats.MaxIdleClosed,
 				"max_idle_time_closed": dbStats.MaxIdleTimeClosed,
-				"max_lifetime_closed": dbStats.MaxLifetimeClosed,
+				"max_lifetime_closed":  dbStats.MaxLifetimeClosed,
 			}
 		}
 	}
-	
+
 	return stats
 }
 
@@ -292,4 +288,4 @@ func (db *Database) DatabaseExists(dbName string) (bool, error) {
 	}
 
 	return count > 0, nil
-} 
+}

@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 
+	"github.com/gin-gonic/gin"
 	"github.com/spf13/cobra"
 
 	"github.com/rusman-plat-d/golaravel/internal/framework"
@@ -23,7 +24,7 @@ func init() {
 
 func runServe(cmd *cobra.Command, args []string) error {
 	verbose := getVerbose(cmd)
-	
+
 	if verbose {
 		printInfo("Starting GoLaravel application...")
 	}
@@ -38,7 +39,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 	// Override host and port if provided
 	host, _ := cmd.Flags().GetString("host")
 	port, _ := cmd.Flags().GetString("port")
-	
+
 	if host != "" || port != "" {
 		// Update config with provided values
 		config := app.GetConfig()
@@ -57,7 +58,18 @@ func runServe(cmd *cobra.Command, args []string) error {
 	}
 
 	// Register routes
-	app.RegisterRoutes(registerRoutes)
+	app.RegisterRoutes(func(r *router.Router) {
+		// Add basic health check route
+		r.GET("/health", func(c *gin.Context) {
+			c.JSON(200, gin.H{"status": "ok"})
+		})
+
+		// Add API routes group
+		api := r.Group("/api/v1")
+		api.GET("/status", func(c *gin.Context) {
+			c.JSON(200, gin.H{"status": "running"})
+		})
+	})
 
 	// Boot application
 	if err := app.Boot(); err != nil {
@@ -67,28 +79,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 
 	printSuccess("Application booted successfully")
 	printInfo(fmt.Sprintf("Server starting on %s", app.GetConfig().GetAppAddr()))
-	
+
 	// Run application
 	return app.Run()
 }
-
-// registerRoutes registers the application routes
-func registerRoutes(router interface{}) {
-	// This would be where you register your application routes
-	// For now, we'll add some basic routes
-	
-	// Type assertion to get the actual router
-	if r, ok := router.(*router.Router); ok {
-		// Add basic health check route
-		r.GET("/health", func(c interface{}) {
-			// This would be a proper Gin handler
-			// For now, just a placeholder
-		})
-		
-		// Add API routes group
-		api := r.Group("/api/v1")
-		api.GET("/status", func(c interface{}) {
-			// Status endpoint
-		})
-	}
-} 

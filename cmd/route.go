@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/spf13/cobra"
 
 	"github.com/rusman-plat-d/golaravel/internal/framework"
+	"github.com/rusman-plat-d/golaravel/internal/router"
 )
 
 var routeCmd = &cobra.Command{
@@ -64,7 +66,15 @@ func runRouteList(cmd *cobra.Command, args []string) error {
 	}
 
 	// Register routes
-	app.RegisterRoutes(registerRoutes)
+	app.RegisterRoutes(func(r *router.Router) {
+		// Register some basic routes for demonstration
+		r.GET("/health", func(c *gin.Context) {
+			c.JSON(200, gin.H{"status": "ok"})
+		})
+		r.GET("/api/v1/status", func(c *gin.Context) {
+			c.JSON(200, gin.H{"status": "running"})
+		})
+	})
 
 	// Boot application
 	if err := app.Boot(); err != nil {
@@ -73,16 +83,19 @@ func runRouteList(cmd *cobra.Command, args []string) error {
 	}
 
 	// Get routes
-	router := app.GetRouter()
-	routes := router.GetRoutes()
+	appRouter := app.GetRouter()
+	routes := appRouter.GetRoutes()
 
 	if len(routes) == 0 {
 		printInfo("No routes registered")
 		return nil
 	}
 
+	// Convert routes to map format for filtering
+	routeMaps := convertRoutesToMaps(routes)
+
 	// Filter routes
-	filteredRoutes := filterRoutes(routes, method, path)
+	filteredRoutes := filterRoutes(routeMaps, method, path)
 
 	if len(filteredRoutes) == 0 {
 		printInfo("No routes match the specified filters")
@@ -185,4 +198,28 @@ func getStringValue(route map[string]interface{}, key, defaultValue string) stri
 		return value
 	}
 	return defaultValue
+}
+
+func convertRoutesToMaps(routes []router.Route) []map[string]interface{} {
+	var routeMaps []map[string]interface{}
+
+	for _, route := range routes {
+		routeMap := map[string]interface{}{
+			"method":  route.Method,
+			"path":    route.Path,
+			"handler": route.Name, // Use Name field instead of Handler function
+		}
+
+		if len(route.Middleware) > 0 {
+			routeMap["middleware"] = route.Middleware
+		}
+
+		if route.Description != "" {
+			routeMap["description"] = route.Description
+		}
+
+		routeMaps = append(routeMaps, routeMap)
+	}
+
+	return routeMaps
 }
