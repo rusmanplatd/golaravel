@@ -31,15 +31,6 @@ func NewBaseRepository(db *gorm.DB) *BaseRepository {
 	return &BaseRepository{db: db}
 }
 
-// PaginationResult represents the result of cursor-based pagination
-type PaginationResult struct {
-	Data       interface{} `json:"data"`
-	NextCursor string      `json:"next_cursor,omitempty"`
-	PrevCursor string      `json:"prev_cursor,omitempty"`
-	HasMore    bool        `json:"has_more"`
-	Count      int         `json:"count"`
-}
-
 // Create creates a new entity
 func (r *BaseRepository) Create(entity interface{}) error {
 	return r.db.Create(entity).Error
@@ -286,4 +277,4 @@ func (r *BaseRepository) WithTransaction(fn func(*gorm.DB) error) error {
 // GetDB returns the underlying GORM database instance
 func (r *BaseRepository) GetDB() *gorm.DB {
 	return r.db
-} 
+}

@@ -24,6 +24,8 @@ type Router struct {
 	routeCache       map[string]CachedRoute
 	paramConstraints map[string]map[string]string
 	macros           map[string]MacroHandler
+	domain           string
+	secure           bool
 }
 
 // Route represents a single route definition

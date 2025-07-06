@@ -125,22 +125,29 @@ func (c *Channel) GetConnectionCount() int {
 
 // BroadcastManager implements the Broadcaster interface
 type BroadcastManager struct {
-	channels    map[string]*Channel
-	connections map[string]Connection
-	mu          sync.RWMutex
-	logger      logger.Logger
-	shutdownCh  chan struct{}
-	wg          sync.WaitGroup
+	channels        map[string]*Channel
+	connections     map[string]Connection
+	presenceManager *PresenceManager
+	mu              sync.RWMutex
+	logger          logger.Logger
+	shutdownCh      chan struct{}
+	wg              sync.WaitGroup
 }
 
 // NewBroadcastManager creates a new broadcast manager
 func NewBroadcastManager(logger logger.Logger) *BroadcastManager {
-	return &BroadcastManager{
-		channels:    make(map[string]*Channel),
-		connections: make(map[string]Connection),
-		logger:      logger,
-		shutdownCh:  make(chan struct{}),
+	bm := &BroadcastManager{
+		channels:        make(map[string]*Channel),
+		connections:     make(map[string]Connection),
+		presenceManager: NewPresenceManager(logger),
+		logger:          logger,
+		shutdownCh:      make(chan struct{}),
 	}
+
+	// Start presence cleanup
+	bm.presenceManager.StartCleanup()
+
+	return bm
 }
 
 // Broadcast sends an event to channels
@@ -233,6 +240,27 @@ func (bm *BroadcastManager) Subscribe(conn Connection, channels []string) error 
 	for _, channelName := range channels {
 		channel := bm.getOrCreateChannel(channelName)
 		channel.AddConnection(conn)
+
+		// Handle presence channels
+		if isPresenceChannel(channelName) && conn.GetUserID() != "" && conn.GetUserID() != "anonymous" {
+			// Extract user info (this could be enhanced to get actual user data)
+			userInfo := map[string]interface{}{
+				"id":   conn.GetUserID(),
+				"name": conn.GetUserID(), // This should be replaced with actual user name
+			}
+
+			// Release lock temporarily for presence operations to avoid deadlock
+			bm.mu.Unlock()
+			_, err := bm.JoinPresenceChannel(channelName, conn.GetID(), conn.GetUserID(), userInfo)
+			bm.mu.Lock()
+
+			if err != nil {
+				bm.logger.Error("Failed to join presence channel",
+					logger.String("channel", channelName),
+					logger.String("user_id", conn.GetUserID()),
+					logger.ErrorField(err))
+			}
+		}
 	}
 
 	// Update connection's channel list
@@ -254,6 +282,21 @@ func (bm *BroadcastManager) Unsubscribe(conn Connection, channels []string) erro
 	for _, channelName := range channels {
 		if channel, exists := bm.channels[channelName]; exists {
 			channel.RemoveConnection(conn.GetID())
+		}
+
+		// Handle presence channels
+		if isPresenceChannel(channelName) && conn.GetUserID() != "" && conn.GetUserID() != "anonymous" {
+			// Release lock temporarily for presence operations to avoid deadlock
+			bm.mu.Unlock()
+			_, err := bm.LeavePresenceChannel(channelName, conn.GetID())
+			bm.mu.Lock()
+
+			if err != nil {
+				bm.logger.Error("Failed to leave presence channel",
+					logger.String("channel", channelName),
+					logger.String("user_id", conn.GetUserID()),
+					logger.ErrorField(err))
+			}
 		}
 	}
 
@@ -309,6 +352,9 @@ func (bm *BroadcastManager) GetChannelConnections(channelName string) []Connecti
 // Shutdown gracefully shuts down the broadcaster
 func (bm *BroadcastManager) Shutdown(ctx context.Context) error {
 	close(bm.shutdownCh)
+
+	// Stop presence cleanup
+	bm.presenceManager.StopCleanup()
 
 	// Wait for all goroutines to finish or timeout
 	done := make(chan struct{})
@@ -462,4 +508,165 @@ func BroadcastToUser(userID string, event BroadcastEvent) error {
 		return globalBroadcaster.BroadcastToUser(userID, event)
 	}
 	return fmt.Errorf("no global broadcaster set")
+}
+
+// Presence-related methods for BroadcastManager
+
+// GetPresenceManager returns the presence manager
+func (bm *BroadcastManager) GetPresenceManager() *PresenceManager {
+	return bm.presenceManager
+}
+
+// JoinPresenceChannel adds a user to a presence channel
+func (bm *BroadcastManager) JoinPresenceChannel(channelName, connectionID, userID string, userInfo map[string]interface{}) (*PresenceUser, error) {
+	// Only handle presence channels
+	if !isPresenceChannel(channelName) {
+		return nil, fmt.Errorf("channel %s is not a presence channel", channelName)
+	}
+
+	user, err := bm.presenceManager.JoinChannel(channelName, connectionID, userID, userInfo)
+	if err != nil {
+		return nil, err
+	}
+
+	// Broadcast presence join event
+	event := NewPresenceJoinEvent(channelName, user)
+	if broadcastErr := bm.BroadcastToChannel(channelName, event); broadcastErr != nil {
+		bm.logger.Error("Failed to broadcast presence join event",
+			logger.String("channel", channelName),
+			logger.String("user_id", userID),
+			logger.ErrorField(broadcastErr))
+	}
+
+	return user, nil
+}
+
+// LeavePresenceChannel removes a user from a presence channel
+func (bm *BroadcastManager) LeavePresenceChannel(channelName, connectionID string) (*PresenceUser, error) {
+	// Only handle presence channels
+	if !isPresenceChannel(channelName) {
+		return nil, fmt.Errorf("channel %s is not a presence channel", channelName)
+	}
+
+	user, err := bm.presenceManager.LeaveChannel(channelName, connectionID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Broadcast presence leave event
+	event := NewPresenceLeaveEvent(channelName, user)
+	if broadcastErr := bm.BroadcastToChannel(channelName, event); broadcastErr != nil {
+		bm.logger.Error("Failed to broadcast presence leave event",
+			logger.String("channel", channelName),
+			logger.String("user_id", user.UserID),
+			logger.ErrorField(broadcastErr))
+	}
+
+	return user, nil
+}
+
+// LeaveAllPresenceChannels removes a connection from all presence channels
+func (bm *BroadcastManager) LeaveAllPresenceChannels(connectionID string) []*PresenceUser {
+	leftUsers := bm.presenceManager.LeaveAllChannels(connectionID)
+
+	// Broadcast leave events for each channel
+	for _, user := range leftUsers {
+		// Find which channels the user left (this is a simplified approach)
+		// In a real implementation, you might want to track this more efficiently
+		for channelName := range bm.channels {
+			if isPresenceChannel(channelName) {
+				event := NewPresenceLeaveEvent(channelName, user)
+				if broadcastErr := bm.BroadcastToChannel(channelName, event); broadcastErr != nil {
+					bm.logger.Error("Failed to broadcast presence leave event",
+						logger.String("channel", channelName),
+						logger.String("user_id", user.UserID),
+						logger.ErrorField(broadcastErr))
+				}
+			}
+		}
+	}
+
+	return leftUsers
+}
+
+// GetPresenceChannelUsers returns users in a presence channel
+func (bm *BroadcastManager) GetPresenceChannelUsers(channelName string) ([]*PresenceUser, error) {
+	if !isPresenceChannel(channelName) {
+		return nil, fmt.Errorf("channel %s is not a presence channel", channelName)
+	}
+
+	return bm.presenceManager.GetChannelUsers(channelName)
+}
+
+// GetPresenceChannelData returns presence data for a channel
+func (bm *BroadcastManager) GetPresenceChannelData(channelName string) (map[string]interface{}, error) {
+	if !isPresenceChannel(channelName) {
+		return nil, fmt.Errorf("channel %s is not a presence channel", channelName)
+	}
+
+	return bm.presenceManager.GetChannelPresenceData(channelName)
+}
+
+// UpdatePresenceUserStatus updates a user's status in a presence channel
+func (bm *BroadcastManager) UpdatePresenceUserStatus(channelName, userID, status string) error {
+	if !isPresenceChannel(channelName) {
+		return fmt.Errorf("channel %s is not a presence channel", channelName)
+	}
+
+	err := bm.presenceManager.UpdateUserStatus(channelName, userID, status)
+	if err != nil {
+		return err
+	}
+
+	// Get updated user and broadcast update event
+	if channel, exists := bm.presenceManager.GetChannel(channelName); exists {
+		if user, userExists := channel.GetUser(userID); userExists {
+			event := NewPresenceUpdateEvent(channelName, user)
+			if broadcastErr := bm.BroadcastToChannel(channelName, event); broadcastErr != nil {
+				bm.logger.Error("Failed to broadcast presence update event",
+					logger.String("channel", channelName),
+					logger.String("user_id", userID),
+					logger.ErrorField(broadcastErr))
+			}
+		}
+	}
+
+	return nil
+}
+
+// UpdatePresenceUserInfo updates a user's info in a presence channel
+func (bm *BroadcastManager) UpdatePresenceUserInfo(channelName, userID string, userInfo map[string]interface{}) error {
+	if !isPresenceChannel(channelName) {
+		return fmt.Errorf("channel %s is not a presence channel", channelName)
+	}
+
+	err := bm.presenceManager.UpdateUserInfo(channelName, userID, userInfo)
+	if err != nil {
+		return err
+	}
+
+	// Get updated user and broadcast update event
+	if channel, exists := bm.presenceManager.GetChannel(channelName); exists {
+		if user, userExists := channel.GetUser(userID); userExists {
+			event := NewPresenceUpdateEvent(channelName, user)
+			if broadcastErr := bm.BroadcastToChannel(channelName, event); broadcastErr != nil {
+				bm.logger.Error("Failed to broadcast presence update event",
+					logger.String("channel", channelName),
+					logger.String("user_id", userID),
+					logger.ErrorField(broadcastErr))
+			}
+		}
+	}
+
+	return nil
+}
+
+// GetPresenceStats returns presence statistics
+func (bm *BroadcastManager) GetPresenceStats() map[string]interface{} {
+	return bm.presenceManager.GetStats()
+}
+
+// Helper function to check if a channel is a presence channel
+func isPresenceChannel(channelName string) bool {
+	return len(channelName) > 9 && channelName[:9] == "presence-"
 }

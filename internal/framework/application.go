@@ -9,8 +9,8 @@ import (
 	"github.com/rusman-plat-d/golaravel/config"
 	"github.com/rusman-plat-d/golaravel/internal/container"
 	"github.com/rusman-plat-d/golaravel/internal/database"
+	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/router"
-	"github.com/rusman-plat-d/golaravel/pkg/logger"
 )
 
 // Application represents the main application

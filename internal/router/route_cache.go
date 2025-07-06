@@ -192,7 +192,7 @@ func (rcm *RouteCacheManager) Load() error {
 	rcm.router.routes = make([]Route, 0, len(cachedData.Routes))
 	rcm.router.namedRoutes = make(map[string]Route)
 
-	for i, cachedRoute := range cachedData.Routes {
+	for _, cachedRoute := range cachedData.Routes {
 		route := Route{
 			Method:      cachedRoute.Method,
 			Path:        cachedRoute.Path,

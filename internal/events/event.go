@@ -6,6 +6,9 @@ import (
 	"reflect"
 	"sync"
 	"time"
+
+	"github.com/rusman-plat-d/golaravel/internal/broadcasting"
+	"github.com/rusman-plat-d/golaravel/internal/queue"
 )
 
 // Event represents an event that can be dispatched
@@ -120,11 +123,11 @@ func NewFunctionListener(name string, handler func(ctx context.Context, event Ev
 }
 
 // NewQueuedFunctionListener creates a new queued function listener
-func NewQueuedFunctionListener(name, queue string, delay time.Duration, handler func(ctx context.Context, event Event) error) Listener {
+func NewQueuedFunctionListener(name, queueName string, delay time.Duration, handler func(ctx context.Context, event Event) error) Listener {
 	return &FunctionListener{
 		BaseListener: BaseListener{
 			Name:  name,
-			Queue: queue,
+			Queue: queueName,
 			Delay: delay,
 		},
 		HandlerFunc: handler,
@@ -141,17 +144,20 @@ type Dispatcher interface {
 	GetListeners(eventName string) []Listener
 	HasListeners(eventName string) bool
 	Flush() error
+	SetQueueManager(queueManager *queue.QueueManager)
+	SetBroadcaster(broadcaster broadcasting.Broadcaster)
 }
 
 // EventDispatcher implements the Dispatcher interface
 type EventDispatcher struct {
-	mu         sync.RWMutex
-	listeners  map[string][]Listener
-	wildcards  map[string][]Listener
-	queueFunc  func(listener Listener, event Event) error
-	async      bool
-	maxWorkers int
-	workers    chan struct{}
+	mu           sync.RWMutex
+	listeners    map[string][]Listener
+	wildcards    map[string][]Listener
+	queueManager *queue.QueueManager
+	broadcaster  broadcasting.Broadcaster
+	async        bool
+	maxWorkers   int
+	workers      chan struct{}
 }
 
 // NewEventDispatcher creates a new event dispatcher
@@ -176,9 +182,14 @@ func NewAsyncEventDispatcher(maxWorkers int) *EventDispatcher {
 	}
 }
 
-// SetQueueFunc sets the queue function for queued listeners
-func (d *EventDispatcher) SetQueueFunc(queueFunc func(listener Listener, event Event) error) {
-	d.queueFunc = queueFunc
+// SetQueueManager sets the queue manager for queued listeners
+func (d *EventDispatcher) SetQueueManager(queueManager *queue.QueueManager) {
+	d.queueManager = queueManager
+}
+
+// SetBroadcaster sets the broadcaster for broadcast events
+func (d *EventDispatcher) SetBroadcaster(broadcaster broadcasting.Broadcaster) {
+	d.broadcaster = broadcaster
 }
 
 // Listen registers a listener for an event
@@ -197,6 +208,16 @@ func (d *EventDispatcher) Listen(eventName string, listener Listener) error {
 
 // Dispatch dispatches an event to all listeners
 func (d *EventDispatcher) Dispatch(ctx context.Context, event Event) error {
+	// Handle broadcasting first if the event should be broadcast
+	if event.ShouldBroadcast() && d.broadcaster != nil {
+		if broadcastEvent, ok := event.(broadcasting.BroadcastEvent); ok {
+			if err := d.broadcaster.Broadcast(broadcastEvent); err != nil {
+				// Log error but don't fail the entire dispatch
+				fmt.Printf("Failed to broadcast event %s: %v\n", event.GetName(), err)
+			}
+		}
+	}
+
 	listeners := d.getListenersForEvent(event.GetName())
 
 	if len(listeners) == 0 {
@@ -215,7 +236,7 @@ func (d *EventDispatcher) DispatchUntil(ctx context.Context, event Event) (inter
 	listeners := d.getListenersForEvent(event.GetName())
 
 	for _, listener := range listeners {
-		if listener.ShouldQueue() && d.queueFunc != nil {
+		if listener.ShouldQueue() && d.queueManager != nil {
 			continue // Skip queued listeners for until dispatch
 		}
 
@@ -230,8 +251,8 @@ func (d *EventDispatcher) DispatchUntil(ctx context.Context, event Event) (inter
 // dispatchSync dispatches event synchronously
 func (d *EventDispatcher) dispatchSync(ctx context.Context, event Event, listeners []Listener) error {
 	for _, listener := range listeners {
-		if listener.ShouldQueue() && d.queueFunc != nil {
-			if err := d.queueFunc(listener, event); err != nil {
+		if listener.ShouldQueue() && d.queueManager != nil {
+			if err := d.queueListener(ctx, listener, event); err != nil {
 				return fmt.Errorf("failed to queue listener %s: %w", listener.GetName(), err)
 			}
 			continue
@@ -251,8 +272,8 @@ func (d *EventDispatcher) dispatchAsync(ctx context.Context, event Event, listen
 	errorChan := make(chan error, len(listeners))
 
 	for _, listener := range listeners {
-		if listener.ShouldQueue() && d.queueFunc != nil {
-			if err := d.queueFunc(listener, event); err != nil {
+		if listener.ShouldQueue() && d.queueManager != nil {
+			if err := d.queueListener(ctx, listener, event); err != nil {
 				errorChan <- fmt.Errorf("failed to queue listener %s: %w", listener.GetName(), err)
 			}
 			continue
@@ -289,6 +310,39 @@ func (d *EventDispatcher) dispatchAsync(ctx context.Context, event Event, listen
 	}
 
 	return nil
+}
+
+// queueListener queues a listener for async processing
+func (d *EventDispatcher) queueListener(ctx context.Context, listener Listener, event Event) error {
+	if d.queueManager == nil {
+		return fmt.Errorf("queue manager not set")
+	}
+
+	// Create a job that will handle the event
+	job := queue.NewFunctionJob(
+		fmt.Sprintf("event_listener_%s", listener.GetName()),
+		map[string]interface{}{
+			"event_name": event.GetName(),
+			"event_data": event.GetPayload(),
+			"timestamp":  event.GetTimestamp(),
+		},
+		func(ctx context.Context, payload interface{}) error {
+			return listener.Handle(ctx, event)
+		},
+	)
+
+	// Set delay if specified
+	if listener.GetDelay() > 0 {
+		return d.queueManager.Default().PushAfter(ctx, listener.GetDelay(), job)
+	}
+
+	// Push to specified queue or default
+	queueName := listener.GetQueue()
+	if queueName == "" {
+		queueName = "default"
+	}
+
+	return d.queueManager.Get(queueName).Push(ctx, job)
 }
 
 // getListenersForEvent returns all listeners for an event
@@ -395,7 +449,7 @@ func (d *EventDispatcher) GetStats() map[string]interface{} {
 
 // isWildcard checks if an event name is a wildcard pattern
 func isWildcard(eventName string) bool {
-	return eventName[len(eventName)-1] == '*'
+	return len(eventName) > 0 && eventName[len(eventName)-1] == '*'
 }
 
 // matchesWildcard checks if an event name matches a wildcard pattern
