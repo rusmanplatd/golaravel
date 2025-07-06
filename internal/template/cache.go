@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rusman-plat-d/golaravel/internal/logger"
+	loggerPkg "github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
 // ViewCache manages view template caching
@@ -24,7 +24,7 @@ type ViewCache struct {
 	dependencies  map[string][]string // Template dependencies
 	lastCleanup   time.Time
 	cleanupTicker *time.Ticker
-	logger        logger.Logger
+	logger        loggerPkg.Logger
 }
 
 // CachedView represents a cached view template
@@ -71,7 +71,7 @@ type ViewCacheStats struct {
 }
 
 // NewViewCache creates a new view cache
-func NewViewCache(config ViewCacheConfig, logger logger.Logger) *ViewCache {
+func NewViewCache(config ViewCacheConfig, logger loggerPkg.Logger) *ViewCache {
 	cache := &ViewCache{
 		cachePath:    config.Path,
 		enabled:      config.Enabled,
@@ -88,7 +88,7 @@ func NewViewCache(config ViewCacheConfig, logger logger.Logger) *ViewCache {
 
 	// Ensure cache directory exists
 	if err := os.MkdirAll(cache.cachePath, 0755); err != nil {
-		logger.Warn("Failed to create view cache directory", logger.Any("error", err))
+		logger.Warn("Failed to create view cache directory", loggerPkg.String("error", err.Error()))
 		cache.enabled = false
 	}
 
@@ -140,7 +140,7 @@ func (c *ViewCache) Get(name string) (*CachedView, bool) {
 	if time.Now().After(view.ExpiresAt) {
 		delete(c.cache, name)
 		delete(c.checksums, name)
-		c.logger.Debug("View cache entry expired", logger.String("name", name))
+		c.logger.Debug("View cache entry expired", loggerPkg.String("name", name))
 		return nil, false
 	}
 
@@ -182,10 +182,10 @@ func (c *ViewCache) Set(name string, path string, compiledCode string, dependenc
 	c.dependencies[name] = dependencies
 
 	c.logger.Debug("View cached",
-		logger.String("name", name),
-		logger.String("path", path),
-		logger.String("checksum", checksum),
-		logger.Int("dependencies", len(dependencies)))
+		loggerPkg.String("name", name),
+		loggerPkg.String("path", path),
+		loggerPkg.String("checksum", checksum),
+		loggerPkg.Int("dependencies", len(dependencies)))
 }
 
 // Has checks if a view exists in cache
@@ -219,7 +219,7 @@ func (c *ViewCache) Delete(name string) {
 	delete(c.checksums, name)
 	delete(c.dependencies, name)
 
-	c.logger.Debug("View cache entry deleted", logger.String("name", name))
+	c.logger.Debug("View cache entry deleted", loggerPkg.String("name", name))
 }
 
 // Clear clears all cached views
@@ -260,8 +260,8 @@ func (c *ViewCache) InvalidateByPath(path string) {
 
 	if len(invalidated) > 0 {
 		c.logger.Info("Views invalidated by path change",
-			logger.String("path", path),
-			logger.String("invalidated", strings.Join(invalidated, ", ")))
+			loggerPkg.String("path", path),
+			loggerPkg.String("invalidated", strings.Join(invalidated, ", ")))
 	}
 }
 
@@ -280,8 +280,8 @@ func (c *ViewCache) InvalidateByPattern(pattern string) {
 		matched, err := filepath.Match(pattern, name)
 		if err != nil {
 			c.logger.Warn("Invalid pattern for view invalidation",
-				logger.String("pattern", pattern),
-				logger.Any("error", err))
+				loggerPkg.String("pattern", pattern),
+				loggerPkg.Any("error", err))
 			continue
 		}
 
@@ -295,8 +295,8 @@ func (c *ViewCache) InvalidateByPattern(pattern string) {
 
 	if len(invalidated) > 0 {
 		c.logger.Info("Views invalidated by pattern",
-			logger.String("pattern", pattern),
-			logger.String("invalidated", strings.Join(invalidated, ", ")))
+			loggerPkg.String("pattern", pattern),
+			loggerPkg.String("invalidated", strings.Join(invalidated, ", ")))
 	}
 }
 
@@ -367,8 +367,8 @@ func (c *ViewCache) Cleanup() {
 
 	if len(removed) > 0 {
 		c.logger.Info("View cache cleanup completed",
-			logger.Int("removed", len(removed)),
-			logger.String("views", strings.Join(removed, ", ")))
+			loggerPkg.Int("removed", len(removed)),
+			loggerPkg.String("views", strings.Join(removed, ", ")))
 	}
 }
 
@@ -417,8 +417,8 @@ func (c *ViewCache) SaveToDisk() error {
 	}
 
 	c.logger.Info("View cache saved to disk",
-		logger.String("file", cacheFile),
-		logger.Int("entries", len(c.cache)))
+		loggerPkg.String("file", cacheFile),
+		loggerPkg.Int("entries", len(c.cache)))
 
 	return nil
 }
@@ -478,9 +478,9 @@ func (c *ViewCache) LoadFromDisk() error {
 		}
 
 		c.logger.Info("View cache loaded from disk",
-			logger.String("file", cacheFile),
-			logger.Int("total", len(views)),
-			logger.Int("loaded", loadedCount))
+			loggerPkg.String("file", cacheFile),
+			loggerPkg.Int("total", len(views)),
+			loggerPkg.Int("loaded", loadedCount))
 	}
 
 	return nil
@@ -513,11 +513,11 @@ func (c *ViewCache) calculateFileChecksum(filePath string) (string, error) {
 type ViewCacheManager struct {
 	caches map[string]*ViewCache
 	mu     sync.RWMutex
-	logger logger.Logger
+	logger loggerPkg.Logger
 }
 
 // NewViewCacheManager creates a new view cache manager
-func NewViewCacheManager(logger logger.Logger) *ViewCacheManager {
+func NewViewCacheManager(logger loggerPkg.Logger) *ViewCacheManager {
 	return &ViewCacheManager{
 		caches: make(map[string]*ViewCache),
 		logger: logger,
@@ -556,7 +556,7 @@ func (m *ViewCacheManager) ClearAll() {
 
 	for name, cache := range m.caches {
 		cache.Clear()
-		m.logger.Info("View cache cleared", logger.String("name", name))
+		m.logger.Info("View cache cleared", loggerPkg.String("name", name))
 	}
 }
 
@@ -567,7 +567,7 @@ func (m *ViewCacheManager) StopAll() {
 
 	for name, cache := range m.caches {
 		cache.Stop()
-		m.logger.Info("View cache stopped", logger.String("name", name))
+		m.logger.Info("View cache stopped", loggerPkg.String("name", name))
 	}
 }
 
@@ -593,8 +593,8 @@ func (m *ViewCacheManager) SaveAll() error {
 	for name, cache := range m.caches {
 		if err := cache.SaveToDisk(); err != nil {
 			m.logger.Error("Failed to save view cache",
-				logger.String("name", name),
-				logger.Any("error", err))
+				loggerPkg.String("name", name),
+				loggerPkg.Any("error", err))
 			return err
 		}
 	}
@@ -610,8 +610,8 @@ func (m *ViewCacheManager) LoadAll() error {
 	for name, cache := range m.caches {
 		if err := cache.LoadFromDisk(); err != nil {
 			m.logger.Error("Failed to load view cache",
-				logger.String("name", name),
-				logger.Any("error", err))
+				loggerPkg.String("name", name),
+				loggerPkg.Any("error", err))
 			return err
 		}
 	}

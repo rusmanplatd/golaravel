@@ -190,7 +190,6 @@ func (tm *TransactionManager) BeginWithOptions(ctx context.Context, options Tran
 
 	// Start database transaction
 	var txDB *gorm.DB
-	var err error
 
 	if parentTx != nil && tm.config.EnableSavepoints {
 		// Use savepoint for nested transaction

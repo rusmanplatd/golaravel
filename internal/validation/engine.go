@@ -89,7 +89,6 @@ func (ve *ValidationEngine) Validate(request ValidationRequest) ValidationRespon
 	defer ve.mu.RUnlock()
 
 	errors := make(map[string][]string)
-	parser := NewRuleParser(ve.ruleRegistry)
 
 	for field, ruleStrings := range request.Rules {
 		value, exists := request.Data[field]
@@ -520,7 +519,14 @@ var defaultEngine *ValidationEngine
 // GetDefaultEngine returns the default validation engine
 func GetDefaultEngine() *ValidationEngine {
 	if defaultEngine == nil {
-		defaultEngine = NewValidationEngine(logger.NewLogger())
+		// Create a basic logger config
+		config := &logger.Config{
+			Level:       logger.InfoLevel,
+			Environment: "development",
+			Channels:    make(map[string]logger.ChannelConfig),
+		}
+		loggerInstance, _ := logger.NewLogger(config)
+		defaultEngine = NewValidationEngine(loggerInstance)
 	}
 	return defaultEngine
 }

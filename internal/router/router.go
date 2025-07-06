@@ -21,7 +21,7 @@ type Router struct {
 	middlewareGroups map[string][]gin.HandlerFunc
 	routeMiddleware  map[string]gin.HandlerFunc
 	modelBindings    map[string]ModelBinding
-	routeCache       map[string]CachedRoute
+	routeCache       map[string]CompiledRoute
 	paramConstraints map[string]map[string]string
 	macros           map[string]MacroHandler
 	domain           string
@@ -63,8 +63,8 @@ type ModelBinding struct {
 	Transformer func(interface{}) interface{}
 }
 
-// CachedRoute represents a cached route for performance
-type CachedRoute struct {
+// CompiledRoute represents a compiled route for performance
+type CompiledRoute struct {
 	Route    Route
 	Compiled *regexp.Regexp
 	Keys     []string
@@ -93,7 +93,7 @@ func NewRouter(debug bool) *Router {
 		middlewareGroups: make(map[string][]gin.HandlerFunc),
 		routeMiddleware:  make(map[string]gin.HandlerFunc),
 		modelBindings:    make(map[string]ModelBinding),
-		routeCache:       make(map[string]CachedRoute),
+		routeCache:       make(map[string]CompiledRoute),
 		paramConstraints: make(map[string]map[string]string),
 		macros:           make(map[string]MacroHandler),
 	}
@@ -726,7 +726,7 @@ func (r *Router) CacheRoutes() {
 
 		// Compile regex
 		if compiled, err := regexp.Compile("^" + pattern + "$"); err == nil {
-			r.routeCache[route.Method+":"+route.Path] = CachedRoute{
+			r.routeCache[route.Method+":"+route.Path] = CompiledRoute{
 				Route:    route,
 				Compiled: compiled,
 				Keys:     route.Parameters,
@@ -737,7 +737,7 @@ func (r *Router) CacheRoutes() {
 
 // ClearRouteCache clears the route cache
 func (r *Router) ClearRouteCache() {
-	r.routeCache = make(map[string]CachedRoute)
+	r.routeCache = make(map[string]CompiledRoute)
 }
 
 // Static serves static files

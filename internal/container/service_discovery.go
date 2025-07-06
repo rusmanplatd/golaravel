@@ -9,6 +9,11 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
+// Helper function to create a strings field for logging
+func stringsField(key string, values []string) logger.Field {
+	return logger.String(key, strings.Join(values, ", "))
+}
+
 // ServiceDiscovery manages automatic service discovery and registration
 type ServiceDiscovery struct {
 	container   *Container
@@ -234,7 +239,7 @@ func (sd *ServiceDiscovery) registerService(service *ServiceDefinition) error {
 		logger.String("name", service.Name),
 		logger.String("type", service.Type.String()),
 		logger.Bool("singleton", service.Singleton),
-		logger.Strings("tags", service.Tags))
+		stringsField("tags", service.Tags))
 
 	return nil
 }
@@ -334,7 +339,7 @@ func (ad *AnnotationDiscoverer) Discover(paths []string) ([]*ServiceDefinition, 
 	// This is a simplified implementation
 	// In a real implementation, you would scan Go files and parse struct tags
 
-	ad.logger.Debug("Annotation discovery started", logger.Strings("paths", paths))
+	ad.logger.Debug("Annotation discovery started", stringsField("paths", paths))
 
 	// Example: Discover services with specific struct tags
 	// type UserService struct {
@@ -367,7 +372,7 @@ func NewReflectionDiscoverer(logger logger.Logger) *ReflectionDiscoverer {
 func (rd *ReflectionDiscoverer) Discover(paths []string) ([]*ServiceDefinition, error) {
 	services := make([]*ServiceDefinition, 0)
 
-	rd.logger.Debug("Reflection discovery started", logger.Strings("paths", paths))
+	rd.logger.Debug("Reflection discovery started", stringsField("paths", paths))
 
 	// Example: Auto-discover services based on naming conventions
 	// - Services ending with "Service"
@@ -402,7 +407,7 @@ func (id *InterfaceDiscoverer) Discover(paths []string) ([]*ServiceDefinition, e
 	services := make([]*ServiceDefinition, 0)
 
 	id.logger.Debug("Interface discovery started",
-		logger.Strings("paths", paths),
+		stringsField("paths", paths),
 		logger.Int("interfaces", len(id.interfaces)))
 
 	// Example: Discover types implementing specific interfaces

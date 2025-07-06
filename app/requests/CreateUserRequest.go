@@ -1,8 +1,10 @@
 package requests
 
 import (
+	"fmt"
+
 	"github.com/gin-gonic/gin"
-	
+
 	"github.com/rusman-plat-d/golaravel/internal/validation"
 )
 
@@ -20,7 +22,12 @@ func (r *CreateUserRequest) Validate(c *gin.Context) error {
 		return err
 	}
 
-	return validation.ValidateStruct(r)
+	response := validation.ValidateStruct(r)
+	if !response.Valid {
+		return fmt.Errorf("validation failed: %s", response.FirstError)
+	}
+
+	return nil
 }
 
 // Rules returns validation rules (Laravel-style)
@@ -35,12 +42,12 @@ func (r *CreateUserRequest) Rules() map[string]string {
 // Messages returns custom validation messages
 func (r *CreateUserRequest) Messages() map[string]string {
 	return map[string]string{
-		"name.required":    "The name field is required.",
-		"name.min":         "The name must be at least 2 characters.",
-		"name.max":         "The name may not be greater than 100 characters.",
-		"email.required":   "The email field is required.",
-		"email.email":      "The email must be a valid email address.",
-		"description.max":  "The description may not be greater than 500 characters.",
+		"name.required":   "The name field is required.",
+		"name.min":        "The name must be at least 2 characters.",
+		"name.max":        "The name may not be greater than 100 characters.",
+		"email.required":  "The email field is required.",
+		"email.email":     "The email must be a valid email address.",
+		"description.max": "The description may not be greater than 500 characters.",
 	}
 }
 

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rusman-plat-d/golaravel/internal/logger"
+	loggerPkg "github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
 // ConfigCache manages configuration caching
@@ -23,7 +23,7 @@ type ConfigCache struct {
 	cache        map[string]interface{}
 	checksums    map[string]string
 	lastModified time.Time
-	logger       logger.Logger
+	logger       loggerPkg.Logger
 }
 
 // CacheConfig represents cache configuration
@@ -65,12 +65,12 @@ type FileInfo struct {
 }
 
 // Helper function to create a strings field
-func stringsField(key string, values []string) logger.Field {
-	return logger.String(key, strings.Join(values, ", "))
+func stringsField(key string, values []string) loggerPkg.Field {
+	return loggerPkg.String(key, strings.Join(values, ", "))
 }
 
 // NewConfigCache creates a new configuration cache
-func NewConfigCache(cachePath string, logger logger.Logger) *ConfigCache {
+func NewConfigCache(cachePath string, logger loggerPkg.Logger) *ConfigCache {
 	cache := &ConfigCache{
 		cachePath: cachePath,
 		cacheFile: filepath.Join(cachePath, "config.cache"),
@@ -82,7 +82,7 @@ func NewConfigCache(cachePath string, logger logger.Logger) *ConfigCache {
 
 	// Ensure cache directory exists
 	if err := os.MkdirAll(cachePath, 0755); err != nil {
-		logger.Warn("Failed to create cache directory", logger.Any("error", err))
+		logger.Warn("Failed to create cache directory", loggerPkg.String("error", err.Error()))
 		cache.enabled = false
 	}
 
@@ -139,8 +139,8 @@ func (c *ConfigCache) Set(key string, value interface{}, dependencies []string) 
 	c.checksums[key] = checksum
 
 	c.logger.Debug("Configuration cached",
-		logger.String("key", key),
-		logger.String("checksum", checksum),
+		loggerPkg.String("key", key),
+		loggerPkg.String("checksum", checksum),
 		stringsField("dependencies", dependencies))
 }
 
@@ -220,13 +220,13 @@ func (c *ConfigCache) Load() error {
 	for key, cachedConfig := range manifest.Configs {
 		// Check if cache entry has expired
 		if time.Now().After(cachedConfig.ExpiresAt) {
-			c.logger.Debug("Cache entry expired", logger.String("key", key))
+			c.logger.Debug("Cache entry expired", loggerPkg.String("key", key))
 			continue
 		}
 
 		// Check if dependencies have changed
 		if c.dependenciesChanged(cachedConfig.Dependencies) {
-			c.logger.Debug("Cache dependencies changed", logger.String("key", key))
+			c.logger.Debug("Cache dependencies changed", loggerPkg.String("key", key))
 			continue
 		}
 
@@ -237,8 +237,8 @@ func (c *ConfigCache) Load() error {
 	c.lastModified = manifest.GeneratedAt
 
 	c.logger.Info("Configuration cache loaded",
-		logger.Int("entries", len(c.cache)),
-		logger.Time("generated_at", manifest.GeneratedAt))
+		loggerPkg.Int("entries", len(c.cache)),
+		loggerPkg.Time("generated_at", manifest.GeneratedAt))
 
 	return nil
 }
@@ -290,8 +290,8 @@ func (c *ConfigCache) Save() error {
 	}
 
 	c.logger.Info("Configuration cache saved",
-		logger.Int("entries", len(c.cache)),
-		logger.String("file", c.cacheFile))
+		loggerPkg.Int("entries", len(c.cache)),
+		loggerPkg.String("file", c.cacheFile))
 
 	return nil
 }
@@ -358,8 +358,8 @@ func (c *ConfigCache) validateCacheIntegrity(manifest *CacheManifest) bool {
 	currentEnv := os.Getenv("APP_ENV")
 	if manifest.Environment != currentEnv {
 		c.logger.Debug("Environment changed",
-			logger.String("cached", manifest.Environment),
-			logger.String("current", currentEnv))
+			loggerPkg.String("cached", manifest.Environment),
+			loggerPkg.String("current", currentEnv))
 		return false
 	}
 
@@ -367,8 +367,8 @@ func (c *ConfigCache) validateCacheIntegrity(manifest *CacheManifest) bool {
 	expectedChecksum := c.calculateManifestChecksum(manifest)
 	if manifest.Checksum != expectedChecksum {
 		c.logger.Debug("Manifest checksum mismatch",
-			logger.String("expected", expectedChecksum),
-			logger.String("actual", manifest.Checksum))
+			loggerPkg.String("expected", expectedChecksum),
+			loggerPkg.String("actual", manifest.Checksum))
 		return false
 	}
 
@@ -422,11 +422,11 @@ func (c *ConfigCache) calculateManifestChecksum(manifest *CacheManifest) string 
 type ConfigCacheManager struct {
 	caches map[string]*ConfigCache
 	mu     sync.RWMutex
-	logger logger.Logger
+	logger loggerPkg.Logger
 }
 
 // NewConfigCacheManager creates a new config cache manager
-func NewConfigCacheManager(logger logger.Logger) *ConfigCacheManager {
+func NewConfigCacheManager(logger loggerPkg.Logger) *ConfigCacheManager {
 	return &ConfigCacheManager{
 		caches: make(map[string]*ConfigCache),
 		logger: logger,
@@ -466,7 +466,7 @@ func (m *ConfigCacheManager) ClearAll() {
 
 	for name, cache := range m.caches {
 		cache.Clear()
-		m.logger.Info("Cache cleared", logger.String("name", name))
+		m.logger.Info("Cache cleared", loggerPkg.String("name", name))
 	}
 }
 
@@ -478,8 +478,8 @@ func (m *ConfigCacheManager) SaveAll() error {
 	for name, cache := range m.caches {
 		if err := cache.Save(); err != nil {
 			m.logger.Error("Failed to save cache",
-				logger.String("name", name),
-				logger.Any("error", err))
+				loggerPkg.String("name", name),
+				loggerPkg.Any("error", err))
 			return err
 		}
 	}
@@ -495,8 +495,8 @@ func (m *ConfigCacheManager) LoadAll() error {
 	for name, cache := range m.caches {
 		if err := cache.Load(); err != nil {
 			m.logger.Error("Failed to load cache",
-				logger.String("name", name),
-				logger.Any("error", err))
+				loggerPkg.String("name", name),
+				loggerPkg.Any("error", err))
 			return err
 		}
 	}

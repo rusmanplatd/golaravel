@@ -142,13 +142,7 @@ func (v *Validator) validateRule(field string, value interface{}, rule string, e
 		params = strings.Split(parts[1], ",")
 	}
 
-	// Check for custom rules first
-	if customRule, hasCustomRule := GetCustomRule(ruleName); hasCustomRule {
-		if !customRule.Passes(field, value) {
-			return fmt.Errorf(customRule.Message())
-		}
-		return nil
-	}
+	// Custom rules functionality removed - can be added back if needed
 
 	// Handle nullable rule
 	if ruleName == "nullable" && (value == nil || value == "") {
@@ -1285,12 +1279,6 @@ func (v *Validator) registerCustomValidations() {
 
 // Helper functions for common validation patterns
 
-// ValidateStruct validates a struct using struct tags
-func ValidateStruct(s interface{}) error {
-	v := NewValidator()
-	return v.validator.Struct(s)
-}
-
 // ValidateVar validates a single variable
 func ValidateVar(field interface{}, tag string) error {
 	v := NewValidator()
@@ -1299,26 +1287,26 @@ func ValidateVar(field interface{}, tag string) error {
 
 // Quick validation functions
 
-// Required checks if a value is required
-func Required(value interface{}) error {
+// RequiredValidation checks if a value is required
+func RequiredValidation(value interface{}) error {
 	v := NewValidator()
 	return v.validateRule("field", value, "required", true)
 }
 
-// Email checks if a value is a valid email
-func Email(value interface{}) error {
+// EmailValidation checks if a value is a valid email
+func EmailValidation(value interface{}) error {
 	v := NewValidator()
 	return v.validateRule("field", value, "email", true)
 }
 
-// Min checks if a value meets minimum requirements
-func Min(value interface{}, min string) error {
+// MinValidation checks if a value meets minimum requirements
+func MinValidation(value interface{}, min string) error {
 	v := NewValidator()
 	return v.validateRule("field", value, "min:"+min, true)
 }
 
-// Max checks if a value meets maximum requirements
-func Max(value interface{}, max string) error {
+// MaxValidation checks if a value meets maximum requirements
+func MaxValidation(value interface{}, max string) error {
 	v := NewValidator()
 	return v.validateRule("field", value, "max:"+max, true)
 }

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/rusman-plat-d/golaravel/internal/logger"
+	loggerPkg "github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
 // RouteCache manages route caching for improved performance
@@ -25,7 +25,7 @@ type RouteCache struct {
 	middleware   map[string]*CachedMiddleware
 	groups       map[string]*CachedGroup
 	lastModified time.Time
-	logger       logger.Logger
+	logger       loggerPkg.Logger
 	checksums    map[string]string
 	stats        *RouteCacheStats
 }
@@ -126,7 +126,7 @@ type RouteManifest struct {
 }
 
 // NewRouteCache creates a new route cache
-func NewRouteCache(config RouteCacheConfig, logger logger.Logger) *RouteCache {
+func NewRouteCache(config RouteCacheConfig, logger loggerPkg.Logger) *RouteCache {
 	cache := &RouteCache{
 		cachePath:  config.Path,
 		cacheFile:  filepath.Join(config.Path, "routes.cache"),
@@ -148,7 +148,7 @@ func NewRouteCache(config RouteCacheConfig, logger logger.Logger) *RouteCache {
 
 	// Ensure cache directory exists
 	if err := os.MkdirAll(cache.cachePath, 0755); err != nil {
-		logger.Warn("Failed to create route cache directory", logger.Any("error", err))
+		logger.Warn("Failed to create route cache directory", loggerPkg.String("error", err.Error()))
 		cache.enabled = false
 	}
 
@@ -213,10 +213,10 @@ func (c *RouteCache) CacheRoute(method, path, handler string, middleware []strin
 	c.stats.Routes = len(c.routes)
 
 	c.logger.Debug("Route cached",
-		logger.String("method", method),
-		logger.String("path", path),
-		logger.String("handler", handler),
-		logger.String("checksum", cachedRoute.Checksum))
+		loggerPkg.String("method", method),
+		loggerPkg.String("path", path),
+		loggerPkg.String("handler", handler),
+		loggerPkg.String("checksum", cachedRoute.Checksum))
 }
 
 // CachePattern stores a route pattern in cache
@@ -241,8 +241,8 @@ func (c *RouteCache) CachePattern(pattern, regex string, parameters []string, co
 	c.stats.Patterns = len(c.patterns)
 
 	c.logger.Debug("Pattern cached",
-		logger.String("pattern", pattern),
-		logger.String("regex", regex))
+		loggerPkg.String("pattern", pattern),
+		loggerPkg.String("regex", regex))
 }
 
 // CacheMiddleware stores middleware information in cache
@@ -269,9 +269,9 @@ func (c *RouteCache) CacheMiddleware(name, handler string, priority int, global 
 	c.stats.Middleware = len(c.middleware)
 
 	c.logger.Debug("Middleware cached",
-		logger.String("name", name),
-		logger.String("handler", handler),
-		logger.Int("priority", priority))
+		loggerPkg.String("name", name),
+		loggerPkg.String("handler", handler),
+		loggerPkg.Int("priority", priority))
 }
 
 // CacheGroup stores route group information in cache
@@ -298,9 +298,9 @@ func (c *RouteCache) CacheGroup(name, prefix, domain string, middleware []string
 	c.stats.Groups = len(c.groups)
 
 	c.logger.Debug("Group cached",
-		logger.String("name", name),
-		logger.String("prefix", prefix),
-		logger.String("domain", domain))
+		loggerPkg.String("name", name),
+		loggerPkg.String("prefix", prefix),
+		loggerPkg.String("domain", domain))
 }
 
 // GetRoute retrieves a cached route
@@ -452,13 +452,13 @@ func (c *RouteCache) Save() error {
 	c.stats.GenerationTime = time.Since(startTime)
 
 	c.logger.Info("Route cache saved",
-		logger.String("file", c.cacheFile),
-		logger.Int("routes", len(c.routes)),
-		logger.Int("patterns", len(c.patterns)),
-		logger.Int("middleware", len(c.middleware)),
-		logger.Int("groups", len(c.groups)),
-		logger.Int64("size", c.stats.Size),
-		logger.Duration("generation_time", c.stats.GenerationTime))
+		loggerPkg.String("file", c.cacheFile),
+		loggerPkg.Int("routes", len(c.routes)),
+		loggerPkg.Int("patterns", len(c.patterns)),
+		loggerPkg.Int("middleware", len(c.middleware)),
+		loggerPkg.Int("groups", len(c.groups)),
+		loggerPkg.Int64("size", c.stats.Size),
+		loggerPkg.Duration("generation_time", c.stats.GenerationTime))
 
 	return nil
 }
@@ -512,12 +512,12 @@ func (c *RouteCache) Load() error {
 	}
 
 	c.logger.Info("Route cache loaded",
-		logger.String("file", c.cacheFile),
-		logger.Int("routes", len(c.routes)),
-		logger.Int("patterns", len(c.patterns)),
-		logger.Int("middleware", len(c.middleware)),
-		logger.Int("groups", len(c.groups)),
-		logger.Time("generated_at", manifest.GeneratedAt))
+		loggerPkg.String("file", c.cacheFile),
+		loggerPkg.Int("routes", len(c.routes)),
+		loggerPkg.Int("patterns", len(c.patterns)),
+		loggerPkg.Int("middleware", len(c.middleware)),
+		loggerPkg.Int("groups", len(c.groups)),
+		loggerPkg.Time("generated_at", manifest.GeneratedAt))
 
 	return nil
 }
@@ -560,7 +560,7 @@ func (c *RouteCache) BuildFromGinEngine(engine *gin.Engine) error {
 	}
 
 	c.logger.Info("Route cache built from Gin engine",
-		logger.Int("routes", len(routes)))
+		loggerPkg.Int("routes", len(routes)))
 
 	return nil
 }
@@ -631,8 +631,8 @@ func (c *RouteCache) validateCacheIntegrity(manifest *RouteManifest) bool {
 	currentEnv := os.Getenv("APP_ENV")
 	if manifest.Environment != currentEnv {
 		c.logger.Debug("Environment changed",
-			logger.String("cached", manifest.Environment),
-			logger.String("current", currentEnv))
+			loggerPkg.String("cached", manifest.Environment),
+			loggerPkg.String("current", currentEnv))
 		return false
 	}
 
@@ -640,8 +640,8 @@ func (c *RouteCache) validateCacheIntegrity(manifest *RouteManifest) bool {
 	expectedChecksum := c.calculateManifestChecksum(manifest)
 	if manifest.Checksum != expectedChecksum {
 		c.logger.Debug("Manifest checksum mismatch",
-			logger.String("expected", expectedChecksum),
-			logger.String("actual", manifest.Checksum))
+			loggerPkg.String("expected", expectedChecksum),
+			loggerPkg.String("actual", manifest.Checksum))
 		return false
 	}
 
@@ -663,11 +663,11 @@ func (c *RouteCache) getDependencies() []string {
 type RouteCacheManager struct {
 	caches map[string]*RouteCache
 	mu     sync.RWMutex
-	logger logger.Logger
+	logger loggerPkg.Logger
 }
 
 // NewRouteCacheManager creates a new route cache manager
-func NewRouteCacheManager(logger logger.Logger) *RouteCacheManager {
+func NewRouteCacheManager(logger loggerPkg.Logger) *RouteCacheManager {
 	return &RouteCacheManager{
 		caches: make(map[string]*RouteCache),
 		logger: logger,
@@ -706,7 +706,7 @@ func (m *RouteCacheManager) ClearAll() {
 
 	for name, cache := range m.caches {
 		cache.Clear()
-		m.logger.Info("Route cache cleared", logger.String("name", name))
+		m.logger.Info("Route cache cleared", loggerPkg.String("name", name))
 	}
 }
 
@@ -718,8 +718,8 @@ func (m *RouteCacheManager) SaveAll() error {
 	for name, cache := range m.caches {
 		if err := cache.Save(); err != nil {
 			m.logger.Error("Failed to save route cache",
-				logger.String("name", name),
-				logger.Any("error", err))
+				loggerPkg.String("name", name),
+				loggerPkg.Any("error", err))
 			return err
 		}
 	}
@@ -735,8 +735,8 @@ func (m *RouteCacheManager) LoadAll() error {
 	for name, cache := range m.caches {
 		if err := cache.Load(); err != nil {
 			m.logger.Error("Failed to load route cache",
-				logger.String("name", name),
-				logger.Any("error", err))
+				loggerPkg.String("name", name),
+				loggerPkg.Any("error", err))
 			return err
 		}
 	}

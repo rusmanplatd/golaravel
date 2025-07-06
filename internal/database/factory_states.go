@@ -410,7 +410,7 @@ func (f *Factory) WithState(stateName string) *FactoryWithStates {
 		states:    []string{stateName},
 		stateData: make(map[string]interface{}),
 		count:     1,
-		modelType: f.modelType,
+		modelType: f.modelType.Name(),
 		manager:   f.stateManager,
 	}
 }
@@ -422,7 +422,7 @@ func (f *Factory) WithStates(stateNames ...string) *FactoryWithStates {
 		states:    stateNames,
 		stateData: make(map[string]interface{}),
 		count:     1,
-		modelType: f.modelType,
+		modelType: f.modelType.Name(),
 		manager:   f.stateManager,
 	}
 }
