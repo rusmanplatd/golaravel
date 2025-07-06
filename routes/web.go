@@ -10,14 +10,23 @@ import (
 )
 
 // RegisterWebRoutes registers all web routes
-func RegisterWebRoutes(r *router.Router) {
+func RegisterWebRoutes(
+	r *router.Router,
+	tenantService services.TenantServiceInterface,
+	rolePermissionService services.RolePermissionServiceInterface,
+	authService services.AuthServiceInterface,
+	oauthService oauth.OAuthServiceInterface,
+) {
+	// Register web middleware first
+	RegisterWebMiddleware(r, oauthService)
+
 	// Web routes
 	r.GET("/", func(c *gin.Context) {
 		// Use Blade template engine
 		templateData := gin.H{
 			"title":           "Welcome to GoLaravel",
-			"IsAuthenticated": false, // This would be set by auth middleware
-			"CSRFToken":       "",    // This would be set by CSRF middleware
+			"IsAuthenticated": c.GetBool("is_authenticated"),
+			"CSRFToken":       c.GetString("csrf_token"),
 		}
 
 		// Try to render with Blade engine first
@@ -30,6 +39,15 @@ func RegisterWebRoutes(r *router.Router) {
 			"message": "GoLaravel is running",
 		})
 	})
+
+	// Register authentication routes
+	RegisterWebAuthRoutes(r, authService, oauthService)
+
+	// Register admin routes
+	RegisterAdminRoutes(r, tenantService, rolePermissionService, authService, oauthService)
+
+	// Register admin API routes
+	RegisterAdminAPIRoutes(r, tenantService, rolePermissionService, authService, oauthService)
 }
 
 // RegisterWebAuthRoutes registers web authentication routes
