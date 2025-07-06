@@ -17,6 +17,8 @@ type Config struct {
 	OAuth    OAuthConfig    `mapstructure:"oauth"`
 	Queue    QueueConfig    `mapstructure:"queue"`
 	Log      LogConfig      `mapstructure:"log"`
+	Storage  StorageConfig  `mapstructure:"storage"`
+	Session  SessionConfig  `mapstructure:"session"`
 }
 
 // AppConfig holds application-specific configuration
@@ -92,6 +94,54 @@ type LogConfig struct {
 	Channel string `mapstructure:"channel"`
 }
 
+// StorageConfig holds storage configuration
+type StorageConfig struct {
+	Default string      `mapstructure:"default"`
+	S3      S3Config    `mapstructure:"s3"`
+	GCS     GCSConfig   `mapstructure:"gcs"`
+	Azure   AzureConfig `mapstructure:"azure"`
+}
+
+// S3Config holds Amazon S3 configuration
+type S3Config struct {
+	Bucket       string `mapstructure:"bucket"`
+	Region       string `mapstructure:"region"`
+	Key          string `mapstructure:"key"`
+	Secret       string `mapstructure:"secret"`
+	Endpoint     string `mapstructure:"endpoint"`
+	UsePathStyle bool   `mapstructure:"use_path_style"`
+}
+
+// GCSConfig holds Google Cloud Storage configuration
+type GCSConfig struct {
+	ProjectID       string `mapstructure:"project_id"`
+	Bucket          string `mapstructure:"bucket"`
+	KeyFilePath     string `mapstructure:"key_file_path"`
+	CredentialsJSON string `mapstructure:"credentials_json"`
+	BaseURL         string `mapstructure:"base_url"`
+}
+
+// AzureConfig holds Azure Blob Storage configuration
+type AzureConfig struct {
+	AccountName      string `mapstructure:"account_name"`
+	AccountKey       string `mapstructure:"account_key"`
+	Container        string `mapstructure:"container"`
+	BaseURL          string `mapstructure:"base_url"`
+	ConnectionString string `mapstructure:"connection_string"`
+}
+
+// SessionConfig holds session configuration
+type SessionConfig struct {
+	Driver   string `mapstructure:"driver"`
+	Lifetime int    `mapstructure:"lifetime"`
+	Name     string `mapstructure:"name"`
+	Path     string `mapstructure:"path"`
+	Domain   string `mapstructure:"domain"`
+	Secure   bool   `mapstructure:"secure"`
+	HTTPOnly bool   `mapstructure:"http_only"`
+	SameSite string `mapstructure:"same_site"`
+}
+
 // LoadConfig loads configuration from environment variables and .env file
 func LoadConfig() (*Config, error) {
 	// Set default values
@@ -135,6 +185,16 @@ func LoadConfig() (*Config, error) {
 
 	viper.SetDefault("log.level", "info")
 	viper.SetDefault("log.channel", "stack")
+
+	viper.SetDefault("storage.default", "local")
+
+	viper.SetDefault("session.driver", "file")
+	viper.SetDefault("session.lifetime", 120) // 2 hours in minutes
+	viper.SetDefault("session.name", "golaravel_session")
+	viper.SetDefault("session.path", "/")
+	viper.SetDefault("session.secure", false)
+	viper.SetDefault("session.http_only", true)
+	viper.SetDefault("session.same_site", "lax")
 
 	// Configure Viper
 	viper.SetConfigName(".env")
@@ -221,6 +281,41 @@ func bindEnvVars() {
 	// Log
 	viper.BindEnv("log.level", "LOG_LEVEL")
 	viper.BindEnv("log.channel", "LOG_CHANNEL")
+
+	// Storage
+	viper.BindEnv("storage.default", "STORAGE_DEFAULT")
+
+	// S3
+	viper.BindEnv("storage.s3.bucket", "AWS_S3_BUCKET")
+	viper.BindEnv("storage.s3.region", "AWS_S3_REGION")
+	viper.BindEnv("storage.s3.key", "AWS_ACCESS_KEY_ID")
+	viper.BindEnv("storage.s3.secret", "AWS_SECRET_ACCESS_KEY")
+	viper.BindEnv("storage.s3.endpoint", "AWS_S3_ENDPOINT")
+	viper.BindEnv("storage.s3.use_path_style", "AWS_S3_USE_PATH_STYLE")
+
+	// GCS
+	viper.BindEnv("storage.gcs.project_id", "GCS_PROJECT_ID")
+	viper.BindEnv("storage.gcs.bucket", "GCS_BUCKET")
+	viper.BindEnv("storage.gcs.key_file_path", "GCS_KEY_FILE_PATH")
+	viper.BindEnv("storage.gcs.credentials_json", "GCS_CREDENTIALS_JSON")
+	viper.BindEnv("storage.gcs.base_url", "GCS_BASE_URL")
+
+	// Azure
+	viper.BindEnv("storage.azure.account_name", "AZURE_STORAGE_ACCOUNT_NAME")
+	viper.BindEnv("storage.azure.account_key", "AZURE_STORAGE_ACCOUNT_KEY")
+	viper.BindEnv("storage.azure.container", "AZURE_STORAGE_CONTAINER")
+	viper.BindEnv("storage.azure.base_url", "AZURE_STORAGE_BASE_URL")
+	viper.BindEnv("storage.azure.connection_string", "AZURE_STORAGE_CONNECTION_STRING")
+
+	// Session
+	viper.BindEnv("session.driver", "SESSION_DRIVER")
+	viper.BindEnv("session.lifetime", "SESSION_LIFETIME")
+	viper.BindEnv("session.name", "SESSION_NAME")
+	viper.BindEnv("session.path", "SESSION_PATH")
+	viper.BindEnv("session.domain", "SESSION_DOMAIN")
+	viper.BindEnv("session.secure", "SESSION_SECURE")
+	viper.BindEnv("session.http_only", "SESSION_HTTP_ONLY")
+	viper.BindEnv("session.same_site", "SESSION_SAME_SITE")
 }
 
 // IsProduction checks if the application is running in production

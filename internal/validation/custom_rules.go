@@ -14,6 +14,9 @@ type CustomRule interface {
 
 	// Message returns the validation error message
 	Message() string
+
+	// String returns the string representation of the rule
+	String() string
 }
 
 // Rule represents a validation rule that can be used in validation
@@ -460,6 +463,7 @@ func (rb *RuleBuilder) Password(minLength int, requireUppercase, requireLowercas
 
 // Custom adds a custom rule
 func (rb *RuleBuilder) Custom(rule CustomRule) *RuleBuilder {
+	// CustomRule now implements Rule interface since it has String() method
 	rb.rules = append(rb.rules, rule)
 	return rb
 }

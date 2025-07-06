@@ -30,5 +30,8 @@ func (p *FacadeServiceProvider) Boot(app *framework.Application) error {
 	// Register User facade
 	facades.RegisterFacade("User", appFacades.User)
 
+	// Register Storage facade
+	facades.RegisterFacade("Storage", appFacades.Storage)
+
 	return nil
 }
