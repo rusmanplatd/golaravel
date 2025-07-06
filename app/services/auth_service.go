@@ -33,17 +33,23 @@ type AuthServiceInterface interface {
 	RefreshToken(req *requests.RefreshTokenRequest) (*responses.RefreshTokenResponse, error)
 	Logout(userID, tokenID string, req *requests.LogoutRequest) (*responses.LogoutResponse, error)
 	RevokeAllTokens(userID string) error
+
+	// Multi-tenant methods
+	MultiTenantRegister(req *requests.MultiTenantRegisterRequest) (*responses.RegisterResponse, error)
+	MultiTenantLogin(req *requests.MultiTenantLoginRequest) (*responses.LoginResponse, error)
 }
 
 // AuthService implements authentication business logic
 type AuthService struct {
 	*BaseService
-	userRepo     repositories.UserRepositoryInterface
-	oauthService oauth.OAuthServiceInterface
-	emailService email.EmailServiceInterface
-	validator    *validator.Validate
-	appURL       string
-	frontendURL  string
+	userRepo      repositories.UserRepositoryInterface
+	tenantRepo    repositories.TenantRepositoryInterface
+	oauthService  oauth.OAuthServiceInterface
+	emailService  email.EmailServiceInterface
+	tenantService TenantServiceInterface
+	validator     *validator.Validate
+	appURL        string
+	frontendURL   string
 }
 
 // NewAuthService creates a new authentication service instance
@@ -261,18 +267,18 @@ func (s *AuthService) ResetPassword(req *requests.ResetPasswordRequest) (*respon
 	}
 
 	// Find user
-	user, err := s.userRepo.FindByID(resetToken.UserID)
-	if err != nil {
+	var user models.User
+	if err := s.userRepo.FindByID(resetToken.UserID, &user); err != nil {
 		return nil, s.HandleError(err, "failed to find user")
 	}
 
 	// Update user password
-	if err := user.SetPassword(req.Password); err != nil {
+	if err := (&user).SetPassword(req.Password); err != nil {
 		return nil, s.HandleError(err, "failed to hash password")
 	}
 
 	// Save user with new password
-	if err := s.db.Default().Save(user).Error; err != nil {
+	if err := s.db.Default().Save(&user).Error; err != nil {
 		return nil, s.HandleError(err, "failed to update user password")
 	}
 
@@ -307,23 +313,23 @@ func (s *AuthService) ChangePassword(userID string, req *requests.ChangePassword
 	}
 
 	// Find user
-	user, err := s.userRepo.FindByID(userID)
-	if err != nil {
+	var user models.User
+	if err := s.userRepo.FindByID(userID, &user); err != nil {
 		return nil, s.HandleError(err, "failed to find user")
 	}
 
 	// Verify current password
-	if !user.CheckPassword(req.CurrentPassword) {
+	if !(&user).CheckPassword(req.CurrentPassword) {
 		return nil, fmt.Errorf("current password is incorrect")
 	}
 
 	// Update password
-	if err := user.SetPassword(req.NewPassword); err != nil {
+	if err := (&user).SetPassword(req.NewPassword); err != nil {
 		return nil, s.HandleError(err, "failed to hash new password")
 	}
 
 	// Save user
-	if err := s.db.Default().Save(user).Error; err != nil {
+	if err := s.db.Default().Save(&user).Error; err != nil {
 		return nil, s.HandleError(err, "failed to update user password")
 	}
 
@@ -361,15 +367,15 @@ func (s *AuthService) VerifyEmail(req *requests.VerifyEmailRequest) (*responses.
 	}
 
 	// Find user
-	user, err := s.userRepo.FindByID(verificationToken.UserID)
-	if err != nil {
+	var user models.User
+	if err := s.userRepo.FindByID(verificationToken.UserID, &user); err != nil {
 		return nil, s.HandleError(err, "failed to find user")
 	}
 
 	// Mark email as verified
-	if !user.IsEmailVerified() {
-		user.MarkEmailAsVerified()
-		if err := s.db.Default().Save(user).Error; err != nil {
+	if !(&user).IsEmailVerified() {
+		(&user).MarkEmailAsVerified()
+		if err := s.db.Default().Save(&user).Error; err != nil {
 			return nil, s.HandleError(err, "failed to update user email verification")
 		}
 	}
@@ -463,8 +469,8 @@ func (s *AuthService) UpdateProfile(userID string, req *requests.UpdateProfileRe
 	}
 
 	// Find user
-	user, err := s.userRepo.FindByID(userID)
-	if err != nil {
+	var user models.User
+	if err := s.userRepo.FindByID(userID, &user); err != nil {
 		return nil, s.HandleError(err, "failed to find user")
 	}
 
@@ -490,7 +496,7 @@ func (s *AuthService) UpdateProfile(userID string, req *requests.UpdateProfileRe
 	}
 
 	// Save user
-	if err := s.db.Default().Save(user).Error; err != nil {
+	if err := s.db.Default().Save(&user).Error; err != nil {
 		return nil, s.HandleError(err, "failed to update user")
 	}
 
@@ -498,7 +504,7 @@ func (s *AuthService) UpdateProfile(userID string, req *requests.UpdateProfileRe
 
 	return &responses.UpdateProfileResponse{
 		Message: "Profile updated successfully.",
-		User:    responses.ToUserData(user),
+		User:    responses.ToUserData(&user),
 	}, nil
 }
 
@@ -608,4 +614,95 @@ func (s *AuthService) createAccessToken(userID, tokenName string) (*models.OAuth
 	}
 
 	return accessToken, jwtToken, nil
+}
+
+// MultiTenantRegister handles user registration with tenant context
+func (s *AuthService) MultiTenantRegister(req *requests.MultiTenantRegisterRequest) (*responses.RegisterResponse, error) {
+	// Validate request
+	if err := s.validator.Struct(req); err != nil {
+		return nil, s.HandleError(err, "validation failed for multi-tenant registration")
+	}
+
+	// Convert to regular register request for user creation
+	userReq := &requests.RegisterRequest{
+		Name:     req.Name,
+		Email:    req.Email,
+		Password: req.Password,
+	}
+
+	// Register the user first
+	registerResponse, err := s.Register(userReq)
+	if err != nil {
+		return nil, err
+	}
+
+	// Handle tenant creation or association
+	if req.TenantName != "" {
+		// Create new tenant
+		tenantReq := &CreateTenantRequest{
+			Name:        req.TenantName,
+			Slug:        req.TenantSlug,
+			Domain:      req.TenantDomain,
+			Description: req.TenantDescription,
+			Logo:        req.TenantLogo,
+			ExpiresAt:   req.TenantExpiresAt,
+		}
+
+		// Extract user ID from register response
+		// This is a simplified approach - in practice, you'd need to get the user ID properly
+		userID := registerResponse.User.ID
+
+		if _, err := s.tenantService.CreateTenant(tenantReq, userID); err != nil {
+			s.LogWarning("Failed to create tenant during registration", logger.String("user_id", userID), logger.ErrorField(err))
+		}
+	} else if req.TenantID != "" {
+		// Join existing tenant
+		userID := registerResponse.User.ID
+		if err := s.tenantService.AddUserToTenant(userID, req.TenantID, "member", userID); err != nil {
+			s.LogWarning("Failed to add user to tenant during registration", logger.String("user_id", userID), logger.String("tenant_id", req.TenantID), logger.ErrorField(err))
+		}
+	}
+
+	return registerResponse, nil
+}
+
+// MultiTenantLogin handles user login with tenant context
+func (s *AuthService) MultiTenantLogin(req *requests.MultiTenantLoginRequest) (*responses.LoginResponse, error) {
+	// Validate request
+	if err := s.validator.Struct(req); err != nil {
+		return nil, s.HandleError(err, "validation failed for multi-tenant login")
+	}
+
+	// Convert to regular login request
+	loginReq := &requests.LoginRequest{
+		Email:    req.Email,
+		Password: req.Password,
+	}
+
+	// Perform regular login
+	loginResponse, err := s.Login(loginReq)
+	if err != nil {
+		return nil, err
+	}
+
+	// If tenant context is provided, validate user has access
+	if req.TenantID != "" {
+		userID := loginResponse.Auth.User.ID
+		if err := s.tenantService.ValidateTenantAccess(userID, req.TenantID); err != nil {
+			return nil, fmt.Errorf("access denied to specified tenant")
+		}
+	} else if req.TenantSlug != "" {
+		// Find tenant by slug and validate access
+		tenant, err := s.tenantService.GetTenantBySlug(req.TenantSlug)
+		if err != nil {
+			return nil, fmt.Errorf("tenant not found")
+		}
+
+		userID := loginResponse.Auth.User.ID
+		if err := s.tenantService.ValidateTenantAccess(userID, tenant.ID); err != nil {
+			return nil, fmt.Errorf("access denied to specified tenant")
+		}
+	}
+
+	return loginResponse, nil
 }

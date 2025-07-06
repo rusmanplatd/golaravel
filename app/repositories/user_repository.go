@@ -12,6 +12,7 @@ type UserRepositoryInterface interface {
 	BaseRepositoryInterface
 	FindByEmail(email string) (*models.User, error)
 	FindByEmailWithRoles(email string) (*models.User, error)
+	FindByIDWithRoles(userID string) (*models.User, error)
 	CreateUser(user *models.User) error
 	UpdateUser(user *models.User) error
 	FindUsersWithRoles(users *[]models.User) error
@@ -63,6 +64,22 @@ func (r *UserRepository) FindByEmailWithRoles(email string) (*models.User, error
 
 	var user models.User
 	err := db.Preload("Roles").Preload("Roles.Permissions").Where("email = ?", email).First(&user).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+// FindByIDWithRoles finds a user by ID and preloads roles
+func (r *UserRepository) FindByIDWithRoles(userID string) (*models.User, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var user models.User
+	err := db.Preload("Roles").Preload("Roles.Permissions").Where("id = ?", userID).First(&user).Error
 	if err != nil {
 		return nil, err
 	}

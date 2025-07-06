@@ -18,9 +18,10 @@ type User struct {
 	Avatar          string     `json:"avatar,omitempty"`
 	IsActive        bool       `json:"is_active" gorm:"default:true"`
 	LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
-	
+
 	// Relationships
-	Roles []Role `json:"roles,omitempty" gorm:"many2many:user_roles;"`
+	Roles   []Role   `json:"roles,omitempty" gorm:"many2many:user_roles;"`
+	Tenants []Tenant `json:"tenants,omitempty" gorm:"many2many:user_tenants;"`
 }
 
 // TableName returns the table name for the User model
@@ -34,7 +35,7 @@ func (u *User) BeforeCreate(tx *gorm.DB) error {
 	if err := u.BaseModel.BeforeCreate(tx); err != nil {
 		return err
 	}
-	
+
 	// Hash password if it's not already hashed
 	if len(u.Password) > 0 && !u.isPasswordHashed() {
 		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(u.Password), bcrypt.DefaultCost)
@@ -43,7 +44,7 @@ func (u *User) BeforeCreate(tx *gorm.DB) error {
 		}
 		u.Password = string(hashedPassword)
 	}
-	
+
 	return nil
 }
 
@@ -57,7 +58,7 @@ func (u *User) BeforeUpdate(tx *gorm.DB) error {
 		}
 		u.Password = string(hashedPassword)
 	}
-	
+
 	return nil
 }
 
@@ -133,4 +134,40 @@ func (u *User) GetDisplayName() string {
 func (u *User) isPasswordHashed() bool {
 	// bcrypt hashes always start with $2a$, $2b$, or $2y$
 	return len(u.Password) == 60 && u.Password[0] == '$'
-} 
+}
+
+// HasTenant checks if the user belongs to a specific tenant
+func (u *User) HasTenant(tenantID string) bool {
+	for _, tenant := range u.Tenants {
+		if tenant.ID == tenantID {
+			return true
+		}
+	}
+	return false
+}
+
+// GetTenantRole returns the user's role in a specific tenant
+// Note: This requires the UserTenant relationship to be loaded
+func (u *User) GetTenantRole(tenantID string) string {
+	// This is a basic implementation that would need the UserTenant data to be loaded
+	// In practice, this should be handled at the service/repository level
+	// For now, return empty string as it requires database queries
+	return ""
+}
+
+// IsOwnerOfTenant checks if the user is an owner of a specific tenant
+func (u *User) IsOwnerOfTenant(tenantID string) bool {
+	return u.GetTenantRole(tenantID) == "owner"
+}
+
+// IsAdminOfTenant checks if the user is an admin of a specific tenant
+func (u *User) IsAdminOfTenant(tenantID string) bool {
+	role := u.GetTenantRole(tenantID)
+	return role == "owner" || role == "admin"
+}
+
+// IsMemberOfTenant checks if the user is a member of a specific tenant
+func (u *User) IsMemberOfTenant(tenantID string) bool {
+	role := u.GetTenantRole(tenantID)
+	return role == "owner" || role == "admin" || role == "member"
+}

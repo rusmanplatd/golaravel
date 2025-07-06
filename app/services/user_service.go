@@ -262,7 +262,7 @@ func (s *UserService) DeactivateUser(userID string) error {
 		return s.HandleError(err, "failed to deactivate user")
 	}
 
-	s.LogInfo("User deactivated successfully: %s", userID)
+	s.LogInfo("User deactivated successfully", logger.String("user_id", userID))
 	return nil
 }
 
@@ -272,7 +272,7 @@ func (s *UserService) VerifyEmail(userID string) error {
 		return s.HandleError(err, "failed to verify email")
 	}
 
-	s.LogInfo("Email verified successfully for user: %s", userID)
+	s.LogInfo("Email verified successfully for user", logger.String("user_id", userID))
 	return nil
 }
 
@@ -282,7 +282,7 @@ func (s *UserService) AssignRole(userID, roleID string) error {
 		return s.HandleError(err, "failed to assign role to user")
 	}
 
-	s.LogInfo("Role assigned successfully to user: %s", userID)
+	s.LogInfo("Role assigned successfully to user", logger.String("user_id", userID))
 	return nil
 }
 
@@ -292,7 +292,7 @@ func (s *UserService) RemoveRole(userID, roleID string) error {
 		return s.HandleError(err, "failed to remove role from user")
 	}
 
-	s.LogInfo("Role removed successfully from user: %s", userID)
+	s.LogInfo("Role removed successfully from user", logger.String("user_id", userID))
 	return nil
 }
 
