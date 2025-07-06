@@ -1,319 +1,247 @@
 package resources
 
 import (
-	"fmt"
-	"time"
-
 	"github.com/gin-gonic/gin"
+
+	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/resources"
 )
 
-// UserResource demonstrates advanced API resource features
+// UserResource represents a user API resource
 type UserResource struct {
-	*resources.BaseResource
+	*resources.BaseJsonResource
 }
 
 // NewUserResource creates a new user resource
-func NewUserResource(user interface{}) *UserResource {
+func NewUserResource(user *models.User) *UserResource {
 	return &UserResource{
-		BaseResource: resources.NewResource(user),
+		BaseJsonResource: resources.NewJsonResource(user),
 	}
 }
 
-// Transform transforms a user model into resource format
-func (r *UserResource) Transform(ctx *gin.Context) map[string]interface{} {
-	// Get the user data from the resource
-	userData := r.BaseResource.ToArray(ctx)
-
-	// Add computed attributes
-	userData["full_name"] = r.getFullName(userData)
-	userData["avatar_url"] = r.getAvatarUrl(userData)
-	userData["is_online"] = r.isOnline(ctx)
-	userData["permissions"] = r.getUserPermissions(ctx)
-
-	// Add conditional attributes
-	if r.shouldShowEmail(ctx) {
-		userData["email_verified"] = r.isEmailVerified(userData)
+// ToArray converts the user resource to an array
+func (ur *UserResource) ToArray(ctx *gin.Context) map[string]interface{} {
+	user, ok := ur.GetResource().(*models.User)
+	if !ok {
+		return map[string]interface{}{}
 	}
 
-	if r.shouldShowPrivateInfo(ctx) {
-		userData["last_login"] = r.getLastLogin(userData)
-		userData["login_count"] = r.getLoginCount(userData)
+	return map[string]interface{}{
+		"id":                user.ID,
+		"name":              user.Name,
+		"email":             user.Email,
+		"email_verified_at": ur.formatDate(user.EmailVerifiedAt),
+		"avatar":            user.Avatar,
+		"status":            user.Status,
+		"created_at":        user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		"updated_at":        user.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+
+		// Conditional attributes
+		"roles":            ur.whenLoaded("roles", ur.getRoles(ctx, user)),
+		"permissions":      ur.whenLoaded("permissions", ur.getPermissions(ctx, user)),
+		"profile_complete": ur.isProfileComplete(user),
+		"last_login_at":    ur.formatDate(user.LastLoginAt),
+
+		// Admin-only attributes
+		"created_by": ur.whenAdmin(ctx, user.CreatedBy),
+		"updated_by": ur.whenAdmin(ctx, user.UpdatedBy),
+		"deleted_at": ur.whenAdmin(ctx, ur.formatDate(user.DeletedAt)),
+		"deleted_by": ur.whenAdmin(ctx, user.DeletedBy),
+	}
+}
+
+// With adds additional data to the resource
+func (ur *UserResource) With(ctx *gin.Context) map[string]interface{} {
+	return map[string]interface{}{
+		"meta": map[string]interface{}{
+			"resource_type": "user",
+			"version":       "1.0",
+		},
+	}
+}
+
+// Helper methods
+
+// formatDate formats a date pointer
+func (ur *UserResource) formatDate(date interface{}) interface{} {
+	if date == nil {
+		return nil
 	}
 
-	return userData
-}
-
-// getFullName computes the full name from first and last name
-func (r *UserResource) getFullName(userData map[string]interface{}) string {
-	firstName, _ := userData["first_name"].(string)
-	lastName, _ := userData["last_name"].(string)
-	return fmt.Sprintf("%s %s", firstName, lastName)
-}
-
-// getAvatarUrl generates avatar URL
-func (r *UserResource) getAvatarUrl(userData map[string]interface{}) string {
-	if avatar, exists := userData["avatar"]; exists && avatar != nil {
-		return fmt.Sprintf("/storage/avatars/%s", avatar)
-	}
-	return "/images/default-avatar.png"
-}
-
-// isOnline checks if user is currently online
-func (r *UserResource) isOnline(ctx *gin.Context) bool {
-	// This would typically check a cache or database
-	// For demonstration, we'll return a mock value
-	return true
-}
-
-// getUserPermissions gets user permissions
-func (r *UserResource) getUserPermissions(ctx *gin.Context) []string {
-	// This would typically fetch from database or cache
-	// For demonstration, return mock permissions
-	return []string{"read", "write", "delete"}
-}
-
-// shouldShowEmail checks if email should be shown
-func (r *UserResource) shouldShowEmail(ctx *gin.Context) bool {
-	// Check if current user can see email
-	currentUser := r.getCurrentUser(ctx)
-	return currentUser != nil
-}
-
-// shouldShowPrivateInfo checks if private info should be shown
-func (r *UserResource) shouldShowPrivateInfo(ctx *gin.Context) bool {
-	// Check if current user is admin or the user themselves
-	currentUser := r.getCurrentUser(ctx)
-	return currentUser != nil && r.isAdminOrSelf(currentUser)
-}
-
-// isEmailVerified checks if email is verified
-func (r *UserResource) isEmailVerified(userData map[string]interface{}) bool {
-	if verified, exists := userData["email_verified_at"]; exists {
-		return verified != nil
-	}
-	return false
-}
-
-// getLastLogin gets last login time
-func (r *UserResource) getLastLogin(userData map[string]interface{}) string {
-	if lastLogin, exists := userData["last_login_at"]; exists && lastLogin != nil {
-		if t, ok := lastLogin.(time.Time); ok {
-			return t.Format(time.RFC3339)
+	switch d := date.(type) {
+	case *string:
+		if d == nil {
+			return nil
 		}
+		return *d
+	default:
+		return date
 	}
-	return ""
 }
 
-// getLoginCount gets login count
-func (r *UserResource) getLoginCount(userData map[string]interface{}) int {
-	if count, exists := userData["login_count"]; exists {
-		if c, ok := count.(int); ok {
-			return c
-		}
+// whenLoaded includes data when relationship is loaded
+func (ur *UserResource) whenLoaded(relationship string, value interface{}) interface{} {
+	// In a real implementation, you would check if the relationship is loaded
+	// For now, we'll return the value if it's not nil
+	if value == nil {
+		return nil
 	}
-	return 0
+	return value
 }
 
-// getCurrentUser gets current authenticated user
-func (r *UserResource) getCurrentUser(ctx *gin.Context) interface{} {
-	// This would typically get from auth middleware
-	if user, exists := ctx.Get("user"); exists {
-		return user
+// whenAdmin includes data only for admin users
+func (ur *UserResource) whenAdmin(ctx *gin.Context, value interface{}) interface{} {
+	userRole, exists := ctx.Get("user_role")
+	if !exists || userRole != "admin" {
+		return nil
 	}
+	return value
+}
+
+// isProfileComplete checks if user profile is complete
+func (ur *UserResource) isProfileComplete(user *models.User) bool {
+	return user.Name != "" && user.Email != "" && user.Avatar != ""
+}
+
+// getRoles gets user roles (would typically come from database relationship)
+func (ur *UserResource) getRoles(ctx *gin.Context, user *models.User) interface{} {
+	// This would typically be loaded from the database
+	// For now, return nil to indicate not loaded
 	return nil
 }
 
-// isAdminOrSelf checks if user is admin or the user themselves
-func (r *UserResource) isAdminOrSelf(currentUser interface{}) bool {
-	// This would implement actual logic
-	return true // Mock implementation
+// getPermissions gets user permissions (would typically come from database relationship)
+func (ur *UserResource) getPermissions(ctx *gin.Context, user *models.User) interface{} {
+	// This would typically be loaded from the database
+	// For now, return nil to indicate not loaded
+	return nil
 }
 
-// UserResourceWithRelations demonstrates resource with relationships
-type UserResourceWithRelations struct {
+// UserCollection represents a collection of user resources
+type UserCollection struct {
+	*resources.BaseResourceCollection
+}
+
+// NewUserCollection creates a new user collection
+func NewUserCollection(users []*models.User) *UserCollection {
+	return &UserCollection{
+		BaseResourceCollection: resources.NewResourceCollection(users),
+	}
+}
+
+// CollectResource processes each user in the collection
+func (uc *UserCollection) CollectResource(ctx *gin.Context, resource interface{}) resources.JsonResource {
+	if user, ok := resource.(*models.User); ok {
+		return NewUserResource(user)
+	}
+	return resources.NewJsonResource(resource)
+}
+
+// UserPaginatedCollection represents a paginated collection of user resources
+type UserPaginatedCollection struct {
+	*resources.PaginatedResourceCollection
+}
+
+// NewUserPaginatedCollection creates a new paginated user collection
+func NewUserPaginatedCollection(users []*models.User, pagination *resources.PaginationMeta) *UserPaginatedCollection {
+	collection := resources.NewPaginatedResourceCollection(users, pagination)
+	collection.SetCollects(func(ctx *gin.Context, resource interface{}) resources.JsonResource {
+		if user, ok := resource.(*models.User); ok {
+			return NewUserResource(user)
+		}
+		return resources.NewJsonResource(resource)
+	})
+
+	return &UserPaginatedCollection{
+		PaginatedResourceCollection: collection,
+	}
+}
+
+// PublicUserResource represents a public user resource (limited data)
+type PublicUserResource struct {
+	*resources.BaseJsonResource
+}
+
+// NewPublicUserResource creates a new public user resource
+func NewPublicUserResource(user *models.User) *PublicUserResource {
+	return &PublicUserResource{
+		BaseJsonResource: resources.NewJsonResource(user),
+	}
+}
+
+// ToArray converts the public user resource to an array
+func (pur *PublicUserResource) ToArray(ctx *gin.Context) map[string]interface{} {
+	user, ok := pur.GetResource().(*models.User)
+	if !ok {
+		return map[string]interface{}{}
+	}
+
+	return map[string]interface{}{
+		"id":         user.ID,
+		"name":       user.Name,
+		"avatar":     user.Avatar,
+		"created_at": user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
+}
+
+// AuthUserResource represents an authenticated user resource (includes sensitive data)
+type AuthUserResource struct {
 	*UserResource
 }
 
-// NewUserResourceWithRelations creates a user resource with relationships
-func NewUserResourceWithRelations(user interface{}) *UserResourceWithRelations {
-	return &UserResourceWithRelations{
+// NewAuthUserResource creates a new authenticated user resource
+func NewAuthUserResource(user *models.User) *AuthUserResource {
+	return &AuthUserResource{
 		UserResource: NewUserResource(user),
 	}
 }
 
-// Transform transforms user with relationships
-func (r *UserResourceWithRelations) Transform(ctx *gin.Context) map[string]interface{} {
+// ToArray converts the authenticated user resource to an array
+func (aur *AuthUserResource) ToArray(ctx *gin.Context) map[string]interface{} {
 	// Get base user data
-	userData := r.UserResource.Transform(ctx)
+	data := aur.UserResource.ToArray(ctx)
 
-	// Add relationships when loaded
-	if r.isRelationshipLoaded("posts") {
-		userData["posts"] = r.getPostsResource(ctx)
+	// Add sensitive data for authenticated user
+	user, ok := aur.GetResource().(*models.User)
+	if !ok {
+		return data
 	}
 
-	if r.isRelationshipLoaded("profile") {
-		userData["profile"] = r.getProfileResource(ctx)
+	// Add additional authenticated user data
+	data["email_verified"] = user.EmailVerifiedAt != nil
+	data["two_factor_enabled"] = false // Would come from user settings
+	data["notification_preferences"] = map[string]interface{}{
+		"email_notifications": true,
+		"push_notifications":  true,
+		"sms_notifications":   false,
 	}
 
-	if r.isRelationshipLoaded("roles") {
-		userData["roles"] = r.getRolesResource(ctx)
-	}
-
-	return userData
+	return data
 }
 
-// isRelationshipLoaded checks if a relationship is loaded
-func (r *UserResourceWithRelations) isRelationshipLoaded(relationship string) bool {
-	// This would check if the relationship is loaded in the model
-	// For demonstration, we'll return true
-	return true
-}
+// Helper functions for creating user resources
 
-// getPostsResource gets posts as resource collection
-func (r *UserResourceWithRelations) getPostsResource(ctx *gin.Context) interface{} {
-	// This would get posts from the user model
-	// For demonstration, return mock data
-	posts := []map[string]interface{}{
-		{"id": "1", "title": "First Post", "content": "Content here"},
-		{"id": "2", "title": "Second Post", "content": "More content"},
-	}
-
-	collection := resources.NewAdvancedCollection(posts)
-	collection.Collects(func(post interface{}) resources.APIResource {
-		return resources.NewResource(post)
-	})
-
-	return collection.ToArray(ctx)
-}
-
-// getProfileResource gets profile as resource
-func (r *UserResourceWithRelations) getProfileResource(ctx *gin.Context) interface{} {
-	// This would get profile from the user model
-	profile := map[string]interface{}{
-		"bio":      "User bio here",
-		"website":  "https://example.com",
-		"location": "New York",
-	}
-
-	resource := resources.NewResource(profile)
-	return resource.ToArray(ctx)
-}
-
-// getRolesResource gets roles as resource collection
-func (r *UserResourceWithRelations) getRolesResource(ctx *gin.Context) interface{} {
-	// This would get roles from the user model
-	roles := []map[string]interface{}{
-		{"id": "1", "name": "admin", "permissions": []string{"all"}},
-		{"id": "2", "name": "user", "permissions": []string{"read"}},
-	}
-
-	collection := resources.NewAdvancedCollection(roles)
-	return collection.ToArray(ctx)
-}
-
-// UserCollection demonstrates advanced collection features
-type UserCollection struct {
-	*resources.AdvancedCollection
-}
-
-// NewUserCollection creates a new user collection
-func NewUserCollection(users interface{}) *UserCollection {
-	collection := resources.NewAdvancedCollection(users)
-	collection.Collects(func(user interface{}) resources.APIResource {
-		return NewUserResource(user)
-	})
-
-	return &UserCollection{
-		AdvancedCollection: collection,
-	}
-}
-
-// WithMeta adds metadata to the collection
-func (uc *UserCollection) WithMeta(meta map[string]interface{}) *UserCollection {
-	for key, value := range meta {
-		uc.AddMeta(key, value)
-	}
-	return uc
-}
-
-// WithStats adds statistics to the collection
-func (uc *UserCollection) WithStats() *UserCollection {
-	uc.AddMeta("total_active", 150)
-	uc.AddMeta("total_verified", 120)
-	uc.AddMeta("total_online", 25)
-	return uc
-}
-
-// Factory functions for easy resource creation
-
-// CreateUserResource creates a user resource with standard features
-func CreateUserResource(user interface{}) resources.APIResource {
+// MakeUserResource creates a user resource
+func MakeUserResource(user *models.User) resources.JsonResource {
 	return NewUserResource(user)
 }
 
-// CreateUserResourceWithRelations creates a user resource with relationships
-func CreateUserResourceWithRelations(user interface{}) resources.APIResource {
-	return NewUserResourceWithRelations(user)
+// MakePublicUserResource creates a public user resource
+func MakePublicUserResource(user *models.User) resources.JsonResource {
+	return NewPublicUserResource(user)
 }
 
-// CreateUserResourceWithHiddenFields creates a user resource with hidden sensitive fields
-func CreateUserResourceWithHiddenFields(user interface{}) resources.APIResource {
-	return resources.WithHidden(user, "password", "remember_token", "email_verified_at")
+// MakeAuthUserResource creates an authenticated user resource
+func MakeAuthUserResource(user *models.User) resources.JsonResource {
+	return NewAuthUserResource(user)
 }
 
-// CreateUserResourceWithLinks creates a user resource with HATEOAS links
-func CreateUserResourceWithLinks(user interface{}) resources.APIResource {
-	return resources.WithLinks(user, map[string]string{
-		"self":    "/api/users/{id}",
-		"edit":    "/api/users/{id}/edit",
-		"delete":  "/api/users/{id}",
-		"profile": "/api/users/{id}/profile",
-	})
-}
-
-// CreateUserResourceWithPivot creates a user resource with pivot data
-func CreateUserResourceWithPivot(user interface{}, pivotData map[string]interface{}) resources.APIResource {
-	return resources.WithPivot(user, pivotData)
-}
-
-// CreateUserResourceWithState creates a user resource with computed state
-func CreateUserResourceWithState(user interface{}) resources.APIResource {
-	computed := map[string]func(*gin.Context, interface{}) interface{}{
-		"is_online": func(ctx *gin.Context, user interface{}) interface{} {
-			// Check if user is online
-			return true
-		},
-		"unread_notifications": func(ctx *gin.Context, user interface{}) interface{} {
-			// Count unread notifications
-			return 5
-		},
-		"subscription_status": func(ctx *gin.Context, user interface{}) interface{} {
-			// Check subscription status
-			return "active"
-		},
-	}
-
-	return resources.WithComputed(user, computed)
-}
-
-// CreateUserCollection creates a user collection with standard features
-func CreateUserCollection(users interface{}) resources.ResourceCollection {
+// MakeUserCollection creates a user collection
+func MakeUserCollection(users []*models.User) resources.ResourceCollection {
 	return NewUserCollection(users)
 }
 
-// CreateUserCollectionWithStats creates a user collection with statistics
-func CreateUserCollectionWithStats(users interface{}) resources.ResourceCollection {
-	collection := NewUserCollection(users)
-	collection.WithStats()
-	return collection
-}
-
-// Register user resources with the global factory
-func init() {
-	resources.RegisterResource("user", CreateUserResource)
-	resources.RegisterResource("user_with_relations", CreateUserResourceWithRelations)
-	resources.RegisterResource("user_with_hidden", CreateUserResourceWithHiddenFields)
-	resources.RegisterResource("user_with_links", CreateUserResourceWithLinks)
-	resources.RegisterResource("user_with_state", CreateUserResourceWithState)
+// MakeUserPaginatedCollection creates a paginated user collection
+func MakeUserPaginatedCollection(users []*models.User, pagination *resources.PaginationMeta) *UserPaginatedCollection {
+	return NewUserPaginatedCollection(users, pagination)
 }

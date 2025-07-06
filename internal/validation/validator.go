@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"context"
 	"fmt"
 	"net/mail"
 	"net/url"
@@ -142,7 +143,35 @@ func (v *Validator) validateRule(field string, value interface{}, rule string, e
 		params = strings.Split(parts[1], ",")
 	}
 
-	// Custom rules functionality removed - can be added back if needed
+	// Check for custom rules first
+	if HasCustomRule(ruleName) {
+		if customRule, found := GetCustomRule(ruleName); found {
+			err := customRule.Validate(context.Background(), value, params, v.data)
+			if err != nil {
+				return err
+			}
+			return nil
+		}
+	}
+
+	// Check for validation extensions
+	if HasValidationExtension(ruleName) {
+		if extension, found := GetValidationExtension(ruleName); found {
+			err := extension.Function()(value, params, v.data)
+			if err != nil {
+				message := extension.Message()
+				// Replace placeholders
+				message = strings.ReplaceAll(message, ":attribute", field)
+				for i, param := range params {
+					placeholder := fmt.Sprintf(":%s", []string{"format", "date", "value"}[i%3])
+					message = strings.ReplaceAll(message, placeholder, param)
+				}
+				return fmt.Errorf(message)
+			}
+			return nil
+		}
+		return fmt.Errorf("the %s validation failed", ruleName)
+	}
 
 	// Handle nullable rule
 	if ruleName == "nullable" && (value == nil || value == "") {
@@ -1689,4 +1718,51 @@ func (v *Validator) validateExcludeWithout(field string, value interface{}, para
 
 	// Field should be excluded based on condition - in Laravel this removes it from validated data
 	return nil
+}
+
+// ValidateMap validates a map of data against rules
+func (v *Validator) ValidateMap(data map[string]interface{}, rules map[string]interface{}) map[string][]string {
+	v.data = data
+	v.errors = make(map[string][]string)
+
+	// Convert rules to the expected format
+	v.rules = make(map[string][]string)
+	for field, rule := range rules {
+		if ruleStr, ok := rule.(string); ok {
+			v.rules[field] = strings.Split(ruleStr, "|")
+		} else if ruleSlice, ok := rule.([]string); ok {
+			v.rules[field] = ruleSlice
+		}
+	}
+
+	// Validate
+	v.Validate()
+	return v.errors
+}
+
+// SetCustomMessages sets custom validation messages
+func (v *Validator) SetCustomMessages(messages map[string]string) {
+	if v.messages == nil {
+		v.messages = make(map[string]string)
+	}
+	for key, message := range messages {
+		v.messages[key] = message
+	}
+}
+
+// SetCustomAttributes sets custom attribute names for fields
+func (v *Validator) SetCustomAttributes(attributes map[string]string) {
+	if v.attributes == nil {
+		v.attributes = make(map[string]string)
+	}
+	for key, attribute := range attributes {
+		v.attributes[key] = attribute
+	}
+}
+
+// ValidateStruct validates a struct using reflection and validation tags
+func (v *Validator) ValidateStruct(s interface{}) map[string][]string {
+	// Use the existing validation engine
+	response := ValidateStruct(s)
+	return response.Errors
 }
