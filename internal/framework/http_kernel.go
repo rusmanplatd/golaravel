@@ -34,6 +34,12 @@ func NewHTTPKernel(app *Application) *HTTPKernel {
 func (k *HTTPKernel) registerDefaultMiddlewareGroups() {
 	// Web middleware group
 	k.middlewareGroups["web"] = []gin.HandlerFunc{
+		// Security headers
+		middleware.SecureHeaders(),
+		// Trust proxies for proper IP detection
+		middleware.TrustProxies(),
+		// Trim whitespace from request data
+		middleware.TrimStrings(),
 		// Add CORS middleware
 		middleware.CORS(),
 		// Add session middleware (when implemented)
@@ -44,6 +50,14 @@ func (k *HTTPKernel) registerDefaultMiddlewareGroups() {
 
 	// API middleware group
 	k.middlewareGroups["api"] = []gin.HandlerFunc{
+		// Security headers (basic for API)
+		middleware.BasicSecureHeaders(),
+		// Trust proxies for proper IP detection
+		middleware.TrustProxies(),
+		// Trim whitespace from request data
+		middleware.TrimStrings(),
+		// API versioning
+		middleware.APIVersion(),
 		// Add CORS middleware
 		middleware.CORS(),
 		// Add rate limiting
@@ -63,6 +77,14 @@ func (k *HTTPKernel) registerDefaultMiddlewareGroups() {
 func (k *HTTPKernel) registerDefaultRouteMiddleware() {
 	// Basic middleware
 	k.routeMiddleware["cors"] = middleware.CORS()
+	k.routeMiddleware["secure"] = middleware.SecureHeaders()
+	k.routeMiddleware["secure.strict"] = middleware.StrictSecureHeaders()
+	k.routeMiddleware["trust.proxies"] = middleware.TrustProxies()
+	k.routeMiddleware["trim"] = middleware.TrimStrings()
+	k.routeMiddleware["convert.empty"] = middleware.ConvertEmptyStringsToNull()
+
+	// API middleware
+	k.routeMiddleware["api.version"] = middleware.APIVersion()
 
 	// Rate limiting middleware
 	k.routeMiddleware["throttle"] = middleware.RateLimitMiddleware(60, 60)

@@ -156,3 +156,37 @@ func (s *TenantSeeder) Run(db *gorm.DB) error {
 	s.LogInfo("Tenant seeding completed successfully")
 	return nil
 }
+
+// Rollback removes seeded tenants
+func (s *TenantSeeder) Rollback(db *gorm.DB) error {
+	s.LogInfo("Rolling back tenant seeder...")
+
+	// Remove test tenants created by this seeder
+	testSlugs := []string{
+		"default",
+		"demo-basic",
+		"demo-premium",
+		"demo-enterprise",
+		"inactive-tenant",
+		"test-company",
+	}
+
+	for _, slug := range testSlugs {
+		if err := db.Where("slug = ?", slug).Delete(&models.Tenant{}).Error; err != nil {
+			s.LogError("Failed to remove tenant", logger.ErrorField(err), logger.String("slug", slug))
+		}
+	}
+
+	// Remove tenants with demo pattern
+	if err := db.Where("slug LIKE ?", "demo-%").Delete(&models.Tenant{}).Error; err != nil {
+		s.LogError("Failed to remove demo tenants", logger.ErrorField(err))
+	}
+
+	s.LogInfo("Tenant seeder rollback completed")
+	return nil
+}
+
+// GetDependencies returns dependencies for this seeder
+func (s *TenantSeeder) GetDependencies() []string {
+	return []string{} // No dependencies
+}

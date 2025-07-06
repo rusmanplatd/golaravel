@@ -136,3 +136,35 @@ func (s *UserSeeder) Run(db *gorm.DB) error {
 	s.LogInfo("User seeding completed successfully")
 	return nil
 }
+
+// Rollback removes seeded users
+func (s *UserSeeder) Rollback(db *gorm.DB) error {
+	s.LogInfo("Rolling back user seeder...")
+
+	// Remove test users created by this seeder
+	testEmails := []string{
+		"admin@example.com",
+		"inactive@example.com",
+		"unverified@example.com",
+		"premium@example.com",
+	}
+
+	for _, email := range testEmails {
+		if err := db.Where("email = ?", email).Delete(&models.User{}).Error; err != nil {
+			s.LogError("Failed to remove user", logger.ErrorField(err), logger.String("email", email))
+		}
+	}
+
+	// Remove users with test email pattern
+	if err := db.Where("email LIKE ?", "user%@example.com").Delete(&models.User{}).Error; err != nil {
+		s.LogError("Failed to remove test users", logger.ErrorField(err))
+	}
+
+	s.LogInfo("User seeder rollback completed")
+	return nil
+}
+
+// GetDependencies returns dependencies for this seeder
+func (s *UserSeeder) GetDependencies() []string {
+	return []string{"TenantSeeder", "RolePermissionSeeder"}
+}
