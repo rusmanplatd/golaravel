@@ -1,6 +1,8 @@
 package requests
 
 import (
+	"strings"
+
 	"github.com/gin-gonic/gin"
 	"github.com/rusman-plat-d/golaravel/internal/validation"
 )
@@ -316,12 +318,45 @@ func NewUpdateProfileRequest() *UpdateProfileRequest {
 	}
 }
 
+// Authorize determines if the user is authorized to make this request
+func (r *UpdateProfileRequest) Authorize(ctx *gin.Context) bool {
+	// User must be authenticated to update their profile
+	if !validation.IsAuthenticated(ctx) {
+		return false
+	}
+
+	// Users can only update their own profile
+	userID, exists := validation.GetUserID(ctx)
+	if !exists {
+		return false
+	}
+
+	// Check if the user is updating their own profile
+	// This assumes the user ID is available in the route parameters
+	profileUserID := ctx.Param("user_id")
+	if profileUserID != "" && profileUserID != userID {
+		// Check if user has admin role to update other profiles
+		return validation.HasRole(ctx, "admin")
+	}
+
+	return true
+}
+
 // Rules returns the validation rules
 func (r *UpdateProfileRequest) Rules() map[string]string {
 	return map[string]string{
 		"name":   "sometimes|string|min:2|max:100",
 		"email":  "sometimes|email|unique:users,email",
 		"avatar": "sometimes|string|url",
+	}
+}
+
+// RulesArray returns the validation rules as arrays (for complex rules)
+func (r *UpdateProfileRequest) RulesArray() map[string][]string {
+	return map[string][]string{
+		"name":   {"sometimes", "string", "min:2", "max:100"},
+		"email":  {"sometimes", "email", "unique:users,email"},
+		"avatar": {"sometimes", "string", "url"},
 	}
 }
 
@@ -343,6 +378,34 @@ func (r *UpdateProfileRequest) Attributes() map[string]string {
 		"email":  "email address",
 		"avatar": "avatar URL",
 	}
+}
+
+// PrepareForValidation allows you to prepare the data before validation
+func (r *UpdateProfileRequest) PrepareForValidation(ctx *gin.Context) error {
+	// Trim whitespace from name if provided
+	if r.Name != nil {
+		trimmed := strings.TrimSpace(*r.Name)
+		r.Name = &trimmed
+	}
+
+	// Normalize email to lowercase if provided
+	if r.Email != nil {
+		normalized := strings.ToLower(strings.TrimSpace(*r.Email))
+		r.Email = &normalized
+	}
+
+	return nil
+}
+
+// After allows you to perform additional validation after the main validation
+func (r *UpdateProfileRequest) After(ctx *gin.Context, validator *validation.Validator) error {
+	// Check if email is being changed and requires verification
+	if r.Email != nil {
+		// Add custom validation logic here
+		// For example, check if email change requires verification
+	}
+
+	return nil
 }
 
 // RefreshTokenRequest represents a token refresh request

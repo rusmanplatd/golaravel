@@ -142,6 +142,14 @@ func (v *Validator) validateRule(field string, value interface{}, rule string, e
 		params = strings.Split(parts[1], ",")
 	}
 
+	// Check for custom rules first
+	if customRule, hasCustomRule := GetCustomRule(ruleName); hasCustomRule {
+		if !customRule.Passes(field, value) {
+			return fmt.Errorf(customRule.Message())
+		}
+		return nil
+	}
+
 	// Handle nullable rule
 	if ruleName == "nullable" && (value == nil || value == "") {
 		return nil

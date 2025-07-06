@@ -1,102 +1,201 @@
-package main
+package examples
 
 import (
+	"fmt"
+	"log"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/rusman-plat-d/golaravel/app/requests"
 	"github.com/rusman-plat-d/golaravel/internal/validation"
 )
 
-// Example custom form request
-type CreateUserRequest struct {
-	*validation.BaseFormRequest
-	Name     string `json:"name"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
-	Age      int    `json:"age"`
+// ExampleUser represents a user for validation examples
+type ExampleUser struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Email       string   `json:"email"`
+	Password    string   `json:"password"`
+	Age         int      `json:"age"`
+	PhoneNumber string   `json:"phone_number"`
+	CreditCard  string   `json:"credit_card"`
+	Website     string   `json:"website"`
+	Roles       []string `json:"roles"`
+	Permissions []string `json:"permissions"`
 }
 
-// NewCreateUserRequest creates a new instance
+// GetID returns the user ID
+func (u *ExampleUser) GetID() string {
+	return u.ID
+}
+
+// GetRoles returns the user roles
+func (u *ExampleUser) GetRoles() []string {
+	return u.Roles
+}
+
+// GetPermissions returns the user permissions
+func (u *ExampleUser) GetPermissions() []string {
+	return u.Permissions
+}
+
+// HasRole checks if the user has a specific role
+func (u *ExampleUser) HasRole(role string) bool {
+	for _, r := range u.Roles {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}
+
+// HasPermission checks if the user has a specific permission
+func (u *ExampleUser) HasPermission(permission string) bool {
+	for _, p := range u.Permissions {
+		if p == permission {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAnyRole checks if the user has any of the given roles
+func (u *ExampleUser) HasAnyRole(roles []string) bool {
+	for _, role := range roles {
+		if u.HasRole(role) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAnyPermission checks if the user has any of the given permissions
+func (u *ExampleUser) HasAnyPermission(permissions []string) bool {
+	for _, permission := range permissions {
+		if u.HasPermission(permission) {
+			return true
+		}
+	}
+	return false
+}
+
+// CreateUserRequest represents a user creation request with custom validation
+type CreateUserRequest struct {
+	*validation.BaseFormRequest
+	Name        string `json:"name"`
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	Age         int    `json:"age"`
+	PhoneNumber string `json:"phone_number"`
+	CreditCard  string `json:"credit_card"`
+	Website     string `json:"website"`
+}
+
+// NewCreateUserRequest creates a new CreateUserRequest instance
 func NewCreateUserRequest() *CreateUserRequest {
 	return &CreateUserRequest{
 		BaseFormRequest: validation.NewBaseFormRequest(),
 	}
 }
 
-// Rules defines validation rules
+// Authorize determines if the user is authorized to create users
+func (r *CreateUserRequest) Authorize(ctx *gin.Context) bool {
+	// Use the authorization gate to check if user can create users
+	return validation.AllowsGate(ctx, "user.create")
+}
+
+// Rules returns the validation rules using the rule builder
 func (r *CreateUserRequest) Rules() map[string]string {
 	return map[string]string{
-		"name":     "required|string|min:2|max:50",
-		"email":    "required|email|unique:users,email",
-		"password": "required|string|min:8|password",
-		"age":      "required|integer|min:18|max:120",
+		"name":         validation.NewRuleBuilder().Required().String().Min(2).Max(100).Build(),
+		"email":        validation.NewRuleBuilder().Required().Email().Unique("users", "email").Build(),
+		"password":     validation.NewRuleBuilder().Required().String().Min(8).Custom(validation.NewPasswordStrengthRule(8, true, true, true, true)).Build(),
+		"age":          validation.NewRuleBuilder().Required().Integer().Min(18).Max(120).Build(),
+		"phone_number": validation.NewRuleBuilder().Required().Custom(validation.NewPhoneNumberRule("US")).Build(),
+		"credit_card":  validation.NewRuleBuilder().Sometimes().Custom(validation.NewCreditCardRule()).Build(),
+		"website":      validation.NewRuleBuilder().Sometimes().URL().Build(),
 	}
 }
 
-// Messages defines custom error messages
+// RulesArray returns the validation rules as arrays
+func (r *CreateUserRequest) RulesArray() map[string][]string {
+	return map[string][]string{
+		"name":         {"required", "string", "min:2", "max:100"},
+		"email":        {"required", "email", "unique:users,email"},
+		"password":     {"required", "string", "min:8", "password_strength"},
+		"age":          {"required", "integer", "min:18", "max:120"},
+		"phone_number": {"required", "phone_number"},
+		"credit_card":  {"sometimes", "credit_card"},
+		"website":      {"sometimes", "url"},
+	}
+}
+
+// Messages returns custom validation messages
 func (r *CreateUserRequest) Messages() map[string]string {
 	return map[string]string{
-		"name.required":     "Please provide your full name",
-		"name.min":          "Name must be at least 2 characters long",
-		"email.required":    "Email address is required",
-		"email.email":       "Please provide a valid email address",
-		"email.unique":      "This email is already registered",
-		"password.required": "Password is required",
-		"password.min":      "Password must be at least 8 characters long",
-		"password.password": "Password must contain uppercase, lowercase, numbers and symbols",
-		"age.required":      "Age is required",
-		"age.integer":       "Age must be a valid number",
-		"age.min":           "You must be at least 18 years old",
-		"age.max":           "Age must be less than 120",
+		"name.required":              "The name field is required.",
+		"name.min":                   "The name must be at least 2 characters.",
+		"name.max":                   "The name may not be greater than 100 characters.",
+		"email.required":             "The email field is required.",
+		"email.email":                "The email must be a valid email address.",
+		"email.unique":               "The email has already been taken.",
+		"password.required":          "The password field is required.",
+		"password.min":               "The password must be at least 8 characters.",
+		"password.password_strength": "The password must contain uppercase, lowercase, numbers, and symbols.",
+		"age.required":               "The age field is required.",
+		"age.integer":                "The age must be an integer.",
+		"age.min":                    "You must be at least 18 years old.",
+		"age.max":                    "Age cannot exceed 120 years.",
+		"phone_number.required":      "The phone number field is required.",
+		"phone_number.phone_number":  "The phone number format is invalid.",
+		"credit_card.credit_card":    "The credit card number is invalid.",
+		"website.url":                "The website must be a valid URL.",
 	}
 }
 
-// Attributes defines custom field names
+// Attributes returns custom attribute names
 func (r *CreateUserRequest) Attributes() map[string]string {
 	return map[string]string{
-		"name":     "full name",
-		"email":    "email address",
-		"password": "password",
-		"age":      "age",
+		"name":         "full name",
+		"email":        "email address",
+		"password":     "password",
+		"age":          "age",
+		"phone_number": "phone number",
+		"credit_card":  "credit card number",
+		"website":      "website URL",
 	}
 }
 
-// Authorize checks if the user can make this request
-func (r *CreateUserRequest) Authorize(ctx *gin.Context) bool {
-	// Example: Only allow registration during business hours
-	// In real app, you might check user permissions, rate limits, etc.
-	return true
-}
-
-// PrepareForValidation modifies data before validation
+// PrepareForValidation prepares the data before validation
 func (r *CreateUserRequest) PrepareForValidation(ctx *gin.Context) error {
-	// Example: Normalize email to lowercase
-	data := r.All(ctx)
-	if email, exists := data["email"]; exists {
-		if emailStr, ok := email.(string); ok {
-			r.Merge(ctx, map[string]interface{}{
-				"email": strings.ToLower(emailStr),
-			})
-		}
-	}
+	// Normalize email to lowercase
+	r.Email = strings.ToLower(strings.TrimSpace(r.Email))
+
+	// Trim whitespace from name
+	r.Name = strings.TrimSpace(r.Name)
+
+	// Remove spaces from phone number
+	r.PhoneNumber = strings.ReplaceAll(r.PhoneNumber, " ", "")
+
+	// Remove spaces and dashes from credit card
+	r.CreditCard = strings.ReplaceAll(strings.ReplaceAll(r.CreditCard, " ", ""), "-", "")
+
 	return nil
 }
 
-// After performs additional validation after main rules
+// After performs additional validation after the main validation
 func (r *CreateUserRequest) After(ctx *gin.Context, validator *validation.Validator) error {
-	// Example: Custom business logic validation
-	data := r.All(ctx)
-
 	// Check if email domain is allowed
-	if email, exists := data["email"]; exists {
-		if emailStr, ok := email.(string); ok {
-			if strings.HasSuffix(emailStr, "@example.com") {
-				// Add custom validation error through the validator's internal method
-				// In a real implementation, you might return an error or use a different approach
-				_ = emailStr // Use the variable to avoid unused error
+	if strings.Contains(r.Email, "@") {
+		parts := strings.Split(r.Email, "@")
+		if len(parts) == 2 {
+			domain := parts[1]
+			blockedDomains := []string{"tempmail.com", "10minutemail.com", "guerrillamail.com"}
+			for _, blocked := range blockedDomains {
+				if domain == blocked {
+					validator.Errors()["email"] = append(validator.Errors()["email"], "Email from this domain is not allowed.")
+					break
+				}
 			}
 		}
 	}
@@ -104,190 +203,309 @@ func (r *CreateUserRequest) After(ctx *gin.Context, validator *validation.Valida
 	return nil
 }
 
-// Example controller method using the new validation
-func CreateUser(ctx *gin.Context) {
-	// Create and validate request
-	req := NewCreateUserRequest()
-	if err := validation.ValidateRequest(ctx, req); err != nil {
-		// Validation errors are automatically handled by FormRequest
+// ValidationExampleHandler demonstrates various validation features
+func ValidationExampleHandler(ctx *gin.Context) {
+	// Set up a mock user for authorization
+	user := &ExampleUser{
+		ID:          "01HW5ZQZQZQZQZQZQZQZQZQZQZ",
+		Name:        "John Doe",
+		Email:       "john@example.com",
+		Roles:       []string{"admin"},
+		Permissions: []string{"create-users", "view-users"},
+	}
+	ctx.Set("user", user)
+
+	// Create and validate the request
+	request := NewCreateUserRequest()
+
+	// Bind JSON data to the request
+	if err := ctx.ShouldBindJSON(request); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error":   "Invalid JSON",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	// Validate the form request
+	if err := validation.ValidateFormRequest(ctx, request); err != nil {
+		ctx.JSON(http.StatusUnprocessableEntity, gin.H{
+			"error":   "Validation failed",
+			"message": err.Error(),
+		})
 		return
 	}
 
 	// Get validated data
-	validated, err := req.Validated(ctx)
+	validatedData, err := request.Validated(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to get validated data",
+			"error":   "Failed to get validated data",
+			"message": err.Error(),
 		})
 		return
 	}
 
-	// Use validated data safely
-	name := validated["name"].(string)
-	email := validated["email"].(string)
-	password := validated["password"].(string)
-	age := validated["age"].(int)
+	ctx.JSON(http.StatusOK, gin.H{
+		"message":        "User created successfully",
+		"validated_data": validatedData,
+	})
+}
 
-	// Use password for user creation (avoiding unused variable error)
-	_ = password // In real implementation, you'd hash and store this
+// CustomValidationRuleExample demonstrates custom validation rules
+func CustomValidationRuleExample() {
+	// Register custom validation rules
+	validation.RegisterCommonCustomRules()
 
-	// Create user logic here...
-	ctx.JSON(http.StatusCreated, gin.H{
-		"message": "User created successfully",
-		"user": gin.H{
-			"name":  name,
-			"email": email,
-			"age":   age,
+	// Register a custom domain validation rule
+	validation.RegisterCustomRule("allowed_domain", validation.NewCustomRuleFunc(
+		"allowed_domain",
+		func(attribute string, value interface{}) bool {
+			email, ok := value.(string)
+			if !ok {
+				return false
+			}
+
+			allowedDomains := []string{"example.com", "company.com", "organization.org"}
+			if strings.Contains(email, "@") {
+				parts := strings.Split(email, "@")
+				if len(parts) == 2 {
+					domain := parts[1]
+					for _, allowed := range allowedDomains {
+						if domain == allowed {
+							return true
+						}
+					}
+				}
+			}
+			return false
 		},
-	})
-}
+		"The email must be from an allowed domain.",
+	))
 
-// Example using existing auth requests
-func LoginExample(ctx *gin.Context) {
-	req := requests.NewLoginRequest()
-	if err := validation.ValidateRequest(ctx, req); err != nil {
-		return
+	// Example usage of custom rules
+	data := map[string]interface{}{
+		"email":        "user@example.com",
+		"password":     "SecurePass123!",
+		"phone_number": "(555) 123-4567",
+		"credit_card":  "4532-1234-5678-9012",
 	}
 
-	// Get only specific fields
-	credentials, err := req.Only(ctx, "email", "password")
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to get credentials",
-		})
-		return
-	}
-
-	// Use credentials...
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Login successful",
-		"email":   credentials["email"],
-	})
-}
-
-// Example using validation helpers for quick validation
-func QuickValidationExample(ctx *gin.Context) {
-	// Quick JSON validation
-	rules := map[string]string{
-		"title":       "required|string|max:100",
-		"description": "required|string|max:500",
-		"status":      "required|in:draft,published,archived",
-	}
-
-	messages := map[string]string{
-		"title.required":       "Article title is required",
-		"description.required": "Article description is required",
-		"status.in":            "Status must be draft, published, or archived",
-	}
-
-	if err := validation.ValidateJSON(ctx, rules, messages); err != nil {
-		return // Error response already sent
-	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Article validation passed",
-	})
-}
-
-// Example using manual validator
-func ManualValidationExample(ctx *gin.Context) {
-	var data map[string]interface{}
-	if err := ctx.ShouldBindJSON(&data); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid JSON",
-		})
-		return
-	}
-
-	// Create validator manually
 	rules := map[string][]string{
-		"username": {"required", "string", "min:3", "max:20", "alpha_dash"},
-		"bio":      {"sometimes", "string", "max:200"},
+		"email":        {"required", "email", "allowed_domain"},
+		"password":     {"required", "password_strength"},
+		"phone_number": {"required", "phone_number"},
+		"credit_card":  {"sometimes", "credit_card"},
 	}
 
-	messages := map[string]string{
-		"username.required":   "Username is required",
-		"username.alpha_dash": "Username can only contain letters, numbers, dashes and underscores",
-		"bio.max":             "Bio cannot exceed 200 characters",
+	validator := validation.Make(data, rules)
+	if validator.Fails() {
+		fmt.Println("Validation failed:")
+		for field, errors := range validator.Errors() {
+			fmt.Printf("  %s: %s\n", field, strings.Join(errors, ", "))
+		}
+	} else {
+		fmt.Println("Validation passed!")
 	}
+}
 
-	attributes := map[string]string{
-		"username": "username",
-		"bio":      "biography",
+// ValidationBagExample demonstrates validation bag usage
+func ValidationBagExample() {
+	// Create a validation bag
+	bag := validation.NewValidationBag()
+
+	// Add errors
+	bag.Add("email", "The email field is required.")
+	bag.Add("email", "The email must be a valid email address.")
+	bag.Add("password", "The password field is required.")
+	bag.Add("age", "The age must be at least 18.")
+
+	// Check if bag has errors
+	if bag.IsNotEmpty() {
+		fmt.Printf("Total errors: %d\n", bag.Count())
+		fmt.Printf("Fields with errors: %v\n", bag.Keys())
+
+		// Get first error for a field
+		fmt.Printf("First email error: %s\n", bag.First("email"))
+
+		// Get all errors for a field
+		fmt.Printf("All email errors: %v\n", bag.Get("email"))
+
+		// Check if field has errors
+		if bag.Has("email") {
+			fmt.Println("Email field has errors")
+		}
+
+		// Format for JSON response
+		jsonResponse := bag.FormatForJSON()
+		fmt.Printf("JSON response: %v\n", jsonResponse)
+
+		// Get only specific field errors
+		emailBag := bag.Only("email")
+		fmt.Printf("Email errors only: %v\n", emailBag.All())
+
+		// Get all except specific field errors
+		nonEmailBag := bag.Except("email")
+		fmt.Printf("Non-email errors: %v\n", nonEmailBag.All())
 	}
+}
 
-	validator := validation.MakeWithAttributes(data, rules, messages, attributes)
+// AuthorizationExample demonstrates authorization features
+func AuthorizationExample() {
+	// Create a mock Gin context
+	ctx := &gin.Context{}
 
-	if err := validator.Validate(); err != nil {
-		ctx.JSON(http.StatusUnprocessableEntity, gin.H{
-			"message": "Validation failed",
-			"errors":  validator.Errors(),
-		})
-		return
+	// Set up a mock user
+	user := &ExampleUser{
+		ID:          "01HW5ZQZQZQZQZQZQZQZQZQZQZ",
+		Name:        "John Doe",
+		Email:       "john@example.com",
+		Roles:       []string{"admin"},
+		Permissions: []string{"create-users", "view-users"},
 	}
+	ctx.Set("user", user)
 
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Profile validation passed",
+	// Define authorization gates
+	validation.DefineGate("create-post", func(ctx *gin.Context, arguments ...interface{}) bool {
+		return validation.IsAuthenticated(ctx)
 	})
+
+	validation.DefineGate("edit-post", func(ctx *gin.Context, arguments ...interface{}) bool {
+		if !validation.IsAuthenticated(ctx) {
+			return false
+		}
+
+		// Check if user is admin or post owner
+		if validation.HasRole(ctx, "admin") {
+			return true
+		}
+
+		// Check if user owns the post (assuming post ID is passed as argument)
+		if len(arguments) > 0 {
+			if postOwnerID, ok := arguments[0].(string); ok {
+				userID, _ := validation.GetUserID(ctx)
+				return userID == postOwnerID
+			}
+		}
+
+		return false
+	})
+
+	// Check authorization
+	if validation.AllowsGate(ctx, "create-post") {
+		fmt.Println("User can create posts")
+	}
+
+	if validation.AllowsGate(ctx, "edit-post", "01HW5ZQZQZQZQZQZQZQZQZQZQZ") {
+		fmt.Println("User can edit this post")
+	}
+
+	// Check roles and permissions
+	if validation.HasRole(ctx, "admin") {
+		fmt.Println("User is an admin")
+	}
+
+	if validation.HasPermission(ctx, "create-users") {
+		fmt.Println("User can create users")
+	}
+
+	if validation.HasAnyRole(ctx, []string{"admin", "moderator"}) {
+		fmt.Println("User has admin or moderator role")
+	}
 }
 
-func main() {
-	gin.SetMode(gin.TestMode)
-	router := gin.New()
+// RuleBuilderExample demonstrates rule builder usage
+func RuleBuilderExample() {
+	// Build complex validation rules
+	nameRule := validation.NewRuleBuilder().
+		Required().
+		String().
+		Min(2).
+		Max(100).
+		Build()
 
-	// Routes
-	router.POST("/users", CreateUser)
-	router.POST("/login", LoginExample)
-	router.POST("/articles", QuickValidationExample)
-	router.POST("/profile", ManualValidationExample)
+	emailRule := validation.NewRuleBuilder().
+		Required().
+		Email().
+		Unique("users", "email").
+		Build()
 
-	// Test the validation system
-	testValidation(router)
+	passwordRule := validation.NewRuleBuilder().
+		Required().
+		String().
+		Min(8).
+		Password(8, true, true, true, true).
+		Build()
+
+	conditionalRule := validation.NewRuleBuilder().
+		When(func() bool { return true }, validation.RequiredRule()).
+		Unless(func() bool { return false }, validation.EmailRule()).
+		Build()
+
+	fmt.Printf("Name rule: %s\n", nameRule)
+	fmt.Printf("Email rule: %s\n", emailRule)
+	fmt.Printf("Password rule: %s\n", passwordRule)
+	fmt.Printf("Conditional rule: %s\n", conditionalRule)
 }
 
-func testValidation(router *gin.Engine) {
-	// Test 1: Valid user creation
-	validUser := `{
-		"name": "John Doe",
-		"email": "john@test.com",
-		"password": "SecurePass123!",
-		"age": 25
-	}`
+// RunValidationExamples runs all validation examples
+func RunValidationExamples() {
+	fmt.Println("=== Custom Validation Rule Example ===")
+	CustomValidationRuleExample()
 
-	req := httptest.NewRequest("POST", "/users", strings.NewReader(validUser))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
+	fmt.Println("\n=== Validation Bag Example ===")
+	ValidationBagExample()
 
-	println("Test 1 - Valid user creation:", w.Code)
-	println("Response:", w.Body.String())
+	fmt.Println("\n=== Authorization Example ===")
+	AuthorizationExample()
 
-	// Test 2: Invalid user creation (missing fields)
-	invalidUser := `{
-		"name": "A",
-		"email": "invalid-email",
-		"age": 15
-	}`
+	fmt.Println("\n=== Rule Builder Example ===")
+	RuleBuilderExample()
+}
 
-	req2 := httptest.NewRequest("POST", "/users", strings.NewReader(invalidUser))
-	req2.Header.Set("Content-Type", "application/json")
-	w2 := httptest.NewRecorder()
-	router.ServeHTTP(w2, req2)
+// SetupValidationRoutes sets up example routes for validation
+func SetupValidationRoutes(router *gin.Engine) {
+	api := router.Group("/api/examples")
+	{
+		api.POST("/users", ValidationExampleHandler)
 
-	println("\nTest 2 - Invalid user creation:", w2.Code)
-	println("Response:", w2.Body.String())
+		// Route with authorization middleware
+		api.GET("/admin-only",
+			validation.AuthMiddleware(),
+			validation.RoleMiddleware("admin"),
+			func(ctx *gin.Context) {
+				ctx.JSON(http.StatusOK, gin.H{
+					"message": "This is an admin-only endpoint",
+				})
+			})
 
-	// Test 3: Valid login
-	validLogin := `{
-		"email": "user@example.com",
-		"password": "password123"
-	}`
+		// Route with permission middleware
+		api.GET("/users-management",
+			validation.AuthMiddleware(),
+			validation.PermissionMiddleware("view-users"),
+			func(ctx *gin.Context) {
+				ctx.JSON(http.StatusOK, gin.H{
+					"message": "This endpoint requires view-users permission",
+				})
+			})
 
-	req3 := httptest.NewRequest("POST", "/login", strings.NewReader(validLogin))
-	req3.Header.Set("Content-Type", "application/json")
-	w3 := httptest.NewRecorder()
-	router.ServeHTTP(w3, req3)
+		// Route with custom authorization
+		api.PUT("/users/:id",
+			validation.AuthMiddleware(),
+			validation.AuthorizationMiddleware("user.update"),
+			func(ctx *gin.Context) {
+				ctx.JSON(http.StatusOK, gin.H{
+					"message": "User updated successfully",
+				})
+			})
+	}
+}
 
-	println("\nTest 3 - Valid login:", w3.Code)
-	println("Response:", w3.Body.String())
+// Initialize validation examples
+func init() {
+	// Register common custom rules
+	validation.RegisterCommonCustomRules()
+
+	// Log that validation examples are ready
+	log.Println("Validation examples initialized")
 }

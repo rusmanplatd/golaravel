@@ -18,6 +18,9 @@ type FormRequest interface {
 	// Rules returns the validation rules that apply to the request
 	Rules() map[string]string
 
+	// RulesArray returns the validation rules as arrays (for complex rules)
+	RulesArray() map[string][]string
+
 	// Messages returns custom error messages for validation rules
 	Messages() map[string]string
 
@@ -32,6 +35,9 @@ type FormRequest interface {
 
 	// WithValidator allows you to configure the validator instance
 	WithValidator(validator *Validator) *Validator
+
+	// StopOnFirstFailure determines if validation should stop on first failure
+	StopOnFirstFailure() bool
 
 	// Validated returns only the validated data
 	Validated(ctx *gin.Context) (map[string]interface{}, error)
@@ -220,6 +226,11 @@ func (r *BaseFormRequest) Rules() map[string]string {
 	return map[string]string{}
 }
 
+// RulesArray returns the validation rules as arrays (for complex rules)
+func (r *BaseFormRequest) RulesArray() map[string][]string {
+	return map[string][]string{}
+}
+
 // Messages returns custom error messages for validation rules
 func (r *BaseFormRequest) Messages() map[string]string {
 	return map[string]string{}
@@ -228,6 +239,11 @@ func (r *BaseFormRequest) Messages() map[string]string {
 // Attributes returns custom attribute names for validation
 func (r *BaseFormRequest) Attributes() map[string]string {
 	return map[string]string{}
+}
+
+// StopOnFirstFailure determines if validation should stop on first failure
+func (r *BaseFormRequest) StopOnFirstFailure() bool {
+	return false
 }
 
 // PrepareForValidation allows you to prepare the data before validation
