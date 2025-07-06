@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/rusman-plat-d/golaravel/internal/database"
-	"github.com/rusman-plat-d/golaravel/pkg/logger"
+	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
 // BaseServiceInterface defines common service methods
@@ -76,30 +76,30 @@ func (s *BaseService) Transaction(fn func(*gorm.DB) error) error {
 }
 
 // LogInfo logs an info message
-func (s *BaseService) LogInfo(message string, fields ...interface{}) {
+func (s *BaseService) LogInfo(message string, fields ...logger.Field) {
 	if s.logger != nil {
-		s.logger.Info(fmt.Sprintf(message, fields...))
+		s.logger.Info(message, fields...)
 	}
 }
 
 // LogError logs an error message
-func (s *BaseService) LogError(message string, fields ...interface{}) {
+func (s *BaseService) LogError(message string, fields ...logger.Field) {
 	if s.logger != nil {
-		s.logger.Error(fmt.Sprintf(message, fields...))
+		s.logger.Error(message, fields...)
 	}
 }
 
 // LogWarning logs a warning message
-func (s *BaseService) LogWarning(message string, fields ...interface{}) {
+func (s *BaseService) LogWarning(message string, fields ...logger.Field) {
 	if s.logger != nil {
-		s.logger.Warn(fmt.Sprintf(message, fields...))
+		s.logger.Warn(message, fields...)
 	}
 }
 
 // LogDebug logs a debug message
-func (s *BaseService) LogDebug(message string, fields ...interface{}) {
+func (s *BaseService) LogDebug(message string, fields ...logger.Field) {
 	if s.logger != nil {
-		s.logger.Debug(fmt.Sprintf(message, fields...))
+		s.logger.Debug(message, fields...)
 	}
 }
 
@@ -113,15 +113,16 @@ func (s *BaseService) WithContext(ctx context.Context) *BaseService {
 }
 
 // HandleError handles and logs errors consistently
-func (s *BaseService) HandleError(err error, message string, fields ...interface{}) error {
+func (s *BaseService) HandleError(err error, message string, fields ...logger.Field) error {
 	if err == nil {
 		return nil
 	}
 
-	formattedMessage := fmt.Sprintf(message, fields...)
-	s.LogError("%s: %v", formattedMessage, err)
+	// Add error to fields
+	errorFields := append(fields, logger.ErrorField(err))
+	s.LogError(message, errorFields...)
 
-	return fmt.Errorf("%s: %w", formattedMessage, err)
+	return fmt.Errorf("%s: %w", message, err)
 }
 
 // ValidateRequired validates that required fields are not empty
