@@ -6,6 +6,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"github.com/rusman-plat-d/golaravel/app/models/traits"
 	"github.com/rusman-plat-d/golaravel/internal/database"
 )
 
@@ -22,8 +23,9 @@ type User struct {
 	LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
 
 	// Relationships
-	Roles   []Role   `json:"roles,omitempty" gorm:"many2many:user_roles;"`
-	Tenants []Tenant `json:"tenants,omitempty" gorm:"many2many:user_tenants;"`
+	Roles       []Role       `json:"roles,omitempty" gorm:"many2many:user_roles;"`
+	Permissions []Permission `json:"permissions,omitempty" gorm:"many2many:user_permissions;"`
+	Tenants     []Tenant     `json:"tenants,omitempty" gorm:"many2many:user_tenants;"`
 }
 
 // TableName returns the table name for the User model
@@ -41,6 +43,9 @@ func (u *User) InitializeRelationships() {
 
 	// Define many-to-many relationships with pivot timestamps
 	rm.BelongsToMany("roles", &Role{}, "user_roles", "user_id", "role_id").
+		WithTimestamps()
+
+	rm.BelongsToMany("permissions", &Permission{}, "user_permissions", "user_id", "permission_id").
 		WithTimestamps()
 
 	rm.BelongsToMany("tenants", &Tenant{}, "user_tenants", "user_id", "tenant_id").
@@ -215,16 +220,158 @@ func (u *User) HasRole(roleName string) bool {
 	return false
 }
 
-// HasPermission checks if the user has a specific permission
+// HasPermission checks if the user has a specific permission (via roles or direct assignment)
 func (u *User) HasPermission(permissionName string) bool {
+	// Check direct permissions first
+	for _, permission := range u.Permissions {
+		if permission.Name == permissionName || traits.MatchesWildcard(permission.Name, permissionName) {
+			return true
+		}
+	}
+
+	// Check permissions via roles
 	for _, role := range u.Roles {
-		for _, permission := range role.Permissions {
-			if permission.Name == permissionName {
-				return true
-			}
+		if role.HasPermission(permissionName) || role.HasWildcardPermission(permissionName) {
+			return true
 		}
 	}
 	return false
+}
+
+// HasAnyPermission checks if the user has any of the given permissions
+func (u *User) HasAnyPermission(permissions ...string) bool {
+	for _, permission := range permissions {
+		if u.HasPermission(permission) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAllPermissions checks if the user has all of the given permissions
+func (u *User) HasAllPermissions(permissions ...string) bool {
+	for _, permission := range permissions {
+		if !u.HasPermission(permission) {
+			return false
+		}
+	}
+	return true
+}
+
+// HasAnyRole checks if the user has any of the given roles
+func (u *User) HasAnyRole(roles ...string) bool {
+	for _, roleName := range roles {
+		if u.HasRole(roleName) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAllRoles checks if the user has all of the given roles
+func (u *User) HasAllRoles(roles ...string) bool {
+	for _, roleName := range roles {
+		if !u.HasRole(roleName) {
+			return false
+		}
+	}
+	return true
+}
+
+// HasExactRoles checks if the user has exactly the given roles (no more, no less)
+func (u *User) HasExactRoles(roles ...string) bool {
+	if len(u.Roles) != len(roles) {
+		return false
+	}
+
+	roleMap := make(map[string]bool)
+	for _, role := range u.Roles {
+		roleMap[role.Name] = true
+	}
+
+	for _, roleName := range roles {
+		if !roleMap[roleName] {
+			return false
+		}
+	}
+	return true
+}
+
+// GetRoleNames returns all role names for the user
+func (u *User) GetRoleNames() []string {
+	names := make([]string, len(u.Roles))
+	for i, role := range u.Roles {
+		names[i] = role.Name
+	}
+	return names
+}
+
+// GetPermissionNames returns all permission names for the user (direct + via roles)
+func (u *User) GetPermissionNames() []string {
+	permissionMap := make(map[string]bool)
+
+	// Add direct permissions
+	for _, permission := range u.Permissions {
+		permissionMap[permission.Name] = true
+	}
+
+	// Add permissions via roles
+	for _, role := range u.Roles {
+		for _, permission := range role.Permissions {
+			permissionMap[permission.Name] = true
+		}
+	}
+
+	names := make([]string, 0, len(permissionMap))
+	for name := range permissionMap {
+		names = append(names, name)
+	}
+	return names
+}
+
+// GetDirectPermissions returns only directly assigned permissions
+func (u *User) GetDirectPermissions() []Permission {
+	return u.Permissions
+}
+
+// GetPermissionsViaRoles returns permissions acquired through roles
+func (u *User) GetPermissionsViaRoles() []Permission {
+	permissionMap := make(map[string]Permission)
+
+	for _, role := range u.Roles {
+		for _, permission := range role.Permissions {
+			permissionMap[permission.Name] = permission
+		}
+	}
+
+	permissions := make([]Permission, 0, len(permissionMap))
+	for _, permission := range permissionMap {
+		permissions = append(permissions, permission)
+	}
+	return permissions
+}
+
+// GetAllPermissions returns all permissions (direct + via roles)
+func (u *User) GetAllPermissions() []Permission {
+	permissionMap := make(map[string]Permission)
+
+	// Add direct permissions
+	for _, permission := range u.Permissions {
+		permissionMap[permission.Name] = permission
+	}
+
+	// Add permissions via roles
+	for _, role := range u.Roles {
+		for _, permission := range role.Permissions {
+			permissionMap[permission.Name] = permission
+		}
+	}
+
+	permissions := make([]Permission, 0, len(permissionMap))
+	for _, permission := range permissionMap {
+		permissions = append(permissions, permission)
+	}
+	return permissions
 }
 
 // GetFullName returns the user's full name
