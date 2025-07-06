@@ -423,27 +423,6 @@ func hasAllScopes(tokenScopes, requiredScopes []string) bool {
 	return true
 }
 
-// GetAuthenticatedUser returns the authenticated user ID from context
-func GetAuthenticatedUser(c *gin.Context) (string, bool) {
-	userIDInterface, exists := c.Get("user_id")
-	if !exists {
-		return "", false
-	}
-
-	// Handle both string and *string types
-	switch userID := userIDInterface.(type) {
-	case string:
-		return userID, true
-	case *string:
-		if userID != nil {
-			return *userID, true
-		}
-		return "", false
-	default:
-		return "", false
-	}
-}
-
 // GetAuthenticatedClient returns the authenticated client ID from context
 func GetAuthenticatedClient(c *gin.Context) (string, bool) {
 	clientIDInterface, exists := c.Get("client_id")

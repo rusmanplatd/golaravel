@@ -573,7 +573,13 @@ func (s *UserService) ClearUserPermissionCache(userID string) error {
 
 // RefreshUserPermissionCache refreshes permission cache for a user
 func (s *UserService) RefreshUserPermissionCache(userID string) error {
-	return s.rolePermissionService.RefreshUserPermissionCache(userID)
+	// Clear the cache first
+	if err := s.rolePermissionService.ClearPermissionCache(userID); err != nil {
+		return err
+	}
+
+	// The cache will be refreshed on next permission check
+	return nil
 }
 
 // AdminResetPassword resets a user's password (admin action)
@@ -600,7 +606,7 @@ func (s *UserService) UpdateUserAvatar(userID, avatar string) error {
 		return err
 	}
 
-	user.Avatar = &avatar
+	user.Avatar = avatar
 	if err := s.userRepo.UpdateUser(user); err != nil {
 		return s.HandleError(err, "failed to update user avatar")
 	}

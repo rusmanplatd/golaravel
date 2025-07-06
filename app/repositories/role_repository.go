@@ -493,15 +493,16 @@ func (r *RoleRepository) DuplicateRole(sourceRoleID, newName string, createdBy s
 		return nil, fmt.Errorf("database connection not available")
 	}
 
-	return db.Transaction(func(tx *gorm.DB) (*models.Role, error) {
+	var newRole *models.Role
+	err := db.Transaction(func(tx *gorm.DB) error {
 		// Get source role with permissions
 		var sourceRole models.Role
 		if err := tx.Preload("Permissions").Where("id = ?", sourceRoleID).First(&sourceRole).Error; err != nil {
-			return nil, err
+			return err
 		}
 
 		// Create new role
-		newRole := &models.Role{
+		newRole = &models.Role{
 			Name:        newName,
 			GuardName:   sourceRole.GuardName,
 			Description: sourceRole.Description,
@@ -510,7 +511,7 @@ func (r *RoleRepository) DuplicateRole(sourceRoleID, newName string, createdBy s
 		newRole.UpdatedBy = createdBy
 
 		if err := tx.Create(newRole).Error; err != nil {
-			return nil, err
+			return err
 		}
 
 		// Copy permissions
@@ -520,12 +521,18 @@ func (r *RoleRepository) DuplicateRole(sourceRoleID, newName string, createdBy s
 				PermissionID: permission.ID,
 			}
 			if err := tx.Create(&rolePermission).Error; err != nil {
-				return nil, err
+				return err
 			}
 		}
 
-		return newRole, nil
+		return nil
 	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return newRole, nil
 }
 
 // GetRoleStats gets statistics for a role
