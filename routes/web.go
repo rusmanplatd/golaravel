@@ -85,6 +85,9 @@ func RegisterWebAuthRoutes(
 
 // RegisterWebMiddleware registers web-specific middleware
 func RegisterWebMiddleware(r *router.Router, oauthService oauth.OAuthServiceInterface) {
+	// Flash message middleware for web forms
+	r.Use(middleware.FlashForWebRoutes())
+
 	// CSRF protection for web forms
 	r.Use(middleware.CSRFMiddleware())
 
@@ -94,4 +97,6 @@ func RegisterWebMiddleware(r *router.Router, oauthService oauth.OAuthServiceInte
 	// Register named middleware for routes
 	r.RegisterRouteMiddleware("guest", middleware.RedirectIfAuthenticated())
 	r.RegisterRouteMiddleware("auth", middleware.AuthMiddleware(oauthService))
+	r.RegisterRouteMiddleware("flash", middleware.FlashMiddleware())
+	r.RegisterRouteMiddleware("flash.web", middleware.FlashForWebRoutes())
 }

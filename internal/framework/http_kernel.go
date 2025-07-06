@@ -85,13 +85,14 @@ func (k *HTTPKernel) setDefaultPriorities() {
 		"api.version":      50,
 		"throttle":         40,
 		"auth":             30,
+		"session":          25,
 		"verified":         20,
+		"flash":            18,
+		"csrf":             15,
 		"active":           10,
 		"tenant.subdomain": 35,
 		"tenant.domain":    35,
 		"tenant.header":    35,
-		"session":          25,
-		"csrf":             15,
 		"can":              5,
 		"role":             5,
 		"permission":       5,
@@ -190,6 +191,10 @@ func (k *HTTPKernel) registerDefaultRouteMiddleware() {
 	// Validation middleware
 	k.routeMiddleware["validate.json"] = middleware.ValidateJSONMiddleware()
 	k.routeMiddleware["validate.content.type"] = middleware.ValidateContentTypeMiddleware()
+
+	// Flash message middleware
+	k.routeMiddleware["flash"] = middleware.FlashMiddleware()
+	k.routeMiddleware["flash.web"] = middleware.FlashForWebRoutes()
 
 	// Set up aliases
 	k.middlewareAliases["auth"] = "auth"
@@ -338,14 +343,13 @@ func (k *HTTPKernel) BootMiddleware() error {
 			k.middlewareGroups["auth"] = append(k.middlewareGroups["auth"],
 				middleware.AuthMiddleware(oauth))
 
-			// Email verification middleware
-			k.routeMiddleware["verified"] = middleware.RequireEmailVerification()
+			// Email verification middleware (using enhanced auth middleware)
+			k.routeMiddleware["verified"] = middleware.EnhancedAuthMiddleware(oauth, true, false)
 			k.middlewareGroups["verified"] = append(k.middlewareGroups["verified"],
-				middleware.AuthMiddleware(oauth),
-				middleware.RequireEmailVerification())
+				middleware.EnhancedAuthMiddleware(oauth, true, false))
 
-			// Active user middleware
-			k.routeMiddleware["active"] = middleware.RequireActiveUser()
+			// Active user middleware (using enhanced auth middleware)
+			k.routeMiddleware["active"] = middleware.EnhancedAuthMiddleware(oauth, false, true)
 
 			// Permission-based middleware
 			k.routeMiddleware["can"] = middleware.PermissionMiddleware("")
@@ -354,9 +358,7 @@ func (k *HTTPKernel) BootMiddleware() error {
 
 			// Admin middleware group
 			k.middlewareGroups["admin"] = append(k.middlewareGroups["admin"],
-				middleware.AuthMiddleware(oauth),
-				middleware.RequireEmailVerification(),
-				middleware.RequireActiveUser(),
+				middleware.EnhancedAuthMiddleware(oauth, true, true),
 				middleware.RoleMiddleware("admin"))
 		}
 	}
