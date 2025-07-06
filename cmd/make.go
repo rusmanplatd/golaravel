@@ -80,8 +80,65 @@ var makeObserverCmd = &cobra.Command{
 	RunE:  runMakeObserver,
 }
 
+var makeControllerCmd = &cobra.Command{
+	Use:   "controller [name]",
+	Short: "Generate a controller",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runMakeController,
+}
+
+var makeProviderCmd = &cobra.Command{
+	Use:   "provider [name]",
+	Short: "Generate a service provider",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runMakeProvider,
+}
+
+var makeJobCmd = &cobra.Command{
+	Use:   "job [name]",
+	Short: "Generate a job",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runMakeJob,
+}
+
+var makeListenerCmd = &cobra.Command{
+	Use:   "listener [name]",
+	Short: "Generate an event listener",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runMakeListener,
+}
+
+var makeEventCmd = &cobra.Command{
+	Use:   "event [name]",
+	Short: "Generate an event",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runMakeEvent,
+}
+
+var makePolicyCmd = &cobra.Command{
+	Use:   "policy [name]",
+	Short: "Generate a policy",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runMakePolicy,
+}
+
+var makeNotificationCmd = &cobra.Command{
+	Use:   "notification [name]",
+	Short: "Generate a notification",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runMakeNotification,
+}
+
+var makeCommandCmd = &cobra.Command{
+	Use:   "command [name]",
+	Short: "Generate a console command",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runMakeCommand,
+}
+
 func init() {
 	makeCmd.AddCommand(makeModelCmd)
+	makeCmd.AddCommand(makeControllerCmd)
 	makeCmd.AddCommand(makeMiddlewareCmd)
 	makeCmd.AddCommand(makeServiceCmd)
 	makeCmd.AddCommand(makeRepositoryCmd)
@@ -90,10 +147,22 @@ func init() {
 	makeCmd.AddCommand(makeSeederCmd)
 	makeCmd.AddCommand(makeMigrationCmd)
 	makeCmd.AddCommand(makeObserverCmd)
+	makeCmd.AddCommand(makeProviderCmd)
+	makeCmd.AddCommand(makeJobCmd)
+	makeCmd.AddCommand(makeListenerCmd)
+	makeCmd.AddCommand(makeEventCmd)
+	makeCmd.AddCommand(makePolicyCmd)
+	makeCmd.AddCommand(makeNotificationCmd)
+	makeCmd.AddCommand(makeCommandCmd)
 
 	makeModelCmd.Flags().BoolP("migration", "m", false, "Generate migration file")
+	makeControllerCmd.Flags().BoolP("resource", "r", false, "Generate resource controller")
+	makeControllerCmd.Flags().BoolP("api", "a", false, "Generate API controller")
 	makeResourceCmd.Flags().BoolP("collection", "c", false, "Generate collection resource")
 	makeMigrationCmd.Flags().StringP("table", "t", "", "Table name for migration")
+	makeJobCmd.Flags().BoolP("sync", "s", false, "Generate synchronous job")
+	makeListenerCmd.Flags().StringP("event", "e", "", "Event class that listener handles")
+	makeProviderCmd.Flags().BoolP("defer", "d", false, "Generate deferred service provider")
 }
 
 func runMakeModel(cmd *cobra.Command, args []string) error {
@@ -224,6 +293,148 @@ func runMakeObserver(cmd *cobra.Command, args []string) error {
 	}
 
 	return generateFile("app/observers", name+".go", observerTemplate, map[string]interface{}{
+		"Name": name,
+	})
+}
+
+func runMakeController(cmd *cobra.Command, args []string) error {
+	name := args[0]
+	resource, _ := cmd.Flags().GetBool("resource")
+	api, _ := cmd.Flags().GetBool("api")
+
+	// Ensure name ends with "Controller"
+	if !strings.HasSuffix(name, "Controller") {
+		name += "Controller"
+	}
+
+	var template string
+	var directory string
+
+	if api {
+		template = apiControllerTemplate
+		directory = "app/controllers/api"
+	} else {
+		template = controllerTemplate
+		directory = "app/controllers/web"
+	}
+
+	if resource {
+		template = resourceControllerTemplate
+		if api {
+			directory = "app/controllers/api"
+		}
+	}
+
+	return generateFile(directory, name+".go", template, map[string]interface{}{
+		"Name":     name,
+		"Resource": resource,
+		"API":      api,
+	})
+}
+
+func runMakeProvider(cmd *cobra.Command, args []string) error {
+	name := args[0]
+	defer_, _ := cmd.Flags().GetBool("defer")
+
+	// Ensure name ends with "ServiceProvider"
+	if !strings.HasSuffix(name, "ServiceProvider") {
+		name += "ServiceProvider"
+	}
+
+	template := providerTemplate
+	if defer_ {
+		template = deferredProviderTemplate
+	}
+
+	return generateFile("app/providers", name+".go", template, map[string]interface{}{
+		"Name":     name,
+		"Deferred": defer_,
+	})
+}
+
+func runMakeJob(cmd *cobra.Command, args []string) error {
+	name := args[0]
+	sync, _ := cmd.Flags().GetBool("sync")
+
+	// Ensure name ends with "Job"
+	if !strings.HasSuffix(name, "Job") {
+		name += "Job"
+	}
+
+	template := jobTemplate
+	if sync {
+		template = syncJobTemplate
+	}
+
+	return generateFile("app/jobs", name+".go", template, map[string]interface{}{
+		"Name": name,
+		"Sync": sync,
+	})
+}
+
+func runMakeListener(cmd *cobra.Command, args []string) error {
+	name := args[0]
+	event, _ := cmd.Flags().GetString("event")
+
+	// Ensure name ends with "Listener"
+	if !strings.HasSuffix(name, "Listener") {
+		name += "Listener"
+	}
+
+	return generateFile("app/listeners", name+".go", listenerTemplate, map[string]interface{}{
+		"Name":  name,
+		"Event": event,
+	})
+}
+
+func runMakeEvent(cmd *cobra.Command, args []string) error {
+	name := args[0]
+
+	// Ensure name ends with "Event"
+	if !strings.HasSuffix(name, "Event") {
+		name += "Event"
+	}
+
+	return generateFile("app/events", name+".go", eventTemplate, map[string]interface{}{
+		"Name": name,
+	})
+}
+
+func runMakePolicy(cmd *cobra.Command, args []string) error {
+	name := args[0]
+
+	// Ensure name ends with "Policy"
+	if !strings.HasSuffix(name, "Policy") {
+		name += "Policy"
+	}
+
+	return generateFile("app/policies", name+".go", policyTemplate, map[string]interface{}{
+		"Name": name,
+	})
+}
+
+func runMakeNotification(cmd *cobra.Command, args []string) error {
+	name := args[0]
+
+	// Ensure name ends with "Notification"
+	if !strings.HasSuffix(name, "Notification") {
+		name += "Notification"
+	}
+
+	return generateFile("app/notifications", name+".go", notificationTemplate, map[string]interface{}{
+		"Name": name,
+	})
+}
+
+func runMakeCommand(cmd *cobra.Command, args []string) error {
+	name := args[0]
+
+	// Ensure name ends with "Command"
+	if !strings.HasSuffix(name, "Command") {
+		name += "Command"
+	}
+
+	return generateFile("cmd", name+".go", commandTemplate, map[string]interface{}{
 		"Name": name,
 	})
 }
@@ -890,7 +1101,6 @@ func (o *{{.Name}}) BeforeSave(db *gorm.DB) error {
 	log.Printf("{{.Name}}: BeforeSave called")
 	
 	// Add your logic here
-	// Example: Common validation, data transformation, etc.
 	
 	return nil
 }
@@ -900,84 +1110,730 @@ func (o *{{.Name}}) AfterSave(db *gorm.DB) error {
 	log.Printf("{{.Name}}: AfterSave called")
 	
 	// Add your logic here
-	// Example: Update search index, invalidate cache, etc.
-	
-	return nil
-}
-
-// BeforeFind is called before finding records
-func (o *{{.Name}}) BeforeFind(db *gorm.DB) error {
-	log.Printf("{{.Name}}: BeforeFind called")
-	
-	// Add your logic here
-	// Example: Apply global scopes, add conditions, etc.
-	
-	return nil
-}
-
-// AfterFind is called after finding records
-func (o *{{.Name}}) AfterFind(db *gorm.DB) error {
-	log.Printf("{{.Name}}: AfterFind called")
-	
-	// Add your logic here
-	// Example: Load additional data, transform results, etc.
-	
-	return nil
-}
-
-// Register registers the observer with GORM
-func (o *{{.Name}}) Register(db *gorm.DB) error {
-	// Register callbacks for the model
-	// Replace 'models.YourModel' with your actual model
-	
-	// Create callbacks
-	if err := db.Callback().Create().Before("gorm:create").Register("{{.Name}}:before_create", o.BeforeCreate); err != nil {
-		return err
-	}
-	if err := db.Callback().Create().After("gorm:create").Register("{{.Name}}:after_create", o.AfterCreate); err != nil {
-		return err
-	}
-	
-	// Update callbacks
-	if err := db.Callback().Update().Before("gorm:update").Register("{{.Name}}:before_update", o.BeforeUpdate); err != nil {
-		return err
-	}
-	if err := db.Callback().Update().After("gorm:update").Register("{{.Name}}:after_update", o.AfterUpdate); err != nil {
-		return err
-	}
-	
-	// Delete callbacks
-	if err := db.Callback().Delete().Before("gorm:delete").Register("{{.Name}}:before_delete", o.BeforeDelete); err != nil {
-		return err
-	}
-	if err := db.Callback().Delete().After("gorm:delete").Register("{{.Name}}:after_delete", o.AfterDelete); err != nil {
-		return err
-	}
-	
-	// Save callbacks (before create/update)
-	if err := db.Callback().Create().Before("gorm:create").Register("{{.Name}}:before_save", o.BeforeSave); err != nil {
-		return err
-	}
-	if err := db.Callback().Update().Before("gorm:update").Register("{{.Name}}:before_save", o.BeforeSave); err != nil {
-		return err
-	}
-	
-	// Save callbacks (after create/update)
-	if err := db.Callback().Create().After("gorm:create").Register("{{.Name}}:after_save", o.AfterSave); err != nil {
-		return err
-	}
-	if err := db.Callback().Update().After("gorm:update").Register("{{.Name}}:after_save", o.AfterSave); err != nil {
-		return err
-	}
-	
-	// Find callbacks
-	if err := db.Callback().Query().Before("gorm:query").Register("{{.Name}}:before_find", o.BeforeFind); err != nil {
-		return err
-	}
-	if err := db.Callback().Query().After("gorm:query").Register("{{.Name}}:after_find", o.AfterFind); err != nil {
-		return err
-	}
 	
 	return nil
 }
 `
+
+const controllerTemplate = `package web
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
+)
+
+// {{.Name}} handles web requests
+type {{.Name}} struct {
+	// Add dependencies here
+}
+
+// New{{.Name}} creates a new controller instance
+func New{{.Name}}() *{{.Name}} {
+	return &{{.Name}}{}
+}
+
+// Index displays a listing of the resource
+func (ctrl *{{.Name}}) Index(c *gin.Context) {
+	// Add your logic here
+	c.HTML(http.StatusOK, "index", gin.H{
+		"title": "{{.Name}}",
+	})
+}
+
+// Show displays the specified resource
+func (ctrl *{{.Name}}) Show(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your logic here
+	c.HTML(http.StatusOK, "show", gin.H{
+		"title": "{{.Name}} Details",
+		"id":    id,
+	})
+}
+
+// Create shows the form for creating a new resource
+func (ctrl *{{.Name}}) Create(c *gin.Context) {
+	// Add your logic here
+	c.HTML(http.StatusOK, "create", gin.H{
+		"title": "Create {{.Name}}",
+	})
+}
+
+// Store handles the creation of a new resource
+func (ctrl *{{.Name}}) Store(c *gin.Context) {
+	// Add your validation and creation logic here
+	
+	// Example redirect after successful creation
+	c.Redirect(http.StatusSeeOther, "/")
+}
+
+// Edit shows the form for editing the specified resource
+func (ctrl *{{.Name}}) Edit(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your logic here
+	c.HTML(http.StatusOK, "edit", gin.H{
+		"title": "Edit {{.Name}}",
+		"id":    id,
+	})
+}
+
+// Update handles the updating of the specified resource
+func (ctrl *{{.Name}}) Update(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your validation and update logic here
+	
+	// Example redirect after successful update
+	c.Redirect(http.StatusSeeOther, "/"+id)
+}
+
+// Destroy handles the deletion of the specified resource
+func (ctrl *{{.Name}}) Destroy(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your deletion logic here
+	
+	// Example redirect after successful deletion
+	c.Redirect(http.StatusSeeOther, "/")
+}
+`
+
+const apiControllerTemplate = `package api
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
+)
+
+// {{.Name}} handles API requests
+type {{.Name}} struct {
+	// Add dependencies here
+}
+
+// New{{.Name}} creates a new controller instance
+func New{{.Name}}() *{{.Name}} {
+	return &{{.Name}}{}
+}
+
+// Index returns a listing of the resource
+func (ctrl *{{.Name}}) Index(c *gin.Context) {
+	// Add your logic here
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} index",
+		"data":    []interface{}{},
+	})
+}
+
+// Show returns the specified resource
+func (ctrl *{{.Name}}) Show(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your logic here
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} details",
+		"data": gin.H{
+			"id": id,
+		},
+	})
+}
+
+// Store creates a new resource
+func (ctrl *{{.Name}}) Store(c *gin.Context) {
+	// Add your validation and creation logic here
+	
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} created successfully",
+		"data":    gin.H{},
+	})
+}
+
+// Update updates the specified resource
+func (ctrl *{{.Name}}) Update(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your validation and update logic here
+	
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} updated successfully",
+		"data": gin.H{
+			"id": id,
+		},
+	})
+}
+
+// Destroy deletes the specified resource
+func (ctrl *{{.Name}}) Destroy(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your deletion logic here
+	
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} deleted successfully",
+	})
+}
+`
+
+const resourceControllerTemplate = `package api
+
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
+)
+
+// {{.Name}} handles resource API requests
+type {{.Name}} struct {
+	// Add dependencies here
+}
+
+// New{{.Name}} creates a new controller instance
+func New{{.Name}}() *{{.Name}} {
+	return &{{.Name}}{}
+}
+
+// Index returns a paginated listing of the resource
+func (ctrl *{{.Name}}) Index(c *gin.Context) {
+	// Parse pagination parameters
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	
+	// Add your logic here
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} index",
+		"data":    []interface{}{},
+		"meta": gin.H{
+			"page":        page,
+			"limit":       limit,
+			"total":       0,
+			"total_pages": 0,
+		},
+	})
+}
+
+// Show returns the specified resource
+func (ctrl *{{.Name}}) Show(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your logic here
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} details",
+		"data": gin.H{
+			"id": id,
+		},
+	})
+}
+
+// Store creates a new resource
+func (ctrl *{{.Name}}) Store(c *gin.Context) {
+	// Add your validation and creation logic here
+	
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} created successfully",
+		"data":    gin.H{},
+	})
+}
+
+// Update updates the specified resource
+func (ctrl *{{.Name}}) Update(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your validation and update logic here
+	
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} updated successfully",
+		"data": gin.H{
+			"id": id,
+		},
+	})
+}
+
+// Destroy deletes the specified resource
+func (ctrl *{{.Name}}) Destroy(c *gin.Context) {
+	id := c.Param("id")
+	
+	// Add your deletion logic here
+	
+	helpers.Success(c, gin.H{
+		"message": "{{.Name}} deleted successfully",
+	})
+}
+`
+
+const providerTemplate = `package providers
+
+import (
+	"github.com/rusman-plat-d/golaravel/internal/framework"
+)
+
+// {{.Name}} provides services to the application
+type {{.Name}} struct{}
+
+// New{{.Name}} creates a new service provider instance
+func New{{.Name}}() *{{.Name}} {
+	return &{{.Name}}{}
+}
+
+// Register registers services in the container
+func (p *{{.Name}}) Register(app *framework.Application) error {
+	// Register your services here
+	// Example:
+	// app.Singleton("my.service", func() interface{} {
+	//     return NewMyService()
+	// })
+	
+	return nil
+}
+
+// Boot performs any necessary bootstrapping
+func (p *{{.Name}}) Boot(app *framework.Application) error {
+	// Perform any bootstrapping here
+	// This is called after all providers are registered
+	
+	return nil
+}
+`
+
+const deferredProviderTemplate = `package providers
+
+import (
+	"github.com/rusman-plat-d/golaravel/internal/framework"
+)
+
+// {{.Name}} provides deferred services to the application
+type {{.Name}} struct{}
+
+// New{{.Name}} creates a new deferred service provider instance
+func New{{.Name}}() *{{.Name}} {
+	return &{{.Name}}{}
+}
+
+// Register registers services in the container
+func (p *{{.Name}}) Register(app *framework.Application) error {
+	// Register your deferred services here
+	// These services will only be loaded when actually needed
+	
+	return nil
+}
+
+// Boot performs any necessary bootstrapping
+func (p *{{.Name}}) Boot(app *framework.Application) error {
+	// Perform any bootstrapping here
+	// This is called after all providers are registered
+	
+	return nil
+}
+
+// Provides returns the services provided by this provider
+func (p *{{.Name}}) Provides() []string {
+	return []string{
+		// List the services this provider provides
+		// "my.service",
+	}
+}
+
+// IsDeferred returns true if the provider is deferred
+func (p *{{.Name}}) IsDeferred() bool {
+	return true
+}
+`
+
+const jobTemplate = `package jobs
+
+import (
+	"context"
+	"log"
+
+	"github.com/rusman-plat-d/golaravel/internal/queue"
+)
+
+// {{.Name}} represents a job
+type {{.Name}} struct {
+	// Add job data here
+	Data map[string]interface{}
+}
+
+// New{{.Name}} creates a new job instance
+func New{{.Name}}(data map[string]interface{}) *{{.Name}} {
+	return &{{.Name}}{
+		Data: data,
+	}
+}
+
+// Handle processes the job
+func (j *{{.Name}}) Handle(ctx context.Context) error {
+	log.Printf("Processing {{.Name}} job")
+	
+	// Add your job logic here
+	
+	log.Printf("{{.Name}} job completed")
+	return nil
+}
+
+// Failed handles job failure
+func (j *{{.Name}}) Failed(ctx context.Context, err error) {
+	log.Printf("{{.Name}} job failed: %v", err)
+	
+	// Add failure handling logic here
+	// Example: Send notification, log to error tracking, etc.
+}
+
+// MaxRetries returns the maximum number of retries
+func (j *{{.Name}}) MaxRetries() int {
+	return 3
+}
+
+// Queue returns the queue name
+func (j *{{.Name}}) Queue() string {
+	return "default"
+}
+
+// Delay returns the delay before processing
+func (j *{{.Name}}) Delay() int {
+	return 0 // seconds
+}
+
+// Priority returns the job priority
+func (j *{{.Name}}) Priority() int {
+	return queue.PriorityNormal
+}
+`
+
+const syncJobTemplate = `package jobs
+
+import (
+	"context"
+	"log"
+)
+
+// {{.Name}} represents a synchronous job
+type {{.Name}} struct {
+	// Add job data here
+	Data map[string]interface{}
+}
+
+// New{{.Name}} creates a new synchronous job instance
+func New{{.Name}}(data map[string]interface{}) *{{.Name}} {
+	return &{{.Name}}{
+		Data: data,
+	}
+}
+
+// Handle processes the job synchronously
+func (j *{{.Name}}) Handle(ctx context.Context) error {
+	log.Printf("Processing {{.Name}} job synchronously")
+	
+	// Add your job logic here
+	
+	log.Printf("{{.Name}} job completed")
+	return nil
+}
+
+// Failed handles job failure
+func (j *{{.Name}}) Failed(ctx context.Context, err error) {
+	log.Printf("{{.Name}} job failed: %v", err)
+	
+	// Add failure handling logic here
+}
+
+// Execute runs the job immediately (synchronous execution)
+func (j *{{.Name}}) Execute() error {
+	return j.Handle(context.Background())
+}
+`
+
+const listenerTemplate = `package listeners
+
+import (
+	"log"
+
+	"github.com/rusman-plat-d/golaravel/app/events"
+)
+
+// {{.Name}} handles events
+type {{.Name}} struct {
+	// Add dependencies here
+}
+
+// New{{.Name}} creates a new listener instance
+func New{{.Name}}() *{{.Name}} {
+	return &{{.Name}}{}
+}
+
+// Handle processes the event
+func (l *{{.Name}}) Handle(event interface{}) error {
+	log.Printf("{{.Name}}: Handling event")
+	
+	{{if .Event}}
+	// Handle {{.Event}} event
+	if e, ok := event.(*events.{{.Event}}); ok {
+		return l.handle{{.Event}}(e)
+	}
+	{{else}}
+	// Add your event handling logic here
+	switch e := event.(type) {
+	// case *events.SomeEvent:
+	//     return l.handleSomeEvent(e)
+	default:
+		log.Printf("{{.Name}}: Unknown event type: %T", e)
+	}
+	{{end}}
+	
+	return nil
+}
+
+{{if .Event}}
+// handle{{.Event}} handles the {{.Event}} event
+func (l *{{.Name}}) handle{{.Event}}(event *events.{{.Event}}) error {
+	log.Printf("{{.Name}}: Handling {{.Event}} event")
+	
+	// Add your specific event handling logic here
+	
+	return nil
+}
+{{end}}
+
+// ShouldQueue returns true if the listener should be queued
+func (l *{{.Name}}) ShouldQueue() bool {
+	return false
+}
+
+// Queue returns the queue name for queued listeners
+func (l *{{.Name}}) Queue() string {
+	return "default"
+}
+`
+
+const eventTemplate = `package events
+
+import (
+	"time"
+)
+
+// {{.Name}} represents an event
+type {{.Name}} struct {
+	// Add event data here
+	Timestamp time.Time
+	Data      map[string]interface{}
+}
+
+// New{{.Name}} creates a new event instance
+func New{{.Name}}(data map[string]interface{}) *{{.Name}} {
+	return &{{.Name}}{
+		Timestamp: time.Now(),
+		Data:      data,
+	}
+}
+
+// GetName returns the event name
+func (e *{{.Name}}) GetName() string {
+	return "{{.Name}}"
+}
+
+// GetData returns the event data
+func (e *{{.Name}}) GetData() map[string]interface{} {
+	return e.Data
+}
+
+// GetTimestamp returns the event timestamp
+func (e *{{.Name}}) GetTimestamp() time.Time {
+	return e.Timestamp
+}
+
+// ShouldBroadcast returns true if the event should be broadcasted
+func (e *{{.Name}}) ShouldBroadcast() bool {
+	return false
+}
+
+// BroadcastOn returns the channels to broadcast on
+func (e *{{.Name}}) BroadcastOn() []string {
+	return []string{
+		// "channel1",
+		// "channel2",
+	}
+}
+
+// BroadcastAs returns the event name for broadcasting
+func (e *{{.Name}}) BroadcastAs() string {
+	return "{{.Name}}"
+}
+`
+
+const policyTemplate = `package policies
+
+import (
+	"github.com/rusman-plat-d/golaravel/app/models"
+)
+
+// {{.Name}} defines authorization policies
+type {{.Name}} struct {
+	// Add dependencies here
+}
+
+// New{{.Name}} creates a new policy instance
+func New{{.Name}}() *{{.Name}} {
+	return &{{.Name}}{}
+}
+
+// ViewAny determines if the user can view any resources
+func (p *{{.Name}}) ViewAny(user *models.User) bool {
+	// Add your authorization logic here
+	return true
+}
+
+// View determines if the user can view the resource
+func (p *{{.Name}}) View(user *models.User, resource interface{}) bool {
+	// Add your authorization logic here
+	return true
+}
+
+// Create determines if the user can create resources
+func (p *{{.Name}}) Create(user *models.User) bool {
+	// Add your authorization logic here
+	return true
+}
+
+// Update determines if the user can update the resource
+func (p *{{.Name}}) Update(user *models.User, resource interface{}) bool {
+	// Add your authorization logic here
+	return true
+}
+
+// Delete determines if the user can delete the resource
+func (p *{{.Name}}) Delete(user *models.User, resource interface{}) bool {
+	// Add your authorization logic here
+	return true
+}
+
+// Restore determines if the user can restore the resource
+func (p *{{.Name}}) Restore(user *models.User, resource interface{}) bool {
+	// Add your authorization logic here
+	return true
+}
+
+// ForceDelete determines if the user can permanently delete the resource
+func (p *{{.Name}}) ForceDelete(user *models.User, resource interface{}) bool {
+	// Add your authorization logic here
+	return false
+}
+`
+
+const notificationTemplate = `package notifications
+
+import (
+	"github.com/rusman-plat-d/golaravel/app/models"
+	"github.com/rusman-plat-d/golaravel/internal/email"
+)
+
+// {{.Name}} represents a notification
+type {{.Name}} struct {
+	// Add notification data here
+	Data map[string]interface{}
+}
+
+// New{{.Name}} creates a new notification instance
+func New{{.Name}}(data map[string]interface{}) *{{.Name}} {
+	return &{{.Name}}{
+		Data: data,
+	}
+}
+
+// Via returns the notification channels
+func (n *{{.Name}}) Via(notifiable *models.User) []string {
+	return []string{
+		"mail",
+		// "database",
+		// "broadcast",
+		// "sms",
+	}
+}
+
+// ToMail builds the mail representation of the notification
+func (n *{{.Name}}) ToMail(notifiable *models.User) *email.Message {
+	return email.NewMessage().
+		To(notifiable.Email).
+		Subject("{{.Name}} Notification").
+		Template("notifications.{{.Name | lower}}", n.Data)
+}
+
+// ToDatabase builds the database representation of the notification
+func (n *{{.Name}}) ToDatabase(notifiable *models.User) map[string]interface{} {
+	return map[string]interface{}{
+		"message": "{{.Name}} notification",
+		"data":    n.Data,
+	}
+}
+
+// ToBroadcast builds the broadcast representation of the notification
+func (n *{{.Name}}) ToBroadcast(notifiable *models.User) map[string]interface{} {
+	return map[string]interface{}{
+		"message": "{{.Name}} notification",
+		"data":    n.Data,
+	}
+}
+
+// ToSMS builds the SMS representation of the notification
+func (n *{{.Name}}) ToSMS(notifiable *models.User) string {
+	return "{{.Name}} notification"
+}
+
+// ShouldSend determines if the notification should be sent
+func (n *{{.Name}}) ShouldSend(notifiable *models.User, channel string) bool {
+	// Add your logic here
+	return true
+}
+`
+
+const commandTemplate = `package cmd
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+	"github.com/rusman-plat-d/golaravel/internal/framework"
+)
+
+var {{.Name | lower}}Cmd = &cobra.Command{
+	Use:   "{{.Name | lower}}",
+	Short: "{{.Name}} command description",
+	Long:  ` + "`" + `{{.Name}} command long description.` + "`" + `,
+	RunE:  run{{.Name}},
+}
+
+func init() {
+	// Add flags here
+	// {{.Name | lower}}Cmd.Flags().StringP("flag", "f", "", "Flag description")
+	// {{.Name | lower}}Cmd.Flags().BoolP("bool-flag", "b", false, "Boolean flag description")
+}
+
+func run{{.Name}}(cmd *cobra.Command, args []string) error {
+	verbose := getVerbose(cmd)
+
+	if verbose {
+		printInfo("Running {{.Name}} command...")
+	}
+
+	// Create application if needed
+	app, err := framework.NewApplication()
+	if err != nil {
+		printError(fmt.Sprintf("Failed to create application: %v", err))
+		return err
+	}
+
+	// Boot application if needed
+	if err := app.Boot(); err != nil {
+		printError(fmt.Sprintf("Failed to boot application: %v", err))
+		return err
+	}
+
+	// Add your command logic here
+
+	printSuccess("{{.Name}} command completed successfully")
+	return nil
+}`

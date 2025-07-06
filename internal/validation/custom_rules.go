@@ -2,717 +2,621 @@ package validation
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
-	"unicode"
+	"time"
+
+	"gorm.io/gorm"
 )
 
 // CustomRule represents a custom validation rule
 type CustomRule interface {
-	// Passes validates the value and returns true if valid
-	Passes(attribute string, value interface{}) bool
-
-	// Message returns the validation error message
+	Passes(field string, value interface{}) bool
 	Message() string
-
-	// String returns the string representation of the rule
-	String() string
 }
 
-// Rule represents a validation rule that can be used in validation
-type Rule interface {
-	// String returns the string representation of the rule
-	String() string
-}
-
-// CustomRuleFunc is a function-based custom rule
+// CustomRuleFunc represents a function-based custom rule
 type CustomRuleFunc struct {
-	name      string
-	validator func(attribute string, value interface{}) bool
-	message   string
+	PassesFunc  func(field string, value interface{}) bool
+	MessageFunc func() string
 }
 
-// NewCustomRuleFunc creates a new function-based custom rule
-func NewCustomRuleFunc(name string, validator func(attribute string, value interface{}) bool, message string) *CustomRuleFunc {
-	return &CustomRuleFunc{
-		name:      name,
-		validator: validator,
-		message:   message,
+// Passes checks if the rule passes
+func (r *CustomRuleFunc) Passes(field string, value interface{}) bool {
+	return r.PassesFunc(field, value)
+}
+
+// Message returns the error message
+func (r *CustomRuleFunc) Message() string {
+	return r.MessageFunc()
+}
+
+// RuleRegistry manages custom validation rules
+type RuleRegistry struct {
+	rules map[string]CustomRule
+}
+
+// NewRuleRegistry creates a new rule registry
+func NewRuleRegistry() *RuleRegistry {
+	registry := &RuleRegistry{
+		rules: make(map[string]CustomRule),
+	}
+
+	// Register built-in custom rules
+	registry.registerBuiltInRules()
+
+	return registry
+}
+
+// Register registers a custom rule
+func (r *RuleRegistry) Register(name string, rule CustomRule) {
+	r.rules[name] = rule
+}
+
+// RegisterFunc registers a function-based custom rule
+func (r *RuleRegistry) RegisterFunc(name string, passesFunc func(string, interface{}) bool, messageFunc func() string) {
+	r.rules[name] = &CustomRuleFunc{
+		PassesFunc:  passesFunc,
+		MessageFunc: messageFunc,
 	}
 }
 
-// Passes validates the value
-func (r *CustomRuleFunc) Passes(attribute string, value interface{}) bool {
-	return r.validator(attribute, value)
+// Get returns a custom rule by name
+func (r *RuleRegistry) Get(name string) (CustomRule, bool) {
+	rule, exists := r.rules[name]
+	return rule, exists
 }
 
-// Message returns the validation error message
-func (r *CustomRuleFunc) Message() string {
-	return r.message
+// registerBuiltInRules registers built-in custom rules
+func (r *RuleRegistry) registerBuiltInRules() {
+	// URL validation rule
+	r.RegisterFunc("url", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		_, err := url.ParseRequestURI(str)
+		return err == nil
+	}, func() string {
+		return "The :attribute must be a valid URL."
+	})
+
+	// JSON validation rule
+	r.RegisterFunc("json", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidJSON(str)
+	}, func() string {
+		return "The :attribute must be a valid JSON string."
+	})
+
+	// UUID validation rule
+	r.RegisterFunc("uuid", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidUUID(str)
+	}, func() string {
+		return "The :attribute must be a valid UUID."
+	})
+
+	// ULID validation rule
+	r.RegisterFunc("ulid", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidULID(str)
+	}, func() string {
+		return "The :attribute must be a valid ULID."
+	})
+
+	// Alpha validation rule
+	r.RegisterFunc("alpha", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		matched, _ := regexp.MatchString("^[a-zA-Z]+$", str)
+		return matched
+	}, func() string {
+		return "The :attribute may only contain letters."
+	})
+
+	// Alpha numeric validation rule
+	r.RegisterFunc("alpha_num", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		matched, _ := regexp.MatchString("^[a-zA-Z0-9]+$", str)
+		return matched
+	}, func() string {
+		return "The :attribute may only contain letters and numbers."
+	})
+
+	// Alpha dash validation rule
+	r.RegisterFunc("alpha_dash", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		matched, _ := regexp.MatchString("^[a-zA-Z0-9_-]+$", str)
+		return matched
+	}, func() string {
+		return "The :attribute may only contain letters, numbers, dashes, and underscores."
+	})
+
+	// Phone number validation rule
+	r.RegisterFunc("phone", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		// Simple phone number validation
+		matched, _ := regexp.MatchString(`^\+?[\d\s\-\(\)]+$`, str)
+		return matched && len(strings.ReplaceAll(strings.ReplaceAll(str, " ", ""), "-", "")) >= 10
+	}, func() string {
+		return "The :attribute must be a valid phone number."
+	})
+
+	// Credit card validation rule
+	r.RegisterFunc("credit_card", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidCreditCard(str)
+	}, func() string {
+		return "The :attribute must be a valid credit card number."
+	})
+
+	// IP address validation rule
+	r.RegisterFunc("ip", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidIP(str)
+	}, func() string {
+		return "The :attribute must be a valid IP address."
+	})
+
+	// IPv4 validation rule
+	r.RegisterFunc("ipv4", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidIPv4(str)
+	}, func() string {
+		return "The :attribute must be a valid IPv4 address."
+	})
+
+	// IPv6 validation rule
+	r.RegisterFunc("ipv6", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidIPv6(str)
+	}, func() string {
+		return "The :attribute must be a valid IPv6 address."
+	})
+
+	// MAC address validation rule
+	r.RegisterFunc("mac", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		matched, _ := regexp.MatchString(`^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$`, str)
+		return matched
+	}, func() string {
+		return "The :attribute must be a valid MAC address."
+	})
+
+	// Date validation rule
+	r.RegisterFunc("date", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		_, err := time.Parse("2006-01-02", str)
+		return err == nil
+	}, func() string {
+		return "The :attribute must be a valid date."
+	})
+
+	// DateTime validation rule
+	r.RegisterFunc("datetime", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		formats := []string{
+			"2006-01-02 15:04:05",
+			"2006-01-02T15:04:05Z",
+			"2006-01-02T15:04:05.000Z",
+			time.RFC3339,
+		}
+		for _, format := range formats {
+			if _, err := time.Parse(format, str); err == nil {
+				return true
+			}
+		}
+		return false
+	}, func() string {
+		return "The :attribute must be a valid datetime."
+	})
+
+	// Time validation rule
+	r.RegisterFunc("time", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		_, err := time.Parse("15:04:05", str)
+		return err == nil
+	}, func() string {
+		return "The :attribute must be a valid time."
+	})
+
+	// Timezone validation rule
+	r.RegisterFunc("timezone", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		_, err := time.LoadLocation(str)
+		return err == nil
+	}, func() string {
+		return "The :attribute must be a valid timezone."
+	})
+
+	// Base64 validation rule
+	r.RegisterFunc("base64", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidBase64(str)
+	}, func() string {
+		return "The :attribute must be a valid base64 encoded string."
+	})
+
+	// Hex color validation rule
+	r.RegisterFunc("hex_color", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		matched, _ := regexp.MatchString("^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$", str)
+		return matched
+	}, func() string {
+		return "The :attribute must be a valid hex color."
+	})
+
+	// Password strength validation rule
+	r.RegisterFunc("strong_password", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isStrongPassword(str)
+	}, func() string {
+		return "The :attribute must contain at least 8 characters with uppercase, lowercase, numbers, and special characters."
+	})
+
+	// Slug validation rule
+	r.RegisterFunc("slug", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		matched, _ := regexp.MatchString("^[a-z0-9]+(?:-[a-z0-9]+)*$", str)
+		return matched
+	}, func() string {
+		return "The :attribute must be a valid slug."
+	})
+
+	// Username validation rule
+	r.RegisterFunc("username", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		// Username: 3-20 characters, alphanumeric, underscore, dash
+		matched, _ := regexp.MatchString("^[a-zA-Z0-9_-]{3,20}$", str)
+		return matched
+	}, func() string {
+		return "The :attribute must be a valid username (3-20 characters, alphanumeric, underscore, dash)."
+	})
+
+	// Domain validation rule
+	r.RegisterFunc("domain", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		return isValidDomain(str)
+	}, func() string {
+		return "The :attribute must be a valid domain name."
+	})
+
+	// File extension validation rule
+	r.RegisterFunc("file_extension", func(field string, value interface{}) bool {
+		str, ok := value.(string)
+		if !ok {
+			return false
+		}
+		// This is a simplified check for file extensions
+		return strings.Contains(str, ".") && len(strings.Split(str, ".")) >= 2
+	}, func() string {
+		return "The :attribute must have a valid file extension."
+	})
 }
 
-// String returns the string representation
-func (r *CustomRuleFunc) String() string {
-	return r.name
+// DatabaseRule represents a database validation rule
+type DatabaseRule struct {
+	db       *gorm.DB
+	table    string
+	column   string
+	ignoreID interface{}
+	where    map[string]interface{}
+	ruleType string // "unique", "exists"
+}
+
+// NewDatabaseRule creates a new database rule
+func NewDatabaseRule(db *gorm.DB, ruleType, table, column string) *DatabaseRule {
+	return &DatabaseRule{
+		db:       db,
+		table:    table,
+		column:   column,
+		ruleType: ruleType,
+		where:    make(map[string]interface{}),
+	}
+}
+
+// Ignore sets the ID to ignore for unique validation
+func (r *DatabaseRule) Ignore(id interface{}) *DatabaseRule {
+	r.ignoreID = id
+	return r
+}
+
+// Where adds a where condition
+func (r *DatabaseRule) Where(column string, value interface{}) *DatabaseRule {
+	r.where[column] = value
+	return r
+}
+
+// Passes checks if the rule passes
+func (r *DatabaseRule) Passes(field string, value interface{}) bool {
+	query := r.db.Table(r.table)
+
+	// Add main condition
+	query = query.Where(fmt.Sprintf("%s = ?", r.column), value)
+
+	// Add ignore condition for unique validation
+	if r.ruleType == "unique" && r.ignoreID != nil {
+		query = query.Where("id != ?", r.ignoreID)
+	}
+
+	// Add additional where conditions
+	for col, val := range r.where {
+		query = query.Where(fmt.Sprintf("%s = ?", col), val)
+	}
+
+	var count int64
+	query.Count(&count)
+
+	if r.ruleType == "unique" {
+		return count == 0
+	} else if r.ruleType == "exists" {
+		return count > 0
+	}
+
+	return false
+}
+
+// Message returns the error message
+func (r *DatabaseRule) Message() string {
+	if r.ruleType == "unique" {
+		return "The :attribute has already been taken."
+	} else if r.ruleType == "exists" {
+		return "The selected :attribute is invalid."
+	}
+	return "The :attribute is invalid."
 }
 
 // ConditionalRule represents a conditional validation rule
 type ConditionalRule struct {
-	condition func() bool
+	condition func(interface{}) bool
 	rules     []string
+	data      map[string]interface{}
 }
 
 // NewConditionalRule creates a new conditional rule
-func NewConditionalRule(condition func() bool, rules ...string) *ConditionalRule {
+func NewConditionalRule(condition func(interface{}) bool, rules []string) *ConditionalRule {
 	return &ConditionalRule{
 		condition: condition,
 		rules:     rules,
 	}
 }
 
-// String returns the string representation
-func (r *ConditionalRule) String() string {
-	if r.condition() {
-		return strings.Join(r.rules, "|")
-	}
-	return ""
+// SetData sets the validation data
+func (r *ConditionalRule) SetData(data map[string]interface{}) *ConditionalRule {
+	r.data = data
+	return r
 }
 
-// RequiredRule creates a required validation rule
-func RequiredRule() Rule {
-	return &SimpleRule{rule: "required"}
-}
-
-// EmailRule creates an email validation rule
-func EmailRule() Rule {
-	return &SimpleRule{rule: "email"}
-}
-
-// MinRule creates a min validation rule
-func MinRule(min int) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("min:%d", min)}
-}
-
-// MaxRule creates a max validation rule
-func MaxRule(max int) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("max:%d", max)}
-}
-
-// BetweenRule creates a between validation rule
-func BetweenRule(min, max int) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("between:%d,%d", min, max)}
-}
-
-// InRule creates an in validation rule
-func InRule(values ...string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("in:%s", strings.Join(values, ","))}
-}
-
-// NotInRule creates a not_in validation rule
-func NotInRule(values ...string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("not_in:%s", strings.Join(values, ","))}
-}
-
-// RegexRule creates a regex validation rule
-func RegexRule(pattern string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("regex:%s", pattern)}
-}
-
-// UniqueRule creates a unique validation rule
-func UniqueRule(table, column string, ignore ...string) Rule {
-	rule := fmt.Sprintf("unique:%s,%s", table, column)
-	if len(ignore) > 0 {
-		rule += "," + ignore[0]
-	}
-	return &SimpleRule{rule: rule}
-}
-
-// ExistsRule creates an exists validation rule
-func ExistsRule(table, column string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("exists:%s,%s", table, column)}
-}
-
-// SameRule creates a same validation rule
-func SameRule(field string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("same:%s", field)}
-}
-
-// DifferentRule creates a different validation rule
-func DifferentRule(field string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("different:%s", field)}
-}
-
-// ConfirmedRule creates a confirmed validation rule
-func ConfirmedRule() Rule {
-	return &SimpleRule{rule: "confirmed"}
-}
-
-// AcceptedRule creates an accepted validation rule
-func AcceptedRule() Rule {
-	return &SimpleRule{rule: "accepted"}
-}
-
-// NullableRule creates a nullable validation rule
-func NullableRule() Rule {
-	return &SimpleRule{rule: "nullable"}
-}
-
-// SometimesRule creates a sometimes validation rule
-func SometimesRule() Rule {
-	return &SimpleRule{rule: "sometimes"}
-}
-
-// StringRule creates a string validation rule
-func StringRule() Rule {
-	return &SimpleRule{rule: "string"}
-}
-
-// IntegerRule creates an integer validation rule
-func IntegerRule() Rule {
-	return &SimpleRule{rule: "integer"}
-}
-
-// NumericRule creates a numeric validation rule
-func NumericRule() Rule {
-	return &SimpleRule{rule: "numeric"}
-}
-
-// BooleanRule creates a boolean validation rule
-func BooleanRule() Rule {
-	return &SimpleRule{rule: "boolean"}
-}
-
-// ArrayRule creates an array validation rule
-func ArrayRule() Rule {
-	return &SimpleRule{rule: "array"}
-}
-
-// DateRule creates a date validation rule
-func DateRule() Rule {
-	return &SimpleRule{rule: "date"}
-}
-
-// DateFormatRule creates a date_format validation rule
-func DateFormatRule(format string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("date_format:%s", format)}
-}
-
-// AfterRule creates an after validation rule
-func AfterRule(date string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("after:%s", date)}
-}
-
-// BeforeRule creates a before validation rule
-func BeforeRule(date string) Rule {
-	return &SimpleRule{rule: fmt.Sprintf("before:%s", date)}
-}
-
-// URLRule creates a url validation rule
-func URLRule() Rule {
-	return &SimpleRule{rule: "url"}
-}
-
-// IPRule creates an ip validation rule
-func IPRule() Rule {
-	return &SimpleRule{rule: "ip"}
-}
-
-// JSONRule creates a json validation rule
-func JSONRule() Rule {
-	return &SimpleRule{rule: "json"}
-}
-
-// UUIDRule creates a uuid validation rule
-func UUIDRule() Rule {
-	return &SimpleRule{rule: "uuid"}
-}
-
-// ULIDRule creates a ulid validation rule
-func ULIDRule() Rule {
-	return &SimpleRule{rule: "ulid"}
-}
-
-// PasswordRule creates a password validation rule with complexity requirements
-func PasswordRule(minLength int, requireUppercase, requireLowercase, requireNumbers, requireSymbols bool) Rule {
-	var requirements []string
-	requirements = append(requirements, fmt.Sprintf("min:%d", minLength))
-
-	if requireUppercase {
-		requirements = append(requirements, "uppercase")
-	}
-	if requireLowercase {
-		requirements = append(requirements, "lowercase")
-	}
-	if requireNumbers {
-		requirements = append(requirements, "numbers")
-	}
-	if requireSymbols {
-		requirements = append(requirements, "symbols")
+// Passes checks if the rule passes
+func (r *ConditionalRule) Passes(field string, value interface{}) bool {
+	if !r.condition(r.data) {
+		return true // Skip validation if condition is not met
 	}
 
-	return &SimpleRule{rule: fmt.Sprintf("password:%s", strings.Join(requirements, ","))}
+	// Apply the rules
+	validator := Make(r.data, map[string][]string{
+		field: r.rules,
+	}, nil)
+
+	return validator.Validate() == nil
 }
 
-// SimpleRule represents a simple string-based rule
-type SimpleRule struct {
-	rule string
+// Message returns the error message
+func (r *ConditionalRule) Message() string {
+	return "The :attribute is invalid."
 }
 
-// String returns the string representation
-func (r *SimpleRule) String() string {
-	return r.rule
-}
+// Global rule registry
+var globalRuleRegistry = NewRuleRegistry()
 
-// RuleBuilder helps build complex validation rules
-type RuleBuilder struct {
-	rules []Rule
-}
-
-// NewRuleBuilder creates a new rule builder
-func NewRuleBuilder() *RuleBuilder {
-	return &RuleBuilder{
-		rules: make([]Rule, 0),
-	}
-}
-
-// Required adds a required rule
-func (rb *RuleBuilder) Required() *RuleBuilder {
-	rb.rules = append(rb.rules, RequiredRule())
-	return rb
-}
-
-// Email adds an email rule
-func (rb *RuleBuilder) Email() *RuleBuilder {
-	rb.rules = append(rb.rules, EmailRule())
-	return rb
-}
-
-// Min adds a min rule
-func (rb *RuleBuilder) Min(min int) *RuleBuilder {
-	rb.rules = append(rb.rules, MinRule(min))
-	return rb
-}
-
-// Max adds a max rule
-func (rb *RuleBuilder) Max(max int) *RuleBuilder {
-	rb.rules = append(rb.rules, MaxRule(max))
-	return rb
-}
-
-// Between adds a between rule
-func (rb *RuleBuilder) Between(min, max int) *RuleBuilder {
-	rb.rules = append(rb.rules, BetweenRule(min, max))
-	return rb
-}
-
-// In adds an in rule
-func (rb *RuleBuilder) In(values ...string) *RuleBuilder {
-	rb.rules = append(rb.rules, InRule(values...))
-	return rb
-}
-
-// NotIn adds a not_in rule
-func (rb *RuleBuilder) NotIn(values ...string) *RuleBuilder {
-	rb.rules = append(rb.rules, NotInRule(values...))
-	return rb
-}
-
-// Regex adds a regex rule
-func (rb *RuleBuilder) Regex(pattern string) *RuleBuilder {
-	rb.rules = append(rb.rules, RegexRule(pattern))
-	return rb
-}
-
-// Unique adds a unique rule
-func (rb *RuleBuilder) Unique(table, column string, ignore ...string) *RuleBuilder {
-	rb.rules = append(rb.rules, UniqueRule(table, column, ignore...))
-	return rb
-}
-
-// Exists adds an exists rule
-func (rb *RuleBuilder) Exists(table, column string) *RuleBuilder {
-	rb.rules = append(rb.rules, ExistsRule(table, column))
-	return rb
-}
-
-// Same adds a same rule
-func (rb *RuleBuilder) Same(field string) *RuleBuilder {
-	rb.rules = append(rb.rules, SameRule(field))
-	return rb
-}
-
-// Different adds a different rule
-func (rb *RuleBuilder) Different(field string) *RuleBuilder {
-	rb.rules = append(rb.rules, DifferentRule(field))
-	return rb
-}
-
-// Confirmed adds a confirmed rule
-func (rb *RuleBuilder) Confirmed() *RuleBuilder {
-	rb.rules = append(rb.rules, ConfirmedRule())
-	return rb
-}
-
-// Accepted adds an accepted rule
-func (rb *RuleBuilder) Accepted() *RuleBuilder {
-	rb.rules = append(rb.rules, AcceptedRule())
-	return rb
-}
-
-// Nullable adds a nullable rule
-func (rb *RuleBuilder) Nullable() *RuleBuilder {
-	rb.rules = append(rb.rules, NullableRule())
-	return rb
-}
-
-// Sometimes adds a sometimes rule
-func (rb *RuleBuilder) Sometimes() *RuleBuilder {
-	rb.rules = append(rb.rules, SometimesRule())
-	return rb
-}
-
-// String adds a string rule
-func (rb *RuleBuilder) String() *RuleBuilder {
-	rb.rules = append(rb.rules, StringRule())
-	return rb
-}
-
-// Integer adds an integer rule
-func (rb *RuleBuilder) Integer() *RuleBuilder {
-	rb.rules = append(rb.rules, IntegerRule())
-	return rb
-}
-
-// Numeric adds a numeric rule
-func (rb *RuleBuilder) Numeric() *RuleBuilder {
-	rb.rules = append(rb.rules, NumericRule())
-	return rb
-}
-
-// Boolean adds a boolean rule
-func (rb *RuleBuilder) Boolean() *RuleBuilder {
-	rb.rules = append(rb.rules, BooleanRule())
-	return rb
-}
-
-// Array adds an array rule
-func (rb *RuleBuilder) Array() *RuleBuilder {
-	rb.rules = append(rb.rules, ArrayRule())
-	return rb
-}
-
-// Date adds a date rule
-func (rb *RuleBuilder) Date() *RuleBuilder {
-	rb.rules = append(rb.rules, DateRule())
-	return rb
-}
-
-// DateFormat adds a date_format rule
-func (rb *RuleBuilder) DateFormat(format string) *RuleBuilder {
-	rb.rules = append(rb.rules, DateFormatRule(format))
-	return rb
-}
-
-// After adds an after rule
-func (rb *RuleBuilder) After(date string) *RuleBuilder {
-	rb.rules = append(rb.rules, AfterRule(date))
-	return rb
-}
-
-// Before adds a before rule
-func (rb *RuleBuilder) Before(date string) *RuleBuilder {
-	rb.rules = append(rb.rules, BeforeRule(date))
-	return rb
-}
-
-// URL adds a url rule
-func (rb *RuleBuilder) URL() *RuleBuilder {
-	rb.rules = append(rb.rules, URLRule())
-	return rb
-}
-
-// IP adds an ip rule
-func (rb *RuleBuilder) IP() *RuleBuilder {
-	rb.rules = append(rb.rules, IPRule())
-	return rb
-}
-
-// JSON adds a json rule
-func (rb *RuleBuilder) JSON() *RuleBuilder {
-	rb.rules = append(rb.rules, JSONRule())
-	return rb
-}
-
-// UUID adds a uuid rule
-func (rb *RuleBuilder) UUID() *RuleBuilder {
-	rb.rules = append(rb.rules, UUIDRule())
-	return rb
-}
-
-// ULID adds a ulid rule
-func (rb *RuleBuilder) ULID() *RuleBuilder {
-	rb.rules = append(rb.rules, ULIDRule())
-	return rb
-}
-
-// Password adds a password rule
-func (rb *RuleBuilder) Password(minLength int, requireUppercase, requireLowercase, requireNumbers, requireSymbols bool) *RuleBuilder {
-	rb.rules = append(rb.rules, PasswordRule(minLength, requireUppercase, requireLowercase, requireNumbers, requireSymbols))
-	return rb
-}
-
-// Custom adds a custom rule
-func (rb *RuleBuilder) Custom(rule CustomRule) *RuleBuilder {
-	// CustomRule now implements Rule interface since it has String() method
-	rb.rules = append(rb.rules, rule)
-	return rb
-}
-
-// When adds conditional rules
-func (rb *RuleBuilder) When(condition func() bool, rules ...Rule) *RuleBuilder {
-	if condition() {
-		rb.rules = append(rb.rules, rules...)
-	}
-	return rb
-}
-
-// Unless adds conditional rules (opposite of When)
-func (rb *RuleBuilder) Unless(condition func() bool, rules ...Rule) *RuleBuilder {
-	if !condition() {
-		rb.rules = append(rb.rules, rules...)
-	}
-	return rb
-}
-
-// Build returns the final rule string
-func (rb *RuleBuilder) Build() string {
-	var ruleStrings []string
-	for _, rule := range rb.rules {
-		ruleStr := rule.String()
-		if ruleStr != "" {
-			ruleStrings = append(ruleStrings, ruleStr)
-		}
-	}
-	return strings.Join(ruleStrings, "|")
-}
-
-// ToSlice returns the rules as a slice
-func (rb *RuleBuilder) ToSlice() []string {
-	var ruleStrings []string
-	for _, rule := range rb.rules {
-		ruleStr := rule.String()
-		if ruleStr != "" {
-			ruleStrings = append(ruleStrings, ruleStr)
-		}
-	}
-	return ruleStrings
-}
-
-// CustomRuleRegistry manages custom validation rules
-type CustomRuleRegistry struct {
-	rules map[string]CustomRule
-}
-
-// NewCustomRuleRegistry creates a new custom rule registry
-func NewCustomRuleRegistry() *CustomRuleRegistry {
-	return &CustomRuleRegistry{
-		rules: make(map[string]CustomRule),
-	}
-}
-
-// Register registers a custom rule
-func (r *CustomRuleRegistry) Register(name string, rule CustomRule) {
-	r.rules[name] = rule
-}
-
-// Get retrieves a custom rule by name
-func (r *CustomRuleRegistry) Get(name string) (CustomRule, bool) {
-	rule, exists := r.rules[name]
-	return rule, exists
-}
-
-// Has checks if a custom rule exists
-func (r *CustomRuleRegistry) Has(name string) bool {
-	_, exists := r.rules[name]
-	return exists
-}
-
-// GetAll returns all registered custom rules
-func (r *CustomRuleRegistry) GetAll() map[string]CustomRule {
-	return r.rules
-}
-
-// Global custom rule registry
-var globalCustomRuleRegistry = NewCustomRuleRegistry()
-
-// RegisterCustomRule registers a global custom rule
+// RegisterCustomRule registers a custom rule globally
 func RegisterCustomRule(name string, rule CustomRule) {
-	globalCustomRuleRegistry.Register(name, rule)
+	globalRuleRegistry.Register(name, rule)
 }
 
-// GetCustomRule retrieves a global custom rule
+// RegisterCustomRuleFunc registers a function-based custom rule globally
+func RegisterCustomRuleFunc(name string, passesFunc func(string, interface{}) bool, messageFunc func() string) {
+	globalRuleRegistry.RegisterFunc(name, passesFunc, messageFunc)
+}
+
+// GetCustomRule returns a custom rule by name
 func GetCustomRule(name string) (CustomRule, bool) {
-	return globalCustomRuleRegistry.Get(name)
+	return globalRuleRegistry.Get(name)
 }
 
-// HasCustomRule checks if a global custom rule exists
-func HasCustomRule(name string) bool {
-	return globalCustomRuleRegistry.Has(name)
+// UniqueRule creates a unique database validation rule
+func UniqueRule(db *gorm.DB, table, column string) *DatabaseRule {
+	return NewDatabaseRule(db, "unique", table, column)
 }
 
-// GetAllCustomRules returns all global custom rules
-func GetAllCustomRules() map[string]CustomRule {
-	return globalCustomRuleRegistry.GetAll()
+// ExistsRule creates an exists database validation rule
+func ExistsRule(db *gorm.DB, table, column string) *DatabaseRule {
+	return NewDatabaseRule(db, "exists", table, column)
 }
 
-// Common custom rules
-
-// PasswordStrengthRule validates password strength
-type PasswordStrengthRule struct {
-	minLength        int
-	requireUppercase bool
-	requireLowercase bool
-	requireNumbers   bool
-	requireSymbols   bool
+// RequiredIf creates a conditional required rule
+func RequiredIf(field string, value interface{}) *ConditionalRule {
+	return NewConditionalRule(func(data interface{}) bool {
+		dataMap, ok := data.(map[string]interface{})
+		if !ok {
+			return false
+		}
+		return dataMap[field] == value
+	}, []string{"required"})
 }
 
-// NewPasswordStrengthRule creates a new password strength rule
-func NewPasswordStrengthRule(minLength int, requireUppercase, requireLowercase, requireNumbers, requireSymbols bool) *PasswordStrengthRule {
-	return &PasswordStrengthRule{
-		minLength:        minLength,
-		requireUppercase: requireUppercase,
-		requireLowercase: requireLowercase,
-		requireNumbers:   requireNumbers,
-		requireSymbols:   requireSymbols,
-	}
+// RequiredUnless creates a conditional required unless rule
+func RequiredUnless(field string, value interface{}) *ConditionalRule {
+	return NewConditionalRule(func(data interface{}) bool {
+		dataMap, ok := data.(map[string]interface{})
+		if !ok {
+			return true
+		}
+		return dataMap[field] != value
+	}, []string{"required"})
 }
 
-// Passes validates the password strength
-func (r *PasswordStrengthRule) Passes(attribute string, value interface{}) bool {
-	str, ok := value.(string)
-	if !ok {
+// RequiredWith creates a required with rule
+func RequiredWith(fields ...string) *ConditionalRule {
+	return NewConditionalRule(func(data interface{}) bool {
+		dataMap, ok := data.(map[string]interface{})
+		if !ok {
+			return false
+		}
+		for _, field := range fields {
+			if _, exists := dataMap[field]; exists {
+				return true
+			}
+		}
+		return false
+	}, []string{"required"})
+}
+
+// RequiredWithAll creates a required with all rule
+func RequiredWithAll(fields ...string) *ConditionalRule {
+	return NewConditionalRule(func(data interface{}) bool {
+		dataMap, ok := data.(map[string]interface{})
+		if !ok {
+			return false
+		}
+		for _, field := range fields {
+			if _, exists := dataMap[field]; !exists {
+				return false
+			}
+		}
+		return true
+	}, []string{"required"})
+}
+
+// RequiredWithout creates a required without rule
+func RequiredWithout(fields ...string) *ConditionalRule {
+	return NewConditionalRule(func(data interface{}) bool {
+		dataMap, ok := data.(map[string]interface{})
+		if !ok {
+			return true
+		}
+		for _, field := range fields {
+			if _, exists := dataMap[field]; !exists {
+				return true
+			}
+		}
+		return false
+	}, []string{"required"})
+}
+
+// RequiredWithoutAll creates a required without all rule
+func RequiredWithoutAll(fields ...string) *ConditionalRule {
+	return NewConditionalRule(func(data interface{}) bool {
+		dataMap, ok := data.(map[string]interface{})
+		if !ok {
+			return true
+		}
+		for _, field := range fields {
+			if _, exists := dataMap[field]; exists {
+				return false
+			}
+		}
+		return true
+	}, []string{"required"})
+}
+
+// Helper functions for validation
+
+func isValidJSON(str string) bool {
+	// Simple JSON validation
+	return (strings.HasPrefix(str, "{") && strings.HasSuffix(str, "}")) ||
+		(strings.HasPrefix(str, "[") && strings.HasSuffix(str, "]"))
+}
+
+func isValidUUID(str string) bool {
+	uuidRegex := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	return uuidRegex.MatchString(str)
+}
+
+func isValidULID(str string) bool {
+	// ULID is 26 characters long and uses Crockford's Base32
+	if len(str) != 26 {
 		return false
 	}
-
-	if len(str) < r.minLength {
-		return false
-	}
-
-	if r.requireUppercase && !strings.ContainsAny(str, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
-		return false
-	}
-
-	if r.requireLowercase && !strings.ContainsAny(str, "abcdefghijklmnopqrstuvwxyz") {
-		return false
-	}
-
-	if r.requireNumbers && !strings.ContainsAny(str, "0123456789") {
-		return false
-	}
-
-	if r.requireSymbols && !strings.ContainsAny(str, "!@#$%^&*()_+-=[]{}|;:,.<>?") {
-		return false
-	}
-
-	return true
-}
-
-// Message returns the validation error message
-func (r *PasswordStrengthRule) Message() string {
-	var requirements []string
-
-	if r.requireUppercase {
-		requirements = append(requirements, "uppercase letters")
-	}
-	if r.requireLowercase {
-		requirements = append(requirements, "lowercase letters")
-	}
-	if r.requireNumbers {
-		requirements = append(requirements, "numbers")
-	}
-	if r.requireSymbols {
-		requirements = append(requirements, "symbols")
-	}
-
-	if len(requirements) > 0 {
-		return fmt.Sprintf("The password must be at least %d characters and contain %s.", r.minLength, strings.Join(requirements, ", "))
-	}
-
-	return fmt.Sprintf("The password must be at least %d characters.", r.minLength)
-}
-
-// String returns the string representation
-func (r *PasswordStrengthRule) String() string {
-	return "password_strength"
-}
-
-// PhoneNumberRule validates phone numbers
-type PhoneNumberRule struct {
-	countryCode string
-}
-
-// NewPhoneNumberRule creates a new phone number rule
-func NewPhoneNumberRule(countryCode string) *PhoneNumberRule {
-	return &PhoneNumberRule{
-		countryCode: countryCode,
-	}
-}
-
-// Passes validates the phone number
-func (r *PhoneNumberRule) Passes(attribute string, value interface{}) bool {
-	str, ok := value.(string)
-	if !ok {
-		return false
-	}
-
-	// Basic phone number validation (can be extended)
-	if r.countryCode == "US" {
-		// US phone number format: (XXX) XXX-XXXX or XXX-XXX-XXXX
-		usPhoneRegex := `^(\+1[-.\s]?)?\(?([0-9]{3})\)?[-.\s]?([0-9]{3})[-.\s]?([0-9]{4})$`
-		matched, _ := regexp.MatchString(usPhoneRegex, str)
-		return matched
-	}
-
-	// Generic phone number validation
-	phoneRegex := `^[\+]?[1-9][\d]{0,15}$`
-	matched, _ := regexp.MatchString(phoneRegex, str)
+	matched, _ := regexp.MatchString(`^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{26}$`, str)
 	return matched
 }
 
-// Message returns the validation error message
-func (r *PhoneNumberRule) Message() string {
-	return "The phone number format is invalid."
-}
-
-// String returns the string representation
-func (r *PhoneNumberRule) String() string {
-	return "phone_number"
-}
-
-// CreditCardRule validates credit card numbers using Luhn algorithm
-type CreditCardRule struct{}
-
-// NewCreditCardRule creates a new credit card rule
-func NewCreditCardRule() *CreditCardRule {
-	return &CreditCardRule{}
-}
-
-// Passes validates the credit card number using Luhn algorithm
-func (r *CreditCardRule) Passes(attribute string, value interface{}) bool {
-	str, ok := value.(string)
-	if !ok {
-		return false
-	}
-
+func isValidCreditCard(str string) bool {
 	// Remove spaces and dashes
-	str = strings.ReplaceAll(str, " ", "")
-	str = strings.ReplaceAll(str, "-", "")
+	str = strings.ReplaceAll(strings.ReplaceAll(str, " ", ""), "-", "")
 
 	// Check if all characters are digits
-	for _, char := range str {
-		if !unicode.IsDigit(char) {
-			return false
-		}
+	if matched, _ := regexp.MatchString(`^\d+$`, str); !matched {
+		return false
 	}
 
 	// Check length (most credit cards are 13-19 digits)
@@ -721,11 +625,15 @@ func (r *CreditCardRule) Passes(attribute string, value interface{}) bool {
 	}
 
 	// Luhn algorithm
-	sum := 0
+	return luhnCheck(str)
+}
+
+func luhnCheck(str string) bool {
+	var sum int
 	alternate := false
 
 	for i := len(str) - 1; i >= 0; i-- {
-		digit := int(str[i] - '0')
+		digit, _ := strconv.Atoi(string(str[i]))
 
 		if alternate {
 			digit *= 2
@@ -741,66 +649,211 @@ func (r *CreditCardRule) Passes(attribute string, value interface{}) bool {
 	return sum%10 == 0
 }
 
-// Message returns the validation error message
-func (r *CreditCardRule) Message() string {
-	return "The credit card number is invalid."
+func isValidIP(str string) bool {
+	return isValidIPv4(str) || isValidIPv6(str)
 }
 
-// String returns the string representation
-func (r *CreditCardRule) String() string {
-	return "credit_card"
-}
-
-// FileExtensionRule validates file extensions
-type FileExtensionRule struct {
-	allowedExtensions []string
-}
-
-// NewFileExtensionRule creates a new file extension rule
-func NewFileExtensionRule(extensions ...string) *FileExtensionRule {
-	return &FileExtensionRule{
-		allowedExtensions: extensions,
-	}
-}
-
-// Passes validates the file extension
-func (r *FileExtensionRule) Passes(attribute string, value interface{}) bool {
-	// This would need to be implemented based on the file upload system
-	// For now, we'll assume value is a filename string
-	str, ok := value.(string)
-	if !ok {
-		return false
-	}
-
+func isValidIPv4(str string) bool {
 	parts := strings.Split(str, ".")
-	if len(parts) < 2 {
+	if len(parts) != 4 {
 		return false
 	}
 
-	extension := strings.ToLower(parts[len(parts)-1])
-	for _, allowed := range r.allowedExtensions {
-		if strings.ToLower(allowed) == extension {
-			return true
+	for _, part := range parts {
+		num, err := strconv.Atoi(part)
+		if err != nil || num < 0 || num > 255 {
+			return false
 		}
 	}
 
-	return false
+	return true
 }
 
-// Message returns the validation error message
-func (r *FileExtensionRule) Message() string {
-	return fmt.Sprintf("The file must have one of the following extensions: %s.", strings.Join(r.allowedExtensions, ", "))
+func isValidIPv6(str string) bool {
+	// Simplified IPv6 validation
+	matched, _ := regexp.MatchString(`^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$`, str)
+	return matched
 }
 
-// String returns the string representation
-func (r *FileExtensionRule) String() string {
-	return "file_extension"
+func isValidBase64(str string) bool {
+	matched, _ := regexp.MatchString(`^[A-Za-z0-9+/]*={0,2}$`, str)
+	return matched && len(str)%4 == 0
 }
 
-// Helper function to register common custom rules
-func RegisterCommonCustomRules() {
-	RegisterCustomRule("password_strength", NewPasswordStrengthRule(8, true, true, true, true))
-	RegisterCustomRule("phone_number", NewPhoneNumberRule(""))
-	RegisterCustomRule("credit_card", NewCreditCardRule())
-	RegisterCustomRule("file_extension", NewFileExtensionRule())
+func isStrongPassword(str string) bool {
+	if len(str) < 8 {
+		return false
+	}
+
+	hasUpper, _ := regexp.MatchString(`[A-Z]`, str)
+	hasLower, _ := regexp.MatchString(`[a-z]`, str)
+	hasNumber, _ := regexp.MatchString(`\d`, str)
+	hasSpecial, _ := regexp.MatchString(`[!@#$%^&*(),.?":{}|<>]`, str)
+
+	return hasUpper && hasLower && hasNumber && hasSpecial
+}
+
+func isValidDomain(str string) bool {
+	// Simplified domain validation
+	matched, _ := regexp.MatchString(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`, str)
+	return matched
+}
+
+// RuleBuilder helps build complex validation rules
+type RuleBuilder struct {
+	rules []string
+}
+
+// NewRuleBuilder creates a new rule builder
+func NewRuleBuilder() *RuleBuilder {
+	return &RuleBuilder{
+		rules: []string{},
+	}
+}
+
+// Required adds required rule
+func (b *RuleBuilder) Required() *RuleBuilder {
+	b.rules = append(b.rules, "required")
+	return b
+}
+
+// Optional adds nullable rule
+func (b *RuleBuilder) Optional() *RuleBuilder {
+	b.rules = append(b.rules, "nullable")
+	return b
+}
+
+// Sometimes adds sometimes rule
+func (b *RuleBuilder) Sometimes() *RuleBuilder {
+	b.rules = append(b.rules, "sometimes")
+	return b
+}
+
+// String adds string rule
+func (b *RuleBuilder) String() *RuleBuilder {
+	b.rules = append(b.rules, "string")
+	return b
+}
+
+// Integer adds integer rule
+func (b *RuleBuilder) Integer() *RuleBuilder {
+	b.rules = append(b.rules, "integer")
+	return b
+}
+
+// Numeric adds numeric rule
+func (b *RuleBuilder) Numeric() *RuleBuilder {
+	b.rules = append(b.rules, "numeric")
+	return b
+}
+
+// Email adds email rule
+func (b *RuleBuilder) Email() *RuleBuilder {
+	b.rules = append(b.rules, "email")
+	return b
+}
+
+// URL adds URL rule
+func (b *RuleBuilder) URL() *RuleBuilder {
+	b.rules = append(b.rules, "url")
+	return b
+}
+
+// Min adds min rule
+func (b *RuleBuilder) Min(min int) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("min:%d", min))
+	return b
+}
+
+// Max adds max rule
+func (b *RuleBuilder) Max(max int) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("max:%d", max))
+	return b
+}
+
+// Between adds between rule
+func (b *RuleBuilder) Between(min, max int) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("between:%d,%d", min, max))
+	return b
+}
+
+// In adds in rule
+func (b *RuleBuilder) In(values ...string) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("in:%s", strings.Join(values, ",")))
+	return b
+}
+
+// NotIn adds not_in rule
+func (b *RuleBuilder) NotIn(values ...string) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("not_in:%s", strings.Join(values, ",")))
+	return b
+}
+
+// Unique adds unique rule
+func (b *RuleBuilder) Unique(table, column string) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("unique:%s,%s", table, column))
+	return b
+}
+
+// Exists adds exists rule
+func (b *RuleBuilder) Exists(table, column string) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("exists:%s,%s", table, column))
+	return b
+}
+
+// Regex adds regex rule
+func (b *RuleBuilder) Regex(pattern string) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("regex:%s", pattern))
+	return b
+}
+
+// Same adds same rule
+func (b *RuleBuilder) Same(field string) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("same:%s", field))
+	return b
+}
+
+// Different adds different rule
+func (b *RuleBuilder) Different(field string) *RuleBuilder {
+	b.rules = append(b.rules, fmt.Sprintf("different:%s", field))
+	return b
+}
+
+// Alpha adds alpha rule
+func (b *RuleBuilder) Alpha() *RuleBuilder {
+	b.rules = append(b.rules, "alpha")
+	return b
+}
+
+// AlphaNum adds alpha_num rule
+func (b *RuleBuilder) AlphaNum() *RuleBuilder {
+	b.rules = append(b.rules, "alpha_num")
+	return b
+}
+
+// AlphaDash adds alpha_dash rule
+func (b *RuleBuilder) AlphaDash() *RuleBuilder {
+	b.rules = append(b.rules, "alpha_dash")
+	return b
+}
+
+// Custom adds a custom rule
+func (b *RuleBuilder) Custom(rule string) *RuleBuilder {
+	b.rules = append(b.rules, rule)
+	return b
+}
+
+// Build returns the built rules as a string
+func (b *RuleBuilder) Build() string {
+	return strings.Join(b.rules, "|")
+}
+
+// BuildArray returns the built rules as an array
+func (b *RuleBuilder) BuildArray() []string {
+	return b.rules
+}
+
+// Rule creates a new rule builder
+func Rule() *RuleBuilder {
+	return NewRuleBuilder()
 }
