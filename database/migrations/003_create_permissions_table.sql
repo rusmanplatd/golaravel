@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS permissions (
     deleted_by CHAR(26) NULL,
     
     -- Unique constraint on name and guard
-    UNIQUE KEY unique_permission_guard (name, guard_name)
+    CONSTRAINT unique_permission_guard UNIQUE (name, guard_name)
 );
 
 -- Create indexes for better performance

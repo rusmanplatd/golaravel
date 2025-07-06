@@ -422,20 +422,11 @@ func (m *MigrationManager) FreshMigrations() error {
 
 	// Drop all tables
 	return m.db.Default().Transaction(func(tx *gorm.DB) error {
-		// Disable foreign key checks
-		if err := tx.Exec("SET foreign_key_checks = 0").Error; err != nil {
-			// Ignore error for PostgreSQL
-		}
-
+		// For PostgreSQL, we use CASCADE to handle foreign key constraints
 		for _, table := range tables {
 			if err := tx.Exec(fmt.Sprintf("DROP TABLE IF EXISTS %s CASCADE", table)).Error; err != nil {
 				return fmt.Errorf("failed to drop table %s: %w", table, err)
 			}
-		}
-
-		// Re-enable foreign key checks
-		if err := tx.Exec("SET foreign_key_checks = 1").Error; err != nil {
-			// Ignore error for PostgreSQL
 		}
 
 		// Run all migrations

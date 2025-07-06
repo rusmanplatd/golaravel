@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS roles (
     deleted_by CHAR(26) NULL,
     
     -- Unique constraint on name and guard
-    UNIQUE KEY unique_role_guard (name, guard_name)
+    CONSTRAINT unique_role_guard UNIQUE (name, guard_name)
 );
 
 -- Create indexes for better performance
