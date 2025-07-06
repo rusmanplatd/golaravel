@@ -118,6 +118,12 @@ func (sm *StorageManager) createDisk(config DiskConfig) (Storage, error) {
 		return NewFTPStorage(config)
 	case "sftp":
 		return NewSFTPStorage(config)
+	case "azure":
+		return NewAzureStorage(config)
+	case "gcs":
+		return NewGCSStorage(config)
+	case "rackspace":
+		return NewRackspaceStorage(config)
 	default:
 		return nil, fmt.Errorf("unsupported storage driver: %s", config.Driver)
 	}
@@ -139,7 +145,8 @@ func (sm *StorageManager) Default() Storage {
 // Cloud returns the cloud storage disk (first cloud disk found)
 func (sm *StorageManager) Cloud() Storage {
 	for _, disk := range sm.disks {
-		if _, ok := disk.(*S3Storage); ok {
+		switch disk.(type) {
+		case *S3Storage, *AzureStorage, *GCSStorage, *RackspaceStorage:
 			return disk
 		}
 	}

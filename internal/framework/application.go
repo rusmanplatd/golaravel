@@ -10,7 +10,6 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/container"
 	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/router"
-	"github.com/rusman-plat-d/golaravel/internal/validation"
 	"github.com/rusman-plat-d/golaravel/pkg/logger"
 )
 
@@ -64,9 +63,6 @@ func NewApplication() (*Application, error) {
 
 	// Register core services in container
 	app.registerCoreServices()
-
-	// Initialize validation
-	validation.InitValidator()
 
 	return app, nil
 }

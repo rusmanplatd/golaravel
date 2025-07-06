@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -95,14 +96,36 @@ func (m *CacheManager) Default() Cache {
 	return m.Get(m.defaultStore)
 }
 
+// CreateCache creates a cache instance based on configuration
+func CreateCache(config Config) (Cache, error) {
+	switch config.Driver {
+	case "memory":
+		return NewMemoryCache(config.Memory.MaxSize, config.Prefix, config.TTL), nil
+	case "redis":
+		return NewRedisCache(config.Redis, config.Prefix, config.TTL)
+	case "database":
+		// This would need a database connection to be passed in
+		return nil, fmt.Errorf("database cache requires a database connection")
+	case "dynamodb":
+		return NewDynamoDBCache(config.DynamoDB, config.Prefix, config.TTL)
+	case "memcached":
+		return NewMemcachedCache(config.Memcached, config.Prefix, config.TTL)
+	default:
+		return nil, fmt.Errorf("unsupported cache driver: %s", config.Driver)
+	}
+}
+
 // Config represents cache configuration
 type Config struct {
-	Driver string        `mapstructure:"driver"`
-	TTL    time.Duration `mapstructure:"ttl"`
-	Prefix string        `mapstructure:"prefix"`
-	Redis  RedisConfig   `mapstructure:"redis"`
-	File   FileConfig    `mapstructure:"file"`
-	Memory MemoryConfig  `mapstructure:"memory"`
+	Driver    string          `mapstructure:"driver"`
+	TTL       time.Duration   `mapstructure:"ttl"`
+	Prefix    string          `mapstructure:"prefix"`
+	Redis     RedisConfig     `mapstructure:"redis"`
+	File      FileConfig      `mapstructure:"file"`
+	Memory    MemoryConfig    `mapstructure:"memory"`
+	Database  DatabaseConfig  `mapstructure:"database"`
+	DynamoDB  DynamoDBConfig  `mapstructure:"dynamodb"`
+	Memcached MemcachedConfig `mapstructure:"memcached"`
 }
 
 // RedisConfig represents Redis cache configuration
@@ -121,6 +144,12 @@ type FileConfig struct {
 // MemoryConfig represents in-memory cache configuration
 type MemoryConfig struct {
 	MaxSize int `mapstructure:"max_size"`
+}
+
+// DatabaseConfig represents database cache configuration
+type DatabaseConfig struct {
+	Connection string `mapstructure:"connection"`
+	Table      string `mapstructure:"table"`
 }
 
 // CacheItem represents a cache item

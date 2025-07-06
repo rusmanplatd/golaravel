@@ -267,6 +267,46 @@ func (v *Validator) validateRule(field string, value interface{}, rule string, e
 		return v.validateURL(field, value)
 	case "uuid":
 		return v.validateUUID(field, value)
+	case "ends_with":
+		return v.validateEndsWith(field, value, params)
+	case "password":
+		return v.validatePassword(field, value, params)
+	case "mac_address":
+		return v.validateMacAddress(field, value)
+	case "multiple_of":
+		return v.validateMultipleOf(field, value, params)
+	case "decimal":
+		return v.validateDecimal(field, value, params)
+	case "ascii":
+		return v.validateAscii(field, value)
+	case "ulid":
+		return v.validateULID(field, value)
+	case "lowercase":
+		return v.validateLowercase(field, value)
+	case "uppercase":
+		return v.validateUppercase(field, value)
+	case "prohibited":
+		return v.validateProhibited(field, value)
+	case "prohibited_if":
+		return v.validateProhibitedIf(field, value, params)
+	case "prohibited_unless":
+		return v.validateProhibitedUnless(field, value, params)
+	case "contains":
+		return v.validateContains(field, value, params)
+	case "doesnt_start_with":
+		return v.validateDoesntStartWith(field, value, params)
+	case "doesnt_end_with":
+		return v.validateDoesntEndWith(field, value, params)
+	case "exclude":
+		return v.validateExclude(field, value)
+	case "exclude_if":
+		return v.validateExcludeIf(field, value, params)
+	case "exclude_unless":
+		return v.validateExcludeUnless(field, value, params)
+	case "exclude_with":
+		return v.validateExcludeWith(field, value, params)
+	case "exclude_without":
+		return v.validateExcludeWithout(field, value, params)
 	default:
 		return fmt.Errorf("unknown validation rule: %s", ruleName)
 	}
@@ -1234,4 +1274,384 @@ func Min(value interface{}, min string) error {
 func Max(value interface{}, max string) error {
 	v := NewValidator()
 	return v.validateRule("field", value, "max:"+max, true)
+}
+
+// validateEndsWith validates that a field ends with one of the given values
+func (v *Validator) validateEndsWith(field string, value interface{}, params []string) error {
+	if len(params) == 0 {
+		return fmt.Errorf("the %s field validation requires at least one parameter", field)
+	}
+
+	str := fmt.Sprintf("%v", value)
+	for _, suffix := range params {
+		if strings.HasSuffix(str, suffix) {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("the %s field must end with one of: %s", field, strings.Join(params, ", "))
+}
+
+// validatePassword validates password strength
+func (v *Validator) validatePassword(field string, value interface{}, params []string) error {
+	str := fmt.Sprintf("%v", value)
+
+	// Default password rules
+	minLength := 8
+	requireUppercase := true
+	requireLowercase := true
+	requireNumbers := true
+	requireSymbols := true
+
+	// Parse parameters
+	for _, param := range params {
+		switch {
+		case strings.HasPrefix(param, "min:"):
+			if min, err := strconv.Atoi(param[4:]); err == nil {
+				minLength = min
+			}
+		case param == "no_uppercase":
+			requireUppercase = false
+		case param == "no_lowercase":
+			requireLowercase = false
+		case param == "no_numbers":
+			requireNumbers = false
+		case param == "no_symbols":
+			requireSymbols = false
+		}
+	}
+
+	if len(str) < minLength {
+		return fmt.Errorf("the %s field must be at least %d characters", field, minLength)
+	}
+
+	if requireUppercase && !regexp.MustCompile(`[A-Z]`).MatchString(str) {
+		return fmt.Errorf("the %s field must contain at least one uppercase letter", field)
+	}
+
+	if requireLowercase && !regexp.MustCompile(`[a-z]`).MatchString(str) {
+		return fmt.Errorf("the %s field must contain at least one lowercase letter", field)
+	}
+
+	if requireNumbers && !regexp.MustCompile(`[0-9]`).MatchString(str) {
+		return fmt.Errorf("the %s field must contain at least one number", field)
+	}
+
+	if requireSymbols && !regexp.MustCompile(`[^a-zA-Z0-9]`).MatchString(str) {
+		return fmt.Errorf("the %s field must contain at least one symbol", field)
+	}
+
+	return nil
+}
+
+// validateMacAddress validates MAC address format
+func (v *Validator) validateMacAddress(field string, value interface{}) error {
+	str := fmt.Sprintf("%v", value)
+
+	// MAC address patterns
+	patterns := []string{
+		`^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$`, // xx:xx:xx:xx:xx:xx or xx-xx-xx-xx-xx-xx
+		`^([0-9A-Fa-f]{4}\.){2}([0-9A-Fa-f]{4})$`,   // xxxx.xxxx.xxxx
+		`^([0-9A-Fa-f]{12})$`,                       // xxxxxxxxxxxx
+	}
+
+	for _, pattern := range patterns {
+		if matched, _ := regexp.MatchString(pattern, str); matched {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("the %s field must be a valid MAC address", field)
+}
+
+// validateMultipleOf validates that a field is a multiple of the given value
+func (v *Validator) validateMultipleOf(field string, value interface{}, params []string) error {
+	if len(params) == 0 {
+		return fmt.Errorf("the %s field validation requires a parameter", field)
+	}
+
+	multiple, err := strconv.ParseFloat(params[0], 64)
+	if err != nil {
+		return fmt.Errorf("invalid multiple_of parameter: %s", params[0])
+	}
+
+	var num float64
+	switch v := value.(type) {
+	case int:
+		num = float64(v)
+	case int64:
+		num = float64(v)
+	case float64:
+		num = v
+	case float32:
+		num = float64(v)
+	case string:
+		if parsed, err := strconv.ParseFloat(v, 64); err == nil {
+			num = parsed
+		} else {
+			return fmt.Errorf("the %s field must be numeric", field)
+		}
+	default:
+		return fmt.Errorf("the %s field must be numeric", field)
+	}
+
+	if multiple == 0 {
+		return fmt.Errorf("the %s field cannot be validated as multiple of zero", field)
+	}
+
+	if int(num*1000)%int(multiple*1000) != 0 {
+		return fmt.Errorf("the %s field must be a multiple of %v", field, multiple)
+	}
+
+	return nil
+}
+
+// validateDecimal validates decimal format
+func (v *Validator) validateDecimal(field string, value interface{}, params []string) error {
+	str := fmt.Sprintf("%v", value)
+
+	// Default decimal places
+	minPlaces := 0
+	maxPlaces := -1
+
+	// Parse parameters
+	if len(params) > 0 {
+		if min, err := strconv.Atoi(params[0]); err == nil {
+			minPlaces = min
+		}
+	}
+	if len(params) > 1 {
+		if max, err := strconv.Atoi(params[1]); err == nil {
+			maxPlaces = max
+		}
+	}
+
+	// Check if it's a valid decimal
+	if _, err := strconv.ParseFloat(str, 64); err != nil {
+		return fmt.Errorf("the %s field must be a valid decimal number", field)
+	}
+
+	// Check decimal places
+	if strings.Contains(str, ".") {
+		parts := strings.Split(str, ".")
+		if len(parts) == 2 {
+			decimalPlaces := len(parts[1])
+
+			if decimalPlaces < minPlaces {
+				return fmt.Errorf("the %s field must have at least %d decimal places", field, minPlaces)
+			}
+
+			if maxPlaces >= 0 && decimalPlaces > maxPlaces {
+				return fmt.Errorf("the %s field must have at most %d decimal places", field, maxPlaces)
+			}
+		}
+	} else if minPlaces > 0 {
+		return fmt.Errorf("the %s field must have at least %d decimal places", field, minPlaces)
+	}
+
+	return nil
+}
+
+// validateAscii validates that a field contains only ASCII characters
+func (v *Validator) validateAscii(field string, value interface{}) error {
+	str := fmt.Sprintf("%v", value)
+
+	for _, r := range str {
+		if r > 127 {
+			return fmt.Errorf("the %s field must contain only ASCII characters", field)
+		}
+	}
+
+	return nil
+}
+
+// validateULID validates ULID format
+func (v *Validator) validateULID(field string, value interface{}) error {
+	str := fmt.Sprintf("%v", value)
+
+	// ULID is 26 characters long, base32 encoded
+	if len(str) != 26 {
+		return fmt.Errorf("the %s field must be a valid ULID", field)
+	}
+
+	// Check if all characters are valid base32 (Crockford's Base32)
+	validChars := "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	for _, r := range strings.ToUpper(str) {
+		if !strings.ContainsRune(validChars, r) {
+			return fmt.Errorf("the %s field must be a valid ULID", field)
+		}
+	}
+
+	return nil
+}
+
+// validateLowercase validates that a field is lowercase
+func (v *Validator) validateLowercase(field string, value interface{}) error {
+	str := fmt.Sprintf("%v", value)
+
+	if str != strings.ToLower(str) {
+		return fmt.Errorf("the %s field must be lowercase", field)
+	}
+
+	return nil
+}
+
+// validateUppercase validates that a field is uppercase
+func (v *Validator) validateUppercase(field string, value interface{}) error {
+	str := fmt.Sprintf("%v", value)
+
+	if str != strings.ToUpper(str) {
+		return fmt.Errorf("the %s field must be uppercase", field)
+	}
+
+	return nil
+}
+
+// validateProhibited validates that a field is not present or empty
+func (v *Validator) validateProhibited(field string, value interface{}) error {
+	if !v.isEmpty(value) {
+		return fmt.Errorf("the %s field is prohibited", field)
+	}
+
+	return nil
+}
+
+// validateProhibitedIf validates that a field is prohibited if another field equals a value
+func (v *Validator) validateProhibitedIf(field string, value interface{}, params []string) error {
+	if len(params) < 2 {
+		return fmt.Errorf("the %s field validation requires at least two parameters", field)
+	}
+
+	otherField := params[0]
+	otherValue := params[1]
+
+	if otherVal, exists := v.data[otherField]; exists {
+		if fmt.Sprintf("%v", otherVal) == otherValue {
+			if !v.isEmpty(value) {
+				return fmt.Errorf("the %s field is prohibited when %s is %s", field, otherField, otherValue)
+			}
+		}
+	}
+
+	return nil
+}
+
+// validateProhibitedUnless validates that a field is prohibited unless another field equals a value
+func (v *Validator) validateProhibitedUnless(field string, value interface{}, params []string) error {
+	if len(params) < 2 {
+		return fmt.Errorf("the %s field validation requires at least two parameters", field)
+	}
+
+	otherField := params[0]
+	otherValue := params[1]
+
+	if otherVal, exists := v.data[otherField]; exists {
+		if fmt.Sprintf("%v", otherVal) != otherValue {
+			if !v.isEmpty(value) {
+				return fmt.Errorf("the %s field is prohibited unless %s is %s", field, otherField, otherValue)
+			}
+		}
+	} else {
+		if !v.isEmpty(value) {
+			return fmt.Errorf("the %s field is prohibited unless %s is %s", field, otherField, otherValue)
+		}
+	}
+
+	return nil
+}
+
+// validateContains validates that a field contains a given substring
+func (v *Validator) validateContains(field string, value interface{}, params []string) error {
+	if len(params) == 0 {
+		return fmt.Errorf("the %s field validation requires at least one parameter", field)
+	}
+
+	str := fmt.Sprintf("%v", value)
+	for _, substring := range params {
+		if strings.Contains(str, substring) {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("the %s field must contain one of: %s", field, strings.Join(params, ", "))
+}
+
+// validateDoesntStartWith validates that a field doesn't start with given values
+func (v *Validator) validateDoesntStartWith(field string, value interface{}, params []string) error {
+	if len(params) == 0 {
+		return fmt.Errorf("the %s field validation requires at least one parameter", field)
+	}
+
+	str := fmt.Sprintf("%v", value)
+	for _, prefix := range params {
+		if strings.HasPrefix(str, prefix) {
+			return fmt.Errorf("the %s field must not start with %s", field, prefix)
+		}
+	}
+
+	return nil
+}
+
+// validateDoesntEndWith validates that a field doesn't end with given values
+func (v *Validator) validateDoesntEndWith(field string, value interface{}, params []string) error {
+	if len(params) == 0 {
+		return fmt.Errorf("the %s field validation requires at least one parameter", field)
+	}
+
+	str := fmt.Sprintf("%v", value)
+	for _, suffix := range params {
+		if strings.HasSuffix(str, suffix) {
+			return fmt.Errorf("the %s field must not end with %s", field, suffix)
+		}
+	}
+
+	return nil
+}
+
+// validateExclude validates that a field should be excluded from validation
+func (v *Validator) validateExclude(field string, value interface{}) error {
+	// This rule is used to exclude fields from validation
+	// In Laravel, this would remove the field from the validated data
+	// For now, we'll just return nil as it's more of a data manipulation rule
+	return nil
+}
+
+// validateExcludeIf validates that a field should be excluded if another field equals a value
+func (v *Validator) validateExcludeIf(field string, value interface{}, params []string) error {
+	if len(params) < 2 {
+		return fmt.Errorf("the %s field validation requires at least two parameters", field)
+	}
+
+	// Field should be excluded based on condition - in Laravel this removes it from validated data
+	return nil
+}
+
+// validateExcludeUnless validates that a field should be excluded unless another field equals a value
+func (v *Validator) validateExcludeUnless(field string, value interface{}, params []string) error {
+	if len(params) < 2 {
+		return fmt.Errorf("the %s field validation requires at least two parameters", field)
+	}
+
+	// Field should be excluded based on condition - in Laravel this removes it from validated data
+	return nil
+}
+
+// validateExcludeWith validates that a field should be excluded if another field is present
+func (v *Validator) validateExcludeWith(field string, value interface{}, params []string) error {
+	if len(params) == 0 {
+		return fmt.Errorf("the %s field validation requires at least one parameter", field)
+	}
+
+	// Field should be excluded based on condition - in Laravel this removes it from validated data
+	return nil
+}
+
+// validateExcludeWithout validates that a field should be excluded if another field is not present
+func (v *Validator) validateExcludeWithout(field string, value interface{}, params []string) error {
+	if len(params) == 0 {
+		return fmt.Errorf("the %s field validation requires at least one parameter", field)
+	}
+
+	// Field should be excluded based on condition - in Laravel this removes it from validated data
+	return nil
 }
