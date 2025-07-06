@@ -4,12 +4,17 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
+	"gorm.io/gorm"
 )
 
 // SessionData represents session data
@@ -463,5 +468,362 @@ func (s *MemoryStore) Flush(ctx context.Context) error {
 	defer s.mutex.Unlock()
 
 	s.sessions = make(map[string]*SessionData)
+	return nil
+}
+
+// FileStore implements file-based session storage
+type FileStore struct {
+	path   string
+	mutex  sync.RWMutex
+	logger logger.Logger
+}
+
+// NewFileStore creates a new file-based session store
+func NewFileStore(path string, logger logger.Logger) (Store, error) {
+	// Create directory if it doesn't exist
+	if err := os.MkdirAll(path, 0755); err != nil {
+		return nil, fmt.Errorf("failed to create session directory: %w", err)
+	}
+
+	return &FileStore{
+		path:   path,
+		logger: logger,
+	}, nil
+}
+
+// Get retrieves session data from file
+func (fs *FileStore) Get(ctx context.Context, id string) (*SessionData, error) {
+	fs.mutex.RLock()
+	defer fs.mutex.RUnlock()
+
+	filePath := filepath.Join(fs.path, id+".json")
+
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("session not found")
+		}
+		return nil, fmt.Errorf("failed to read session file: %w", err)
+	}
+
+	var sessionData SessionData
+	if err := json.Unmarshal(data, &sessionData); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal session data: %w", err)
+	}
+
+	return &sessionData, nil
+}
+
+// Put stores session data to file
+func (fs *FileStore) Put(ctx context.Context, id string, data *SessionData) error {
+	fs.mutex.Lock()
+	defer fs.mutex.Unlock()
+
+	filePath := filepath.Join(fs.path, id+".json")
+
+	jsonData, err := json.Marshal(data)
+	if err != nil {
+		return fmt.Errorf("failed to marshal session data: %w", err)
+	}
+
+	if err := os.WriteFile(filePath, jsonData, 0644); err != nil {
+		return fmt.Errorf("failed to write session file: %w", err)
+	}
+
+	return nil
+}
+
+// Delete removes session data from file
+func (fs *FileStore) Delete(ctx context.Context, id string) error {
+	fs.mutex.Lock()
+	defer fs.mutex.Unlock()
+
+	filePath := filepath.Join(fs.path, id+".json")
+
+	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to delete session file: %w", err)
+	}
+
+	return nil
+}
+
+// Exists checks if session exists in file
+func (fs *FileStore) Exists(ctx context.Context, id string) bool {
+	fs.mutex.RLock()
+	defer fs.mutex.RUnlock()
+
+	filePath := filepath.Join(fs.path, id+".json")
+	_, err := os.Stat(filePath)
+	return err == nil
+}
+
+// GC performs garbage collection on file sessions
+func (fs *FileStore) GC(ctx context.Context) error {
+	fs.mutex.Lock()
+	defer fs.mutex.Unlock()
+
+	entries, err := os.ReadDir(fs.path)
+	if err != nil {
+		return fmt.Errorf("failed to read session directory: %w", err)
+	}
+
+	cutoff := time.Now()
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+
+		filePath := filepath.Join(fs.path, entry.Name())
+
+		// Read session data to check expiration
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			continue
+		}
+
+		var sessionData SessionData
+		if err := json.Unmarshal(data, &sessionData); err != nil {
+			continue
+		}
+
+		if sessionData.ExpiresAt.Before(cutoff) {
+			if err := os.Remove(filePath); err != nil {
+				fs.logger.Error("Failed to remove expired session file",
+					logger.String("file", filePath),
+					logger.Any("error", err))
+			}
+		}
+	}
+
+	return nil
+}
+
+// All returns all sessions from files
+func (fs *FileStore) All(ctx context.Context) (map[string]*SessionData, error) {
+	fs.mutex.RLock()
+	defer fs.mutex.RUnlock()
+
+	sessions := make(map[string]*SessionData)
+
+	entries, err := os.ReadDir(fs.path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read session directory: %w", err)
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+
+		sessionID := strings.TrimSuffix(entry.Name(), ".json")
+		filePath := filepath.Join(fs.path, entry.Name())
+
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			continue
+		}
+
+		var sessionData SessionData
+		if err := json.Unmarshal(data, &sessionData); err != nil {
+			continue
+		}
+
+		sessions[sessionID] = &sessionData
+	}
+
+	return sessions, nil
+}
+
+// Flush removes all session files
+func (fs *FileStore) Flush(ctx context.Context) error {
+	fs.mutex.Lock()
+	defer fs.mutex.Unlock()
+
+	entries, err := os.ReadDir(fs.path)
+	if err != nil {
+		return fmt.Errorf("failed to read session directory: %w", err)
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+
+		filePath := filepath.Join(fs.path, entry.Name())
+		if err := os.Remove(filePath); err != nil {
+			fs.logger.Error("Failed to remove session file",
+				logger.String("file", filePath),
+				logger.Any("error", err))
+		}
+	}
+
+	return nil
+}
+
+// DatabaseStore implements database-based session storage
+type DatabaseStore struct {
+	db     *gorm.DB
+	table  string
+	logger logger.Logger
+}
+
+// SessionModel represents the session table structure
+type SessionModel struct {
+	ID           string    `json:"id" gorm:"primaryKey;type:varchar(255)"`
+	UserID       string    `json:"user_id" gorm:"type:char(26);index"`
+	IPAddress    string    `json:"ip_address" gorm:"type:varchar(45)"`
+	UserAgent    string    `json:"user_agent" gorm:"type:text"`
+	Payload      string    `json:"payload" gorm:"type:text"`
+	LastActivity time.Time `json:"last_activity" gorm:"index"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	ExpiresAt    time.Time `json:"expires_at" gorm:"index"`
+}
+
+// TableName returns the table name for sessions
+func (SessionModel) TableName() string {
+	return "sessions"
+}
+
+// NewDatabaseStore creates a new database-based session store
+func NewDatabaseStore(db *gorm.DB, table string, logger logger.Logger) (Store, error) {
+	store := &DatabaseStore{
+		db:     db,
+		table:  table,
+		logger: logger,
+	}
+
+	// Auto-migrate session table
+	if err := db.AutoMigrate(&SessionModel{}); err != nil {
+		return nil, fmt.Errorf("failed to migrate session table: %w", err)
+	}
+
+	return store, nil
+}
+
+// Get retrieves session data from database
+func (ds *DatabaseStore) Get(ctx context.Context, id string) (*SessionData, error) {
+	var session SessionModel
+
+	if err := ds.db.WithContext(ctx).Where("id = ?", id).First(&session).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, fmt.Errorf("session not found")
+		}
+		return nil, fmt.Errorf("failed to get session: %w", err)
+	}
+
+	var data map[string]interface{}
+	if err := json.Unmarshal([]byte(session.Payload), &data); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal session payload: %w", err)
+	}
+
+	return &SessionData{
+		ID:        session.ID,
+		Data:      data,
+		UserID:    session.UserID,
+		IPAddress: session.IPAddress,
+		UserAgent: session.UserAgent,
+		CreatedAt: session.CreatedAt,
+		UpdatedAt: session.UpdatedAt,
+		ExpiresAt: session.ExpiresAt,
+	}, nil
+}
+
+// Put stores session data to database
+func (ds *DatabaseStore) Put(ctx context.Context, id string, data *SessionData) error {
+	payload, err := json.Marshal(data.Data)
+	if err != nil {
+		return fmt.Errorf("failed to marshal session data: %w", err)
+	}
+
+	session := SessionModel{
+		ID:           id,
+		UserID:       data.UserID,
+		IPAddress:    data.IPAddress,
+		UserAgent:    data.UserAgent,
+		Payload:      string(payload),
+		LastActivity: data.UpdatedAt,
+		UpdatedAt:    time.Now(),
+		ExpiresAt:    data.ExpiresAt,
+	}
+
+	// Use UPSERT operation
+	if err := ds.db.WithContext(ctx).Save(&session).Error; err != nil {
+		return fmt.Errorf("failed to save session: %w", err)
+	}
+
+	return nil
+}
+
+// Delete removes session data from database
+func (ds *DatabaseStore) Delete(ctx context.Context, id string) error {
+	if err := ds.db.WithContext(ctx).Delete(&SessionModel{}, "id = ?", id).Error; err != nil {
+		return fmt.Errorf("failed to delete session: %w", err)
+	}
+	return nil
+}
+
+// Exists checks if session exists in database
+func (ds *DatabaseStore) Exists(ctx context.Context, id string) bool {
+	var count int64
+	ds.db.WithContext(ctx).Model(&SessionModel{}).Where("id = ?", id).Count(&count)
+	return count > 0
+}
+
+// GC performs garbage collection on database sessions
+func (ds *DatabaseStore) GC(ctx context.Context) error {
+	cutoff := time.Now()
+
+	if err := ds.db.WithContext(ctx).Where("expires_at < ?", cutoff).Delete(&SessionModel{}).Error; err != nil {
+		return fmt.Errorf("failed to garbage collect sessions: %w", err)
+	}
+
+	return nil
+}
+
+// All returns all sessions from database
+func (ds *DatabaseStore) All(ctx context.Context) (map[string]*SessionData, error) {
+	var sessions []SessionModel
+
+	if err := ds.db.WithContext(ctx).Find(&sessions).Error; err != nil {
+		return nil, fmt.Errorf("failed to get all sessions: %w", err)
+	}
+
+	result := make(map[string]*SessionData)
+
+	for _, session := range sessions {
+		var data map[string]interface{}
+		if err := json.Unmarshal([]byte(session.Payload), &data); err != nil {
+			ds.logger.Error("Failed to unmarshal session payload",
+				logger.String("session_id", session.ID),
+				logger.Any("error", err))
+			continue
+		}
+
+		result[session.ID] = &SessionData{
+			ID:        session.ID,
+			Data:      data,
+			UserID:    session.UserID,
+			IPAddress: session.IPAddress,
+			UserAgent: session.UserAgent,
+			CreatedAt: session.CreatedAt,
+			UpdatedAt: session.UpdatedAt,
+			ExpiresAt: session.ExpiresAt,
+		}
+	}
+
+	return result, nil
+}
+
+// Flush removes all sessions from database
+func (ds *DatabaseStore) Flush(ctx context.Context) error {
+	if err := ds.db.WithContext(ctx).Where("1 = 1").Delete(&SessionModel{}).Error; err != nil {
+		return fmt.Errorf("failed to flush sessions: %w", err)
+	}
 	return nil
 }

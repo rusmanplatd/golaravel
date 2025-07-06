@@ -20,6 +20,7 @@ type Factory struct {
 	afterCreating []func(interface{})
 	count         int
 	db            *gorm.DB
+	stateManager  *FactoryStateManager
 }
 
 // FactoryDefinition represents a factory definition function
@@ -64,7 +65,21 @@ func NewFactory(model interface{}, db *gorm.DB) *Factory {
 		afterCreating: []func(interface{}){},
 		count:         1,
 		db:            db,
+		stateManager:  nil, // Will be set by factory manager
 	}
+}
+
+// NewFactoryWithStateManager creates a new factory instance with state manager
+func NewFactoryWithStateManager(model interface{}, db *gorm.DB, stateManager *FactoryStateManager) *Factory {
+	factory := NewFactory(model, db)
+	factory.stateManager = stateManager
+	return factory
+}
+
+// SetStateManager sets the state manager for the factory
+func (f *Factory) SetStateManager(stateManager *FactoryStateManager) *Factory {
+	f.stateManager = stateManager
+	return f
 }
 
 // Define sets the factory definition
@@ -541,4 +556,68 @@ func HasManyFactory(factoryName string, count int, registry *FactoryRegistry) fu
 		}
 		return results
 	}
+}
+
+// generateAttributes generates attributes for a model
+func (f *Factory) generateAttributes() map[string]interface{} {
+	result := make(map[string]interface{})
+	for key, value := range f.attributes {
+		result[key] = value
+	}
+	return result
+}
+
+// createModel creates a model with attributes
+func (f *Factory) createModel(attributes map[string]interface{}) (interface{}, error) {
+	instance := f.newInstance()
+
+	// Apply attributes
+	if err := f.applyAttributesMap(instance, attributes); err != nil {
+		return nil, err
+	}
+
+	// Save to database
+	if err := f.db.Create(instance).Error; err != nil {
+		return nil, fmt.Errorf("failed to create model: %w", err)
+	}
+
+	// Run after creating callbacks
+	for _, callback := range f.afterCreating {
+		callback(instance)
+	}
+
+	return instance, nil
+}
+
+// makeModel creates a model without persisting to database
+func (f *Factory) makeModel(attributes map[string]interface{}) (interface{}, error) {
+	instance := f.newInstance()
+
+	// Apply attributes
+	if err := f.applyAttributesMap(instance, attributes); err != nil {
+		return nil, err
+	}
+
+	// Run after making callbacks
+	for _, callback := range f.afterMaking {
+		callback(instance)
+	}
+
+	return instance, nil
+}
+
+// applyAttributesMap applies a map of attributes to an instance
+func (f *Factory) applyAttributesMap(instance interface{}, attributes map[string]interface{}) error {
+	structValue := reflect.ValueOf(instance)
+	if structValue.Kind() == reflect.Ptr {
+		structValue = structValue.Elem()
+	}
+
+	for fieldName, value := range attributes {
+		if err := f.setFieldValue(structValue, fieldName, value); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
