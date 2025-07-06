@@ -25,6 +25,26 @@ type UserRepositoryInterface interface {
 	DeactivateUser(userID string) error
 	VerifyEmail(userID string) error
 	UpdateLastLogin(userID string) error
+
+	// Additional methods for comprehensive user management
+	CountUsers() (int64, error)
+	CountActiveUsers() (int64, error)
+	CountRecentUsers(days int) (int64, error)
+	SearchUsers(query string, page, limit int) (*PaginationResult, error)
+	GetAllUsers() ([]models.User, error)
+	BulkUpdateUsers(userIDs []string, updates map[string]interface{}) error
+	BulkDeleteUsers(userIDs []string) error
+	GetUserActivity(userID string, page, limit int) (*PaginationResult, error)
+	GetUserLoginHistory(userID string, page, limit int) (*PaginationResult, error)
+	GetUserSessions(userID string) ([]interface{}, error)
+	GetUserTenants(userID string) ([]models.Tenant, error)
+	GetUserTenantRole(userID, tenantID string) (*models.Role, error)
+	RevokeUserSession(userID, sessionID string) error
+	RevokeAllUserSessions(userID string) error
+	GetActiveUsers(page, limit int) (*PaginationResult, error)
+	GetInactiveUsers(page, limit int) (*PaginationResult, error)
+	GetRecentUsers(days, limit int) ([]models.User, error)
+	GetUserAuditLog(userID string, page, limit int) (*PaginationResult, error)
 }
 
 // UserRepository implements user-specific repository methods
@@ -235,4 +255,335 @@ func (r *UserRepository) UpdateLastLogin(userID string) error {
 	}
 
 	return db.Model(&models.User{}).Where("id = ?", userID).Update("last_login_at", "NOW()").Error
+}
+
+// CountUsers returns the total number of users
+func (r *UserRepository) CountUsers() (int64, error) {
+	db := r.GetDB()
+	if db == nil {
+		return 0, fmt.Errorf("database connection not available")
+	}
+
+	var count int64
+	err := db.Model(&models.User{}).Count(&count).Error
+	return count, err
+}
+
+// CountActiveUsers returns the number of active users
+func (r *UserRepository) CountActiveUsers() (int64, error) {
+	db := r.GetDB()
+	if db == nil {
+		return 0, fmt.Errorf("database connection not available")
+	}
+
+	var count int64
+	err := db.Model(&models.User{}).Where("is_active = ?", true).Count(&count).Error
+	return count, err
+}
+
+// CountRecentUsers returns the number of users created in the last N days
+func (r *UserRepository) CountRecentUsers(days int) (int64, error) {
+	db := r.GetDB()
+	if db == nil {
+		return 0, fmt.Errorf("database connection not available")
+	}
+
+	var count int64
+	err := db.Model(&models.User{}).
+		Where("created_at >= NOW() - INTERVAL ? DAY", days).
+		Count(&count).Error
+	return count, err
+}
+
+// SearchUsers searches for users by name or email
+func (r *UserRepository) SearchUsers(query string, page, limit int) (*PaginationResult, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var users []models.User
+	var total int64
+
+	// Count total matching records
+	countQuery := db.Model(&models.User{}).
+		Where("name LIKE ? OR email LIKE ?", "%"+query+"%", "%"+query+"%")
+	if err := countQuery.Count(&total).Error; err != nil {
+		return nil, err
+	}
+
+	// Get paginated results
+	offset := (page - 1) * limit
+	if err := db.Where("name LIKE ? OR email LIKE ?", "%"+query+"%", "%"+query+"%").
+		Offset(offset).Limit(limit).Find(&users).Error; err != nil {
+		return nil, err
+	}
+
+	return &PaginationResult{
+		Data:        users,
+		Total:       total,
+		PerPage:     limit,
+		CurrentPage: page,
+		LastPage:    int((total + int64(limit) - 1) / int64(limit)),
+		From:        offset + 1,
+		To:          offset + len(users),
+	}, nil
+}
+
+// GetAllUsers returns all users
+func (r *UserRepository) GetAllUsers() ([]models.User, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var users []models.User
+	err := db.Find(&users).Error
+	return users, err
+}
+
+// BulkUpdateUsers updates multiple users with the same data
+func (r *UserRepository) BulkUpdateUsers(userIDs []string, updates map[string]interface{}) error {
+	db := r.GetDB()
+	if db == nil {
+		return fmt.Errorf("database connection not available")
+	}
+
+	return db.Model(&models.User{}).Where("id IN ?", userIDs).Updates(updates).Error
+}
+
+// BulkDeleteUsers deletes multiple users
+func (r *UserRepository) BulkDeleteUsers(userIDs []string) error {
+	db := r.GetDB()
+	if db == nil {
+		return fmt.Errorf("database connection not available")
+	}
+
+	return db.Where("id IN ?", userIDs).Delete(&models.User{}).Error
+}
+
+// GetUserActivity returns user activity logs
+func (r *UserRepository) GetUserActivity(userID string, page, limit int) (*PaginationResult, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var activities []models.ActivityLog
+	var total int64
+
+	// Count total records
+	countQuery := db.Model(&models.ActivityLog{}).Where("causer_id = ?", userID)
+	if err := countQuery.Count(&total).Error; err != nil {
+		return nil, err
+	}
+
+	// Get paginated results
+	offset := (page - 1) * limit
+	if err := db.Where("causer_id = ?", userID).
+		Order("created_at DESC").
+		Offset(offset).Limit(limit).Find(&activities).Error; err != nil {
+		return nil, err
+	}
+
+	return &PaginationResult{
+		Data:        activities,
+		Total:       total,
+		PerPage:     limit,
+		CurrentPage: page,
+		LastPage:    int((total + int64(limit) - 1) / int64(limit)),
+		From:        offset + 1,
+		To:          offset + len(activities),
+	}, nil
+}
+
+// GetUserLoginHistory returns user login history
+func (r *UserRepository) GetUserLoginHistory(userID string, page, limit int) (*PaginationResult, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	// This would typically be from a login_history table
+	// For now, return empty result
+	return &PaginationResult{
+		Data:        []interface{}{},
+		Total:       0,
+		PerPage:     limit,
+		CurrentPage: page,
+		LastPage:    1,
+		From:        0,
+		To:          0,
+	}, nil
+}
+
+// GetUserSessions returns user active sessions
+func (r *UserRepository) GetUserSessions(userID string) ([]interface{}, error) {
+	// This would typically be from a sessions table
+	// For now, return empty result
+	return []interface{}{}, nil
+}
+
+// GetUserTenants returns user's tenants
+func (r *UserRepository) GetUserTenants(userID string) ([]models.Tenant, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var tenants []models.Tenant
+	err := db.Joins("JOIN user_tenants ON tenants.id = user_tenants.tenant_id").
+		Where("user_tenants.user_id = ?", userID).
+		Find(&tenants).Error
+
+	return tenants, err
+}
+
+// GetUserTenantRole returns user's role in a specific tenant
+func (r *UserRepository) GetUserTenantRole(userID, tenantID string) (*models.Role, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var role models.Role
+	err := db.Joins("JOIN user_tenants ON roles.id = user_tenants.role_id").
+		Where("user_tenants.user_id = ? AND user_tenants.tenant_id = ?", userID, tenantID).
+		First(&role).Error
+
+	return &role, err
+}
+
+// RevokeUserSession revokes a specific session
+func (r *UserRepository) RevokeUserSession(userID, sessionID string) error {
+	// This would typically update a sessions table
+	// For now, return nil
+	return nil
+}
+
+// RevokeAllUserSessions revokes all user sessions
+func (r *UserRepository) RevokeAllUserSessions(userID string) error {
+	// This would typically update a sessions table
+	// For now, return nil
+	return nil
+}
+
+// GetActiveUsers gets only active users
+func (r *UserRepository) GetActiveUsers(page, limit int) (*PaginationResult, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var users []models.User
+	var total int64
+
+	// Count total active users
+	countQuery := db.Model(&models.User{}).Where("is_active = ?", true)
+	if err := countQuery.Count(&total).Error; err != nil {
+		return nil, err
+	}
+
+	// Get paginated results
+	offset := (page - 1) * limit
+	if err := db.Where("is_active = ?", true).
+		Offset(offset).Limit(limit).Find(&users).Error; err != nil {
+		return nil, err
+	}
+
+	return &PaginationResult{
+		Data:        users,
+		Total:       total,
+		PerPage:     limit,
+		CurrentPage: page,
+		LastPage:    int((total + int64(limit) - 1) / int64(limit)),
+		From:        offset + 1,
+		To:          offset + len(users),
+	}, nil
+}
+
+// GetInactiveUsers gets only inactive users
+func (r *UserRepository) GetInactiveUsers(page, limit int) (*PaginationResult, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var users []models.User
+	var total int64
+
+	// Count total inactive users
+	countQuery := db.Model(&models.User{}).Where("is_active = ?", false)
+	if err := countQuery.Count(&total).Error; err != nil {
+		return nil, err
+	}
+
+	// Get paginated results
+	offset := (page - 1) * limit
+	if err := db.Where("is_active = ?", false).
+		Offset(offset).Limit(limit).Find(&users).Error; err != nil {
+		return nil, err
+	}
+
+	return &PaginationResult{
+		Data:        users,
+		Total:       total,
+		PerPage:     limit,
+		CurrentPage: page,
+		LastPage:    int((total + int64(limit) - 1) / int64(limit)),
+		From:        offset + 1,
+		To:          offset + len(users),
+	}, nil
+}
+
+// GetRecentUsers gets recently created users
+func (r *UserRepository) GetRecentUsers(days, limit int) ([]models.User, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var users []models.User
+	err := db.Where("created_at >= NOW() - INTERVAL ? DAY", days).
+		Order("created_at DESC").
+		Limit(limit).
+		Find(&users).Error
+
+	return users, err
+}
+
+// GetUserAuditLog returns detailed audit log for a user
+func (r *UserRepository) GetUserAuditLog(userID string, page, limit int) (*PaginationResult, error) {
+	db := r.GetDB()
+	if db == nil {
+		return nil, fmt.Errorf("database connection not available")
+	}
+
+	var auditLogs []models.ActivityLog
+	var total int64
+
+	// Count total records
+	countQuery := db.Model(&models.ActivityLog{}).
+		Where("causer_id = ? OR subject_id = ?", userID, userID)
+	if err := countQuery.Count(&total).Error; err != nil {
+		return nil, err
+	}
+
+	// Get paginated results
+	offset := (page - 1) * limit
+	if err := db.Where("causer_id = ? OR subject_id = ?", userID, userID).
+		Order("created_at DESC").
+		Offset(offset).Limit(limit).Find(&auditLogs).Error; err != nil {
+		return nil, err
+	}
+
+	return &PaginationResult{
+		Data:        auditLogs,
+		Total:       total,
+		PerPage:     limit,
+		CurrentPage: page,
+		LastPage:    int((total + int64(limit) - 1) / int64(limit)),
+		From:        offset + 1,
+		To:          offset + len(auditLogs),
+	}, nil
 }

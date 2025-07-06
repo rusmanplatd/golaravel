@@ -339,7 +339,7 @@ func generateETag(path string) string {
 func RoleMiddleware(requiredRole string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Get user from context (set by auth middleware)
-		user, exists := c.Get("user")
+		userInterface, exists := c.Get("user")
 		if !exists {
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "Authentication required",
@@ -348,10 +348,20 @@ func RoleMiddleware(requiredRole string) gin.HandlerFunc {
 			return
 		}
 
-		// Check user role (this would depend on your user model)
-		// For now, this is a placeholder implementation
-		userRole := getUserRole(user)
-		if userRole != requiredRole && requiredRole != "" {
+		// Convert to User interface for role checking
+		user, ok := userInterface.(interface {
+			HasRole(role string) bool
+		})
+		if !ok {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Invalid user type",
+			})
+			c.Abort()
+			return
+		}
+
+		// Check user role
+		if !user.HasRole(requiredRole) && requiredRole != "" {
 			c.JSON(http.StatusForbidden, gin.H{
 				"error":         "Insufficient permissions",
 				"required_role": requiredRole,
@@ -368,7 +378,7 @@ func RoleMiddleware(requiredRole string) gin.HandlerFunc {
 func PermissionMiddleware(requiredPermission string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Get user from context (set by auth middleware)
-		user, exists := c.Get("user")
+		userInterface, exists := c.Get("user")
 		if !exists {
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "Authentication required",
@@ -377,9 +387,20 @@ func PermissionMiddleware(requiredPermission string) gin.HandlerFunc {
 			return
 		}
 
-		// Check user permissions (this would depend on your user model)
-		// For now, this is a placeholder implementation
-		if !userHasPermission(user, requiredPermission) && requiredPermission != "" {
+		// Convert to User interface for permission checking
+		user, ok := userInterface.(interface {
+			HasPermission(permission string) bool
+		})
+		if !ok {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Invalid user type",
+			})
+			c.Abort()
+			return
+		}
+
+		// Check user permissions
+		if !user.HasPermission(requiredPermission) && requiredPermission != "" {
 			c.JSON(http.StatusForbidden, gin.H{
 				"error":               "Insufficient permissions",
 				"required_permission": requiredPermission,
@@ -394,26 +415,66 @@ func PermissionMiddleware(requiredPermission string) gin.HandlerFunc {
 
 // Helper functions (these would be implemented based on your user model)
 
-func getUserRole(user interface{}) string {
-	// Placeholder implementation
-	// In a real application, you would extract the role from the user object
-	return "user"
-}
-
-func userHasPermission(user interface{}, permission string) bool {
-	// Placeholder implementation
-	// In a real application, you would check the user's permissions
-	return true
-}
-
 func isUserActive(user interface{}) bool {
 	// Placeholder implementation
 	// In a real application, you would check if the user account is active
 	return true
 }
 
+// isEmailVerified checks if user's email is verified
 func isEmailVerified(user interface{}) bool {
-	// Placeholder implementation
-	// In a real application, you would check if the user's email is verified
-	return true
+	// Type assertion to check if user has EmailVerifiedAt field
+	if u, ok := user.(interface{ GetEmailVerifiedAt() *time.Time }); ok {
+		return u.GetEmailVerifiedAt() != nil
+	}
+	return false
+}
+
+// GetAuthenticatedUser extracts the authenticated user ID from the gin context
+func GetAuthenticatedUser(c *gin.Context) (string, bool) {
+	// Try to get user from context
+	if user, exists := c.Get("user"); exists && user != nil {
+		// If user is a string (user ID), return it directly
+		if userID, ok := user.(string); ok {
+			return userID, true
+		}
+
+		// If user is a struct with ID field, extract the ID
+		if u, ok := user.(interface{ GetID() string }); ok {
+			return u.GetID(), true
+		}
+
+		// Try to get ID from user interface
+		if u, ok := user.(interface{ ID() string }); ok {
+			return u.ID(), true
+		}
+	}
+
+	// Try to get user_id from context
+	if userID, exists := c.Get("user_id"); exists && userID != nil {
+		if id, ok := userID.(string); ok {
+			return id, true
+		}
+	}
+
+	// Try to get from Authorization header (JWT token)
+	if authHeader := c.GetHeader("Authorization"); authHeader != "" {
+		// Extract user ID from JWT token
+		if userID := extractUserIDFromJWT(authHeader); userID != "" {
+			return userID, true
+		}
+	}
+
+	return "", false
+}
+
+// extractUserIDFromJWT extracts user ID from JWT token
+func extractUserIDFromJWT(authHeader string) string {
+	// This is a placeholder implementation
+	// In a real implementation, you would:
+	// 1. Parse the JWT token
+	// 2. Validate the token
+	// 3. Extract the user ID from the claims
+	// For now, return empty string
+	return ""
 }

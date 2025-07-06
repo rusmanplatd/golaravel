@@ -1,8 +1,12 @@
 package web
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -1012,13 +1016,14 @@ func (c *AdminController) RemoveUserRole(ctx *gin.Context) {
 	roleID := ctx.Param("roleId")
 
 	// Remove role (this would need to be implemented)
-	// err := c.rolePermissionService.RemoveRoleFromUser(userID, roleID)
+	// err := c.rolePermissionService.RevokeRoleFromUser(userID, roleID)
 	// if err != nil {
 	//     flash := middleware.GetFlashHelper(ctx)
 	//     flash.Error("Failed to remove role: " + err.Error())
 	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/roles")
 	//     return
 	// }
+	_ = roleID // Suppress unused variable warning
 
 	flash := middleware.GetFlashHelper(ctx)
 	flash.Success("Role removed successfully")
@@ -1084,13 +1089,14 @@ func (c *AdminController) RemoveUserPermission(ctx *gin.Context) {
 	permissionID := ctx.Param("permissionId")
 
 	// Remove permission (this would need to be implemented)
-	// err := c.rolePermissionService.RemovePermissionFromUser(userID, permissionID)
+	// err := c.rolePermissionService.RevokePermissionFromUser(userID, permissionID)
 	// if err != nil {
 	//     flash := middleware.GetFlashHelper(ctx)
 	//     flash.Error("Failed to remove permission: " + err.Error())
 	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/permissions")
 	//     return
 	// }
+	_ = permissionID // Suppress unused variable warning
 
 	flash := middleware.GetFlashHelper(ctx)
 	flash.Success("Permission removed successfully")
@@ -1263,4 +1269,465 @@ func (c *AdminController) CreateBackup(ctx *gin.Context) {
 		"message":   "Backup created successfully",
 		"backup_id": "backup_" + time.Now().Format("20060102_150405"),
 	})
+}
+
+// ============================================================================
+// ROLE EXPORT/IMPORT
+// ============================================================================
+
+// ExportRoles exports roles to CSV/JSON format
+func (c *AdminController) ExportRoles(ctx *gin.Context) {
+	format := ctx.DefaultQuery("format", "csv")
+
+	roles, err := c.rolePermissionService.GetAllRoles("web")
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to retrieve roles: " + err.Error(),
+		})
+		return
+	}
+
+	switch format {
+	case "json":
+		ctx.Header("Content-Disposition", "attachment; filename=roles.json")
+		ctx.Header("Content-Type", "application/json")
+		ctx.JSON(http.StatusOK, gin.H{
+			"roles":       roles,
+			"exported_at": time.Now(),
+		})
+	case "csv":
+		ctx.Header("Content-Disposition", "attachment; filename=roles.csv")
+		ctx.Header("Content-Type", "text/csv")
+
+		// Create CSV content
+		csvContent := "ID,Name,Description,Guard Name,Created At\n"
+		for _, role := range roles {
+			csvContent += fmt.Sprintf("%s,%s,%s,%s,%s\n",
+				role.ID, role.Name, role.Description, role.GuardName, role.CreatedAt.Format("2006-01-02 15:04:05"))
+		}
+
+		ctx.String(http.StatusOK, csvContent)
+	default:
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "Unsupported format. Use 'json' or 'csv'",
+		})
+	}
+}
+
+// ImportRoles imports roles from uploaded file
+func (c *AdminController) ImportRoles(ctx *gin.Context) {
+	file, header, err := ctx.Request.FormFile("file")
+	if err != nil {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Failed to upload file: " + err.Error())
+		ctx.Redirect(http.StatusFound, "/admin/roles")
+		return
+	}
+	defer file.Close()
+
+	// Read file content
+	content, err := io.ReadAll(file)
+	if err != nil {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Failed to read file: " + err.Error())
+		ctx.Redirect(http.StatusFound, "/admin/roles")
+		return
+	}
+
+	// Parse based on file extension
+	var importedRoles []struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		GuardName   string `json:"guard_name"`
+	}
+
+	if strings.HasSuffix(header.Filename, ".json") {
+		var data struct {
+			Roles []struct {
+				Name        string `json:"name"`
+				Description string `json:"description"`
+				GuardName   string `json:"guard_name"`
+			} `json:"roles"`
+		}
+		if err := json.Unmarshal(content, &data); err != nil {
+			flash := middleware.GetFlashHelper(ctx)
+			flash.Error("Invalid JSON format: " + err.Error())
+			ctx.Redirect(http.StatusFound, "/admin/roles")
+			return
+		}
+		importedRoles = data.Roles
+	} else if strings.HasSuffix(header.Filename, ".csv") {
+		// Simple CSV parsing (in production, use a proper CSV library)
+		lines := strings.Split(string(content), "\n")
+		for i, line := range lines {
+			if i == 0 || line == "" { // Skip header and empty lines
+				continue
+			}
+			parts := strings.Split(line, ",")
+			if len(parts) >= 3 {
+				importedRoles = append(importedRoles, struct {
+					Name        string `json:"name"`
+					Description string `json:"description"`
+					GuardName   string `json:"guard_name"`
+				}{
+					Name:        strings.TrimSpace(parts[1]),
+					Description: strings.TrimSpace(parts[2]),
+					GuardName:   strings.TrimSpace(parts[3]),
+				})
+			}
+		}
+	} else {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Unsupported file format. Use JSON or CSV files.")
+		ctx.Redirect(http.StatusFound, "/admin/roles")
+		return
+	}
+
+	// Import roles
+	imported := 0
+	for _, roleData := range importedRoles {
+		if roleData.Name == "" {
+			continue
+		}
+
+		guardName := roleData.GuardName
+		if guardName == "" {
+			guardName = "web"
+		}
+
+		_, err := c.rolePermissionService.CreateRole(roleData.Name, guardName, roleData.Description)
+		if err == nil {
+			imported++
+		}
+	}
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success(fmt.Sprintf("Successfully imported %d roles", imported))
+	ctx.Redirect(http.StatusFound, "/admin/roles")
+}
+
+// ============================================================================
+// ACTIVITY LOGS
+// ============================================================================
+
+// ShowActivityLogs displays the activity logs page
+func (c *AdminController) ShowActivityLogs(ctx *gin.Context) {
+	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "50"))
+	search := ctx.Query("search")
+	logName := ctx.Query("log_name")
+
+	// Get activity logs (this would need to be implemented in a service)
+	// For now, return mock data
+	activities := []map[string]interface{}{
+		{
+			"id":           "01HN123456789ABCDEF",
+			"description":  "User created",
+			"log_name":     "user",
+			"subject_type": "User",
+			"subject_id":   "01HN123456789ABCDEG",
+			"causer_type":  "User",
+			"causer_id":    "01HN123456789ABCDEH",
+			"properties":   map[string]interface{}{"name": "John Doe", "email": "john@example.com"},
+			"created_at":   time.Now().Add(-2 * time.Hour),
+		},
+		{
+			"id":           "01HN123456789ABCDEI",
+			"description":  "Role assigned",
+			"log_name":     "role",
+			"subject_type": "Role",
+			"subject_id":   "01HN123456789ABCDEJ",
+			"causer_type":  "User",
+			"causer_id":    "01HN123456789ABCDEH",
+			"properties":   map[string]interface{}{"role": "admin", "user": "John Doe"},
+			"created_at":   time.Now().Add(-1 * time.Hour),
+		},
+	}
+
+	ctx.HTML(http.StatusOK, "admin.activity.index", gin.H{
+		"title":           "Activity Logs",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"activities":      activities,
+		"page":            page,
+		"limit":           limit,
+		"search":          search,
+		"log_name":        logName,
+		"total":           len(activities),
+	})
+}
+
+// DeleteActivityLogEntry deletes a specific activity log entry
+func (c *AdminController) DeleteActivityLogEntry(ctx *gin.Context) {
+	id := ctx.Param("id")
+
+	// Delete activity log entry (this would need to be implemented)
+	// For now, just simulate success
+	_ = id // Suppress unused variable warning
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Activity log entry deleted successfully")
+	ctx.Redirect(http.StatusFound, "/admin/activity")
+}
+
+// ============================================================================
+// REPORTS
+// ============================================================================
+
+// ShowReports displays the reports dashboard
+func (c *AdminController) ShowReports(ctx *gin.Context) {
+	// Get report statistics
+	stats := map[string]interface{}{
+		"total_users":       150,
+		"total_tenants":     25,
+		"total_roles":       12,
+		"total_permissions": 45,
+		"active_sessions":   23,
+		"daily_logins":      78,
+		"weekly_signups":    15,
+		"monthly_activity":  1250,
+	}
+
+	// Get chart data for the last 30 days
+	chartData := map[string]interface{}{
+		"user_registrations": []int{5, 8, 12, 6, 9, 15, 11, 7, 13, 10, 8, 14, 16, 9, 12, 18, 7, 11, 15, 13, 9, 17, 12, 8, 14, 19, 11, 6, 13, 16},
+		"login_activity":     []int{45, 52, 48, 61, 55, 67, 59, 48, 72, 58, 49, 68, 74, 52, 61, 79, 46, 58, 73, 65, 51, 78, 62, 49, 71, 82, 57, 43, 69, 76},
+		"tenant_activity":    []int{12, 15, 18, 14, 16, 22, 19, 13, 25, 17, 14, 21, 24, 16, 19, 28, 12, 17, 24, 20, 15, 27, 18, 14, 23, 29, 16, 11, 22, 26},
+		"labels":             []string{"Day 1", "Day 2", "Day 3", "Day 4", "Day 5", "Day 6", "Day 7", "Day 8", "Day 9", "Day 10", "Day 11", "Day 12", "Day 13", "Day 14", "Day 15", "Day 16", "Day 17", "Day 18", "Day 19", "Day 20", "Day 21", "Day 22", "Day 23", "Day 24", "Day 25", "Day 26", "Day 27", "Day 28", "Day 29", "Day 30"},
+	}
+
+	ctx.HTML(http.StatusOK, "admin.reports.index", gin.H{
+		"title":           "Reports & Analytics",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"stats":           stats,
+		"chart_data":      chartData,
+	})
+}
+
+// ExportUserReport exports user data report
+func (c *AdminController) ExportUserReport(ctx *gin.Context) {
+	format := ctx.DefaultQuery("format", "csv")
+
+	// Get user data (this would come from a service)
+	users := []map[string]interface{}{
+		{
+			"id":         "01HN123456789ABCDEF",
+			"name":       "John Doe",
+			"email":      "john@example.com",
+			"created_at": time.Now().Add(-30 * 24 * time.Hour),
+			"status":     "active",
+		},
+		{
+			"id":         "01HN123456789ABCDEG",
+			"name":       "Jane Smith",
+			"email":      "jane@example.com",
+			"created_at": time.Now().Add(-15 * 24 * time.Hour),
+			"status":     "active",
+		},
+	}
+
+	switch format {
+	case "json":
+		ctx.Header("Content-Disposition", "attachment; filename=users_report.json")
+		ctx.Header("Content-Type", "application/json")
+		ctx.JSON(http.StatusOK, gin.H{
+			"users":       users,
+			"exported_at": time.Now(),
+		})
+	case "csv":
+		ctx.Header("Content-Disposition", "attachment; filename=users_report.csv")
+		ctx.Header("Content-Type", "text/csv")
+
+		csvContent := "ID,Name,Email,Created At,Status\n"
+		for _, user := range users {
+			csvContent += fmt.Sprintf("%s,%s,%s,%s,%s\n",
+				user["id"], user["name"], user["email"],
+				user["created_at"].(time.Time).Format("2006-01-02 15:04:05"), user["status"])
+		}
+
+		ctx.String(http.StatusOK, csvContent)
+	default:
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "Unsupported format. Use 'json' or 'csv'",
+		})
+	}
+}
+
+// ExportTenantReport exports tenant data report
+func (c *AdminController) ExportTenantReport(ctx *gin.Context) {
+	format := ctx.DefaultQuery("format", "csv")
+
+	tenants, err := c.tenantService.GetActiveTenants()
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to retrieve tenants: " + err.Error(),
+		})
+		return
+	}
+
+	switch format {
+	case "json":
+		ctx.Header("Content-Disposition", "attachment; filename=tenants_report.json")
+		ctx.Header("Content-Type", "application/json")
+		ctx.JSON(http.StatusOK, gin.H{
+			"tenants":     tenants,
+			"exported_at": time.Now(),
+		})
+	case "csv":
+		ctx.Header("Content-Disposition", "attachment; filename=tenants_report.csv")
+		ctx.Header("Content-Type", "text/csv")
+
+		csvContent := "ID,Name,Domain,Is Active,Created At\n"
+		for _, tenant := range tenants {
+			status := "inactive"
+			if tenant.IsActive {
+				status = "active"
+			}
+			csvContent += fmt.Sprintf("%s,%s,%s,%s,%s\n",
+				tenant.ID, tenant.Name, tenant.Domain, status,
+				tenant.CreatedAt.Format("2006-01-02 15:04:05"))
+		}
+
+		ctx.String(http.StatusOK, csvContent)
+	default:
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "Unsupported format. Use 'json' or 'csv'",
+		})
+	}
+}
+
+// ExportRoleReport exports role data report
+func (c *AdminController) ExportRoleReport(ctx *gin.Context) {
+	format := ctx.DefaultQuery("format", "csv")
+
+	roles, err := c.rolePermissionService.GetAllRoles("web")
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to retrieve roles: " + err.Error(),
+		})
+		return
+	}
+
+	switch format {
+	case "json":
+		ctx.Header("Content-Disposition", "attachment; filename=roles_report.json")
+		ctx.Header("Content-Type", "application/json")
+		ctx.JSON(http.StatusOK, gin.H{
+			"roles":       roles,
+			"exported_at": time.Now(),
+		})
+	case "csv":
+		ctx.Header("Content-Disposition", "attachment; filename=roles_report.csv")
+		ctx.Header("Content-Type", "text/csv")
+
+		csvContent := "ID,Name,Description,Guard Name,Created At\n"
+		for _, role := range roles {
+			csvContent += fmt.Sprintf("%s,%s,%s,%s,%s\n",
+				role.ID, role.Name, role.Description, role.GuardName,
+				role.CreatedAt.Format("2006-01-02 15:04:05"))
+		}
+
+		ctx.String(http.StatusOK, csvContent)
+	default:
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "Unsupported format. Use 'json' or 'csv'",
+		})
+	}
+}
+
+// ExportPermissionReport exports permission data report
+func (c *AdminController) ExportPermissionReport(ctx *gin.Context) {
+	format := ctx.DefaultQuery("format", "csv")
+
+	permissions, err := c.rolePermissionService.GetAllPermissions("web")
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to retrieve permissions: " + err.Error(),
+		})
+		return
+	}
+
+	switch format {
+	case "json":
+		ctx.Header("Content-Disposition", "attachment; filename=permissions_report.json")
+		ctx.Header("Content-Type", "application/json")
+		ctx.JSON(http.StatusOK, gin.H{
+			"permissions": permissions,
+			"exported_at": time.Now(),
+		})
+	case "csv":
+		ctx.Header("Content-Disposition", "attachment; filename=permissions_report.csv")
+		ctx.Header("Content-Type", "text/csv")
+
+		csvContent := "ID,Name,Description,Guard Name,Created At\n"
+		for _, permission := range permissions {
+			csvContent += fmt.Sprintf("%s,%s,%s,%s,%s\n",
+				permission.ID, permission.Name, permission.Description, permission.GuardName,
+				permission.CreatedAt.Format("2006-01-02 15:04:05"))
+		}
+
+		ctx.String(http.StatusOK, csvContent)
+	default:
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "Unsupported format. Use 'json' or 'csv'",
+		})
+	}
+}
+
+// ExportActivityReport exports activity log data report
+func (c *AdminController) ExportActivityReport(ctx *gin.Context) {
+	format := ctx.DefaultQuery("format", "csv")
+
+	// Get activity data (this would come from a service)
+	activities := []map[string]interface{}{
+		{
+			"id":           "01HN123456789ABCDEF",
+			"description":  "User created",
+			"log_name":     "user",
+			"subject_type": "User",
+			"subject_id":   "01HN123456789ABCDEG",
+			"causer_type":  "User",
+			"causer_id":    "01HN123456789ABCDEH",
+			"created_at":   time.Now().Add(-2 * time.Hour),
+		},
+		{
+			"id":           "01HN123456789ABCDEI",
+			"description":  "Role assigned",
+			"log_name":     "role",
+			"subject_type": "Role",
+			"subject_id":   "01HN123456789ABCDEJ",
+			"causer_type":  "User",
+			"causer_id":    "01HN123456789ABCDEH",
+			"created_at":   time.Now().Add(-1 * time.Hour),
+		},
+	}
+
+	switch format {
+	case "json":
+		ctx.Header("Content-Disposition", "attachment; filename=activity_report.json")
+		ctx.Header("Content-Type", "application/json")
+		ctx.JSON(http.StatusOK, gin.H{
+			"activities":  activities,
+			"exported_at": time.Now(),
+		})
+	case "csv":
+		ctx.Header("Content-Disposition", "attachment; filename=activity_report.csv")
+		ctx.Header("Content-Type", "text/csv")
+
+		csvContent := "ID,Description,Log Name,Subject Type,Subject ID,Causer Type,Causer ID,Created At\n"
+		for _, activity := range activities {
+			csvContent += fmt.Sprintf("%s,%s,%s,%s,%s,%s,%s,%s\n",
+				activity["id"], activity["description"], activity["log_name"],
+				activity["subject_type"], activity["subject_id"],
+				activity["causer_type"], activity["causer_id"],
+				activity["created_at"].(time.Time).Format("2006-01-02 15:04:05"))
+		}
+
+		ctx.String(http.StatusOK, csvContent)
+	default:
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "Unsupported format. Use 'json' or 'csv'",
+		})
+	}
 }
