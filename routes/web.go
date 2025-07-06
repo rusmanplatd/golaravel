@@ -2,6 +2,10 @@ package routes
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/rusman-plat-d/golaravel/app/controllers/web"
+	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/middleware"
+	"github.com/rusman-plat-d/golaravel/internal/oauth"
 	"github.com/rusman-plat-d/golaravel/internal/router"
 )
 
@@ -26,16 +30,68 @@ func RegisterWebRoutes(r *router.Router) {
 			"message": "GoLaravel is running",
 		})
 	})
+}
 
-	// Login routes
-	r.GET("/login", func(c *gin.Context) {
-		templateData := gin.H{
-			"title":           "Login",
-			"IsAuthenticated": false,
-			"CSRFToken":       "",
-		}
-		c.HTML(200, "auth.login", templateData)
-	})
+// RegisterWebAuthRoutes registers web authentication routes
+func RegisterWebAuthRoutes(
+	r *router.Router,
+	authService services.AuthServiceInterface,
+	oauthService oauth.OAuthServiceInterface,
+) {
+	// Create web auth controller
+	authController := web.NewAuthController(authService)
 
-	// Add other web routes here
+	// Guest routes (redirects to dashboard if already authenticated)
+	guestGroup := r.Group("").Middleware("guest")
+	{
+		// Login routes
+		guestGroup.GET("/login", authController.ShowLoginForm)
+		guestGroup.POST("/login", authController.Login)
+
+		// Registration routes
+		guestGroup.GET("/register", authController.ShowRegisterForm)
+		guestGroup.POST("/register", authController.Register)
+
+		// Password reset routes
+		guestGroup.GET("/forgot-password", authController.ShowForgotPasswordForm)
+		guestGroup.POST("/forgot-password", authController.ForgotPassword)
+		guestGroup.GET("/reset-password", authController.ShowResetPasswordForm)
+		guestGroup.POST("/reset-password", authController.ResetPassword)
+
+		// Email verification route (can be accessed by guests)
+		guestGroup.GET("/verify-email", authController.VerifyEmail)
+	}
+
+	// Authenticated routes (requires authentication)
+	authGroup := r.Group("").Middleware("auth")
+	{
+		// Dashboard
+		authGroup.GET("/dashboard", authController.ShowDashboard)
+
+		// Profile management
+		authGroup.GET("/profile", authController.ShowProfile)
+		authGroup.POST("/profile", authController.UpdateProfile)
+
+		// Logout
+		authGroup.POST("/logout", authController.Logout)
+	}
+
+	// Alternative route names for compatibility
+	r.GET("/password/reset", authController.ShowForgotPasswordForm)
+	r.POST("/password/email", authController.ForgotPassword)
+	r.GET("/password/reset/:token", authController.ShowResetPasswordForm)
+	r.POST("/password/reset", authController.ResetPassword)
+}
+
+// RegisterWebMiddleware registers web-specific middleware
+func RegisterWebMiddleware(r *router.Router, oauthService oauth.OAuthServiceInterface) {
+	// CSRF protection for web forms
+	r.Use(middleware.CSRFMiddleware())
+
+	// Authentication middleware for web (optional, sets user context)
+	r.Use(middleware.OptionalAuthMiddleware(oauthService))
+
+	// Register named middleware for routes
+	r.RegisterRouteMiddleware("guest", middleware.RedirectIfAuthenticated())
+	r.RegisterRouteMiddleware("auth", middleware.AuthMiddleware(oauthService))
 }
