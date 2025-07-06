@@ -1,3 +1,10 @@
+---
+description:
+globs:
+alwaysApply: true
+---
+
+
 # GoLaravel Framework - Cursor Rules
 
 ## Project Overview
