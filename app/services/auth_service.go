@@ -1,4 +1,4 @@
-gpackage services
+package services
 
 import (
 	"errors"
@@ -163,7 +163,8 @@ func (s *AuthService) Login(req *requests.LoginRequest) (*responses.LoginRespons
 	}
 
 	// Create refresh token
-	refreshToken, err := s.oauthService.CreateRefreshToken(accessToken.ID, time.Now().Add(24*time.Hour*30)) // 30 days
+	expiresAt := time.Now().Add(24 * time.Hour * 30) // 30 days
+	refreshToken, err := s.oauthService.CreateRefreshToken(accessToken.ID, &expiresAt)
 	if err != nil {
 		return nil, s.HandleError(err, "failed to create refresh token")
 	}
@@ -175,14 +176,24 @@ func (s *AuthService) Login(req *requests.LoginRequest) (*responses.LoginRespons
 
 	s.LogInfo("User logged in successfully", logger.String("email", user.Email))
 
+	var expiresIn int
+	if accessToken.ExpiresAt != nil {
+		expiresIn = int(time.Until(*accessToken.ExpiresAt).Seconds())
+	}
+
+	var scope string
+	if accessToken.Scopes != nil {
+		scope = *accessToken.Scopes
+	}
+
 	return &responses.LoginResponse{
 		Message: "Login successful",
 		Auth: responses.AuthResponse{
 			AccessToken:  jwtToken,
 			TokenType:    "Bearer",
-			ExpiresIn:    int(time.Until(accessToken.ExpiresAt).Seconds()),
+			ExpiresIn:    expiresIn,
 			RefreshToken: refreshToken.ID,
-			Scope:        accessToken.Scopes,
+			Scope:        scope,
 			User:         responses.ToUserData(user),
 		},
 	}, nil
@@ -528,9 +539,23 @@ func (s *AuthService) RefreshToken(req *requests.RefreshTokenRequest) (*response
 	}
 
 	// Load user data
-	user, err := s.userRepo.FindByIDWithRoles(newAccessToken.UserID)
+	var userID string
+	if newAccessToken.UserID != nil {
+		userID = *newAccessToken.UserID
+	}
+	user, err := s.userRepo.FindByIDWithRoles(userID)
 	if err != nil {
 		return nil, s.HandleError(err, "failed to find user")
+	}
+
+	var expiresIn int
+	if newAccessToken.ExpiresAt != nil {
+		expiresIn = int(time.Until(*newAccessToken.ExpiresAt).Seconds())
+	}
+
+	var scope string
+	if newAccessToken.Scopes != nil {
+		scope = *newAccessToken.Scopes
 	}
 
 	return &responses.RefreshTokenResponse{
@@ -538,9 +563,9 @@ func (s *AuthService) RefreshToken(req *requests.RefreshTokenRequest) (*response
 		Auth: responses.AuthResponse{
 			AccessToken:  jwtToken,
 			TokenType:    "Bearer",
-			ExpiresIn:    int(time.Until(newAccessToken.ExpiresAt).Seconds()),
+			ExpiresIn:    expiresIn,
 			RefreshToken: newRefreshToken.ID,
-			Scope:        newAccessToken.Scopes,
+			Scope:        scope,
 			User:         responses.ToUserData(user),
 		},
 	}, nil
@@ -596,12 +621,13 @@ func (s *AuthService) createAccessToken(userID, tokenName string) (*models.OAuth
 	}
 
 	// Create access token
+	expiresAt := time.Now().Add(24 * time.Hour) // 24 hours
 	accessToken, err := s.oauthService.CreateAccessToken(
-		userID,
+		&userID,
 		client.ID,
 		tokenName,
-		[]string{"*"},                // All scopes
-		time.Now().Add(24*time.Hour), // 24 hours
+		[]string{"*"}, // All scopes
+		&expiresAt,
 	)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to create access token: %w", err)

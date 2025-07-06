@@ -46,13 +46,7 @@ func (p *WebServiceProvider) Boot(app *framework.Application) error {
 		return err
 	}
 
-	// Register web middleware
-	routes.RegisterWebMiddleware(router, oauthService)
-
-	// Register web routes
-	routes.RegisterWebRoutes(router)
-
-	// Get auth service for web authentication routes
+	// Get all required services
 	authInterface, err := app.Make("auth.service")
 	if err != nil {
 		return err
@@ -60,12 +54,40 @@ func (p *WebServiceProvider) Boot(app *framework.Application) error {
 
 	authService, ok := authInterface.(services.AuthServiceInterface)
 	if !ok {
-		// If auth service doesn't match expected interface, skip auth routes
+		// If auth service doesn't match expected interface, skip web routes
 		return nil
 	}
 
-	// Register web authentication routes
-	routes.RegisterWebAuthRoutes(router, authService, oauthService)
+	// Get tenant service
+	tenantInterface, err := app.Make("tenant.service")
+	if err != nil {
+		return err
+	}
+
+	tenantService, ok := tenantInterface.(services.TenantServiceInterface)
+	if !ok {
+		return err
+	}
+
+	// Get role permission service
+	rolePermissionInterface, err := app.Make("role_permission.service")
+	if err != nil {
+		return err
+	}
+
+	rolePermissionService, ok := rolePermissionInterface.(services.RolePermissionServiceInterface)
+	if !ok {
+		return err
+	}
+
+	// Register all web routes with all required services
+	routes.RegisterWebRoutes(
+		router,
+		tenantService,
+		rolePermissionService,
+		authService,
+		oauthService,
+	)
 
 	return nil
 }
