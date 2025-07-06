@@ -1,0 +1,321 @@
+package framework
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/rusman-plat-d/golaravel/config"
+	"github.com/rusman-plat-d/golaravel/internal/container"
+	"github.com/rusman-plat-d/golaravel/internal/database"
+	"github.com/rusman-plat-d/golaravel/internal/router"
+	"github.com/rusman-plat-d/golaravel/internal/validation"
+	"github.com/rusman-plat-d/golaravel/pkg/logger"
+)
+
+// Application represents the main application
+type Application struct {
+	container *container.Container
+	router    *router.Router
+	database  *database.Database
+	config    *config.Config
+	logger    logger.Logger
+	providers []ServiceProvider
+}
+
+// ServiceProvider interface for service providers
+type ServiceProvider interface {
+	Register(app *Application) error
+	Boot(app *Application) error
+}
+
+// NewApplication creates a new application instance
+func NewApplication() (*Application, error) {
+	// Load configuration
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load config: %w", err)
+	}
+
+	// Initialize logger
+	appLogger := logger.NewLogger(cfg.Log.Level, cfg.Log.Channel)
+
+	// Create container
+	cont := container.NewContainer()
+
+	// Create router
+	rtr := router.NewRouter(cfg.IsDebug())
+
+	// Create database
+	db, err := database.NewDatabase(&cfg.Database, cfg.IsDebug())
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize database: %w", err)
+	}
+
+	app := &Application{
+		container: cont,
+		router:    rtr,
+		database:  db,
+		config:    cfg,
+		logger:    appLogger,
+		providers: []ServiceProvider{},
+	}
+
+	// Register core services in container
+	app.registerCoreServices()
+
+	// Initialize validation
+	validation.InitValidator()
+
+	return app, nil
+}
+
+// registerCoreServices registers core services in the container
+func (app *Application) registerCoreServices() {
+	// Register config
+	app.container.Instance("config", app.config)
+
+	// Register logger
+	app.container.Instance("logger", app.logger)
+
+	// Register database
+	app.container.Instance("database", app.database)
+
+	// Register router
+	app.container.Instance("router", app.router)
+
+	// Register container itself
+	app.container.Instance("container", app.container)
+
+	// Register application
+	app.container.Instance("app", app)
+}
+
+// RegisterProvider registers a service provider
+func (app *Application) RegisterProvider(provider ServiceProvider) {
+	app.providers = append(app.providers, provider)
+}
+
+// Boot boots the application
+func (app *Application) Boot() error {
+	app.logger.Info("Booting application...")
+
+	// Register all providers
+	for _, provider := range app.providers {
+		if err := provider.Register(app); err != nil {
+			return fmt.Errorf("failed to register provider: %w", err)
+		}
+	}
+
+	// Boot all providers
+	for _, provider := range app.providers {
+		if err := provider.Boot(app); err != nil {
+			return fmt.Errorf("failed to boot provider: %w", err)
+		}
+	}
+
+	// Test database connection
+	if err := app.database.Ping(); err != nil {
+		return fmt.Errorf("failed to connect to database: %w", err)
+	}
+
+	app.logger.Info("Application booted successfully")
+	return nil
+}
+
+// Run starts the HTTP server
+func (app *Application) Run() error {
+	// Setup graceful shutdown
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	// Start server in a goroutine
+	go func() {
+		addr := app.config.GetAppAddr()
+		app.logger.Info(fmt.Sprintf("Starting server on %s", addr))
+		
+		if err := app.router.Run(addr); err != nil {
+			app.logger.Error(fmt.Sprintf("Server failed to start: %v", err))
+		}
+	}()
+
+	// Wait for interrupt signal
+	<-quit
+	app.logger.Info("Shutting down server...")
+
+	// Perform cleanup
+	app.Shutdown()
+
+	app.logger.Info("Server gracefully stopped")
+	return nil
+}
+
+// Shutdown gracefully shuts down the application
+func (app *Application) Shutdown() {
+	// Close database connections
+	if err := app.database.Close(); err != nil {
+		app.logger.Error(fmt.Sprintf("Failed to close database connections: %v", err))
+	}
+
+	// Additional cleanup can be added here
+}
+
+// GetContainer returns the dependency injection container
+func (app *Application) GetContainer() *container.Container {
+	return app.container
+}
+
+// GetRouter returns the HTTP router
+func (app *Application) GetRouter() *router.Router {
+	return app.router
+}
+
+// GetDatabase returns the database manager
+func (app *Application) GetDatabase() *database.Database {
+	return app.database
+}
+
+// GetConfig returns the application configuration
+func (app *Application) GetConfig() *config.Config {
+	return app.config
+}
+
+// GetLogger returns the application logger
+func (app *Application) GetLogger() logger.Logger {
+	return app.logger
+}
+
+// Make resolves a service from the container
+func (app *Application) Make(abstract string) (interface{}, error) {
+	return app.container.Make(abstract)
+}
+
+// MustMake resolves a service from the container and panics if it fails
+func (app *Application) MustMake(abstract string) interface{} {
+	return app.container.MustMake(abstract)
+}
+
+// Bind registers a service in the container
+func (app *Application) Bind(abstract string, factory interface{}) {
+	app.container.Bind(abstract, factory)
+}
+
+// Singleton registers a singleton service in the container
+func (app *Application) Singleton(abstract string, factory interface{}) {
+	app.container.Singleton(abstract, factory)
+}
+
+// Instance registers an instance in the container
+func (app *Application) Instance(abstract string, instance interface{}) {
+	app.container.Instance(abstract, instance)
+}
+
+// Environment returns the current environment
+func (app *Application) Environment() string {
+	return app.config.App.Env
+}
+
+// IsProduction checks if the application is running in production
+func (app *Application) IsProduction() bool {
+	return app.config.IsProduction()
+}
+
+// IsDevelopment checks if the application is running in development
+func (app *Application) IsDevelopment() bool {
+	return app.config.IsDevelopment()
+}
+
+// IsDebug checks if debug mode is enabled
+func (app *Application) IsDebug() bool {
+	return app.config.IsDebug()
+}
+
+// Version returns the application version
+func (app *Application) Version() string {
+	return "1.0.0" // This could be loaded from a version file
+}
+
+// Name returns the application name
+func (app *Application) Name() string {
+	return app.config.App.Name
+}
+
+// URL returns the application URL
+func (app *Application) URL() string {
+	return app.config.App.URL
+}
+
+// GetStats returns application statistics
+func (app *Application) GetStats() map[string]interface{} {
+	stats := make(map[string]interface{})
+	
+	// Application info
+	stats["app"] = map[string]interface{}{
+		"name":        app.Name(),
+		"version":     app.Version(),
+		"environment": app.Environment(),
+		"debug":       app.IsDebug(),
+		"url":         app.URL(),
+	}
+	
+	// Database stats
+	stats["database"] = app.database.GetStats()
+	
+	// Router stats
+	stats["router"] = map[string]interface{}{
+		"routes_count": len(app.router.GetRoutes()),
+		"routes":       app.router.GetRoutes(),
+	}
+	
+	// Container stats
+	stats["container"] = map[string]interface{}{
+		"bindings_count":   len(app.container.GetBindings()),
+		"singletons_count": len(app.container.GetSingletons()),
+	}
+	
+	return stats
+}
+
+// Health checks the health of the application
+func (app *Application) Health() map[string]interface{} {
+	health := make(map[string]interface{})
+	
+	// Overall status
+	health["status"] = "healthy"
+	
+	// Database health
+	if err := app.database.Ping(); err != nil {
+		health["status"] = "unhealthy"
+		health["database"] = map[string]interface{}{
+			"status": "unhealthy",
+			"error":  err.Error(),
+		}
+	} else {
+		health["database"] = map[string]interface{}{
+			"status": "healthy",
+		}
+	}
+	
+	// Add timestamp
+	health["timestamp"] = "2024-01-01T00:00:00Z" // This would be current time
+	
+	return health
+}
+
+// RegisterRoutes registers application routes
+func (app *Application) RegisterRoutes(routeRegistrar func(*router.Router)) {
+	routeRegistrar(app.router)
+}
+
+// RegisterMiddleware registers global middleware
+func (app *Application) RegisterMiddleware(middleware ...interface{}) {
+	// Convert middleware to gin.HandlerFunc and register
+	// This would need proper implementation based on middleware type
+}
+
+// Call invokes a function with dependency injection
+func (app *Application) Call(fn interface{}) ([]interface{}, error) {
+	return app.container.Call(fn)
+} 

@@ -343,3 +343,10 @@ type OAuthRefreshToken struct {
 - Start with type: feat, fix, docs, style, refactor, test, chore
 - Keep first line under 50 characters
 - Provide detailed description when needed 
+
+DB_CONNECTION=postgres
+DB_HOST=localhost
+DB_PORT=5432
+DB_DATABASE=golaravel
+DB_USERNAME=postgres
+DB_PASSWORD=Your_Strong_P455word
