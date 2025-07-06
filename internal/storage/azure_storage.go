@@ -471,13 +471,18 @@ func (a *AzureStorage) TemporaryURL(path string, expiration time.Duration) (stri
 	blobURL := a.containerURL.NewBlockBlobURL(path)
 
 	// Create SAS token
+	credential, err := azblob.NewSharedKeyCredential(a.accountName, a.accountKey)
+	if err != nil {
+		return "", &StorageError{Op: "temporary_url", Path: path, Err: fmt.Errorf("failed to create credential: %w", err)}
+	}
+
 	sasQueryParams, err := azblob.BlobSASSignatureValues{
 		Protocol:      azblob.SASProtocolHTTPS,
 		ExpiryTime:    time.Now().Add(expiration),
 		Permissions:   azblob.BlobSASPermissions{Read: true}.String(),
 		ContainerName: a.container,
 		BlobName:      path,
-	}.NewSASQueryParameters(azblob.NewSharedKeyCredential(a.accountName, a.accountKey))
+	}.NewSASQueryParameters(credential)
 	if err != nil {
 		return "", &StorageError{Op: "temporary_url", Path: path, Err: err}
 	}
@@ -509,7 +514,7 @@ func (a *AzureStorage) SetVisibility(path string, visibility string) error {
 		accessTier = azblob.AccessTierHot
 	}
 
-	_, err := blobURL.SetTier(ctx, accessTier, azblob.LeaseAccessConditions{})
+	_, err := blobURL.SetTier(ctx, accessTier, azblob.LeaseAccessConditions{}, azblob.RehydratePriorityStandard)
 	if err != nil {
 		return &StorageError{Op: "set_visibility", Path: path, Err: err}
 	}
@@ -532,11 +537,12 @@ func (a *AzureStorage) GetVisibility(path string) (string, error) {
 		return "", &StorageError{Op: "get_visibility", Path: path, Err: err}
 	}
 
-	// Map access tier to visibility
-	switch props.AccessTier() {
-	case azblob.AccessTierHot:
+	// Map access tier to visibility - AccessTier() returns a string now
+	accessTier := props.AccessTier()
+	switch accessTier {
+	case string(azblob.AccessTierHot):
 		return "public", nil
-	case azblob.AccessTierCool, azblob.AccessTierArchive:
+	case string(azblob.AccessTierCool), string(azblob.AccessTierArchive):
 		return "private", nil
 	default:
 		return "public", nil

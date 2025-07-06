@@ -12,7 +12,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/rusman-plat-d/golaravel/app/facades"
-	"github.com/rusman-plat-d/golaravel/internal/storage"
+	storageLib "github.com/rusman-plat-d/golaravel/internal/storage"
 	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
@@ -26,10 +26,10 @@ func NewFileController() *FileController {
 
 // UploadResponse represents the response for file upload
 type UploadResponse struct {
-	Success bool                   `json:"success"`
-	Message string                 `json:"message"`
-	Files   []storage.UploadedFile `json:"files,omitempty"`
-	Errors  []string               `json:"errors,omitempty"`
+	Success bool                      `json:"success"`
+	Message string                    `json:"message"`
+	Files   []storageLib.UploadedFile `json:"files,omitempty"`
+	Errors  []string                  `json:"errors,omitempty"`
 }
 
 // FileInfoResponse represents file information response
@@ -67,7 +67,7 @@ func (c *FileController) Upload(ctx *gin.Context) {
 		return
 	}
 
-	var uploadedFiles []storage.UploadedFile
+	var uploadedFiles []storageLib.UploadedFile
 	var errors []string
 
 	storage := facades.Disk(disk)
@@ -98,7 +98,7 @@ func (c *FileController) Upload(ctx *gin.Context) {
 		file.Close()
 
 		// Create uploaded file info
-		uploadedFile := storage.UploadedFile{
+		uploadedFile := storageLib.UploadedFile{
 			Filename:     filename,
 			OriginalName: fileHeader.Filename,
 			Size:         fileHeader.Size,
