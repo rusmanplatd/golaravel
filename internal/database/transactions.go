@@ -505,7 +505,18 @@ func (tm *TransactionManager) GetMetrics() *TransactionMetrics {
 	defer tm.metrics.mu.RUnlock()
 
 	// Create a copy to avoid race conditions
-	metrics := *tm.metrics
+	metrics := TransactionMetrics{
+		TotalTransactions:      tm.metrics.TotalTransactions,
+		ActiveTransactions:     tm.metrics.ActiveTransactions,
+		CommittedTransactions:  tm.metrics.CommittedTransactions,
+		RolledBackTransactions: tm.metrics.RolledBackTransactions,
+		FailedTransactions:     tm.metrics.FailedTransactions,
+		AverageTransactionTime: tm.metrics.AverageTransactionTime,
+		LongestTransaction:     tm.metrics.LongestTransaction,
+		DeadlockRetries:        tm.metrics.DeadlockRetries,
+		NestedTransactions:     tm.metrics.NestedTransactions,
+		SavepointUsage:         tm.metrics.SavepointUsage,
+	}
 	return &metrics
 }
 

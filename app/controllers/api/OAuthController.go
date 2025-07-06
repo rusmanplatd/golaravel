@@ -496,7 +496,7 @@ func (c *OAuthController) handleAuthorizationCodeGrant(ctx *gin.Context, req *To
 
 	var expiresIn int64
 	if accessToken.ExpiresAt != nil {
-		expiresIn = time.Until(*accessToken.ExpiresAt).Seconds()
+		expiresIn = int64(time.Until(*accessToken.ExpiresAt).Seconds())
 	}
 
 	response := gin.H{
@@ -535,7 +535,7 @@ func (c *OAuthController) handleRefreshTokenGrant(ctx *gin.Context, req *TokenRe
 
 	var expiresIn int64
 	if accessToken.ExpiresAt != nil {
-		expiresIn = time.Until(*accessToken.ExpiresAt).Seconds()
+		expiresIn = int64(time.Until(*accessToken.ExpiresAt).Seconds())
 	}
 
 	response := gin.H{
@@ -585,7 +585,7 @@ func (c *OAuthController) handleClientCredentialsGrant(ctx *gin.Context, req *To
 
 	var expiresIn int64
 	if accessToken.ExpiresAt != nil {
-		expiresIn = time.Until(*accessToken.ExpiresAt).Seconds()
+		expiresIn = int64(time.Until(*accessToken.ExpiresAt).Seconds())
 	}
 
 	response := gin.H{

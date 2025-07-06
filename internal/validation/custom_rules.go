@@ -667,9 +667,9 @@ func (r *ClosureRule) Validate(ctx context.Context, value interface{}, parameter
 
 	if !passed {
 		if errorMsg != "" {
-			return fmt.Errorf(errorMsg)
+			return fmt.Errorf("%s", errorMsg)
 		}
-		return fmt.Errorf(r.message)
+		return fmt.Errorf("%s", r.message)
 	}
 
 	return nil

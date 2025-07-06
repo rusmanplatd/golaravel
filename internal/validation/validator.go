@@ -166,7 +166,7 @@ func (v *Validator) validateRule(field string, value interface{}, rule string, e
 					placeholder := fmt.Sprintf(":%s", []string{"format", "date", "value"}[i%3])
 					message = strings.ReplaceAll(message, placeholder, param)
 				}
-				return fmt.Errorf(message)
+				return fmt.Errorf("%s", message)
 			}
 			return nil
 		}

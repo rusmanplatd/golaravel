@@ -325,7 +325,7 @@ func CreateModelBindingResolver(db *gorm.DB, model interface{}, options RouteMod
 		// Execute the query
 		if err := query.First(instance).Error; err != nil {
 			if err == gorm.ErrRecordNotFound {
-				return nil, fmt.Errorf(options.NotFoundMsg)
+				return nil, fmt.Errorf("%s", options.NotFoundMsg)
 			}
 			return nil, err
 		}

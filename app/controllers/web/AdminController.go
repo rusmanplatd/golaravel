@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
 )
@@ -37,7 +38,7 @@ func NewAdminController(
 // ShowDashboard displays the admin dashboard
 func (c *AdminController) ShowDashboard(ctx *gin.Context) {
 	// Get stats for dashboard
-	tenants, err := c.tenantService.GetAllTenants()
+	tenants, err := c.tenantService.GetActiveTenants()
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load dashboard data")
@@ -52,18 +53,18 @@ func (c *AdminController) ShowDashboard(ctx *gin.Context) {
 		return
 	}
 
-	roles, err := c.rolePermissionService.GetAllRoles()
+	roles, err := c.rolePermissionService.GetAllRoles("web")
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load roles")
-		roles = []interface{}{}
+		roles = []models.Role{}
 	}
 
-	permissions, err := c.rolePermissionService.GetAllPermissions()
+	permissions, err := c.rolePermissionService.GetAllPermissions("web")
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load permissions")
-		permissions = []interface{}{}
+		permissions = []models.Permission{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.dashboard", gin.H{
@@ -89,11 +90,11 @@ func (c *AdminController) ShowTenants(ctx *gin.Context) {
 	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "20"))
 	search := ctx.Query("search")
 
-	tenants, err := c.tenantService.GetPaginatedTenants(page, limit, search)
+	tenants, err := c.tenantService.GetActiveTenants()
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load tenants")
-		tenants = []interface{}{}
+		tenants = []models.Tenant{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.tenants.index", gin.H{
@@ -123,15 +124,23 @@ func (c *AdminController) CreateTenant(ctx *gin.Context) {
 	domain := ctx.PostForm("domain")
 	description := ctx.PostForm("description")
 
-	if name == "" || slug == "" {
+	if name == "" {
 		flash := middleware.GetFlashHelper(ctx)
-		flash.Error("Name and slug are required")
+		flash.Error("Name is required")
 		ctx.Redirect(http.StatusFound, "/admin/tenants/create")
 		return
 	}
 
+	// Create tenant request
+	req := &services.CreateTenantRequest{
+		Name:        name,
+		Slug:        slug,
+		Domain:      domain,
+		Description: description,
+	}
+
 	// Create tenant through service
-	tenant, err := c.tenantService.CreateTenant(name, slug, domain, description, ctx.GetString("user_id"))
+	tenant, err := c.tenantService.CreateTenant(req, ctx.GetString("user_id"))
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to create tenant: " + err.Error())
@@ -249,11 +258,11 @@ func (c *AdminController) DeleteTenant(ctx *gin.Context) {
 func (c *AdminController) ShowRoles(ctx *gin.Context) {
 	guardName := ctx.DefaultQuery("guard", "web")
 
-	roles, err := c.rolePermissionService.GetRolesByGuard(guardName)
+	roles, err := c.rolePermissionService.GetAllRoles(guardName)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load roles")
-		roles = []interface{}{}
+		roles = []models.Role{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.roles.index", gin.H{
@@ -268,11 +277,11 @@ func (c *AdminController) ShowRoles(ctx *gin.Context) {
 
 // ShowCreateRole displays the create role form
 func (c *AdminController) ShowCreateRole(ctx *gin.Context) {
-	permissions, err := c.rolePermissionService.GetAllPermissions()
+	permissions, err := c.rolePermissionService.GetAllPermissions("web")
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load permissions")
-		permissions = []interface{}{}
+		permissions = []models.Permission{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.roles.create", gin.H{
@@ -316,7 +325,7 @@ func (c *AdminController) CreateRole(ctx *gin.Context) {
 func (c *AdminController) ShowRole(ctx *gin.Context) {
 	roleID := ctx.Param("id")
 
-	role, err := c.rolePermissionService.GetRoleByID(roleID)
+	role, err := c.rolePermissionService.GetRole(roleID)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Role not found")
@@ -329,7 +338,7 @@ func (c *AdminController) ShowRole(ctx *gin.Context) {
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Warning("Failed to load role permissions")
-		permissions = []interface{}{}
+		permissions = []models.Permission{}
 	}
 
 	// Get users with this role
@@ -337,7 +346,7 @@ func (c *AdminController) ShowRole(ctx *gin.Context) {
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Warning("Failed to load users with this role")
-		users = []interface{}{}
+		users = []models.User{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.roles.show", gin.H{
@@ -354,7 +363,7 @@ func (c *AdminController) ShowRole(ctx *gin.Context) {
 func (c *AdminController) ShowEditRole(ctx *gin.Context) {
 	roleID := ctx.Param("id")
 
-	role, err := c.rolePermissionService.GetRoleByID(roleID)
+	role, err := c.rolePermissionService.GetRole(roleID)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Role not found")
@@ -363,11 +372,11 @@ func (c *AdminController) ShowEditRole(ctx *gin.Context) {
 	}
 
 	// Get all permissions
-	allPermissions, err := c.rolePermissionService.GetAllPermissions()
+	allPermissions, err := c.rolePermissionService.GetAllPermissions("web")
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load permissions")
-		allPermissions = []interface{}{}
+		allPermissions = []models.Permission{}
 	}
 
 	// Get role permissions
@@ -375,7 +384,7 @@ func (c *AdminController) ShowEditRole(ctx *gin.Context) {
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Warning("Failed to load role permissions")
-		rolePermissions = []interface{}{}
+		rolePermissions = []models.Permission{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.roles.edit", gin.H{
@@ -406,7 +415,7 @@ func (c *AdminController) UpdateRole(ctx *gin.Context) {
 	}
 
 	// Update role through service
-	err := c.rolePermissionService.UpdateRole(roleID, name, guardName, description)
+	_, err := c.rolePermissionService.UpdateRole(roleID, name, description)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to update role: " + err.Error())

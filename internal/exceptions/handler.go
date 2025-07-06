@@ -9,7 +9,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
-	"github.com/rusman-plat-d/golaravel/internal/response"
 )
 
 // Exception represents an application exception
@@ -400,7 +399,7 @@ func (h *ExceptionHandler) renderDefault(exception Exception, c *gin.Context) {
 
 	// Check if request expects JSON
 	if c.GetHeader("Accept") == "application/json" || c.GetHeader("Content-Type") == "application/json" {
-		response.JSON(c, statusCode, data)
+		c.JSON(statusCode, data)
 		return
 	}
 
@@ -436,7 +435,7 @@ func (h *ExceptionHandler) renderErrorPage(exception Exception, c *gin.Context) 
 	}
 
 	// Final fallback to JSON response
-	response.JSON(c, statusCode, map[string]interface{}{
+	c.JSON(statusCode, map[string]interface{}{
 		"error":   true,
 		"message": exception.GetMessage(),
 		"code":    exception.GetCode(),
@@ -490,7 +489,7 @@ func (h *ExceptionHandler) Middleware() gin.HandlerFunc {
 				case error:
 					err = v
 				case string:
-					err = fmt.Errorf(v)
+					err = fmt.Errorf("%s", v)
 				default:
 					err = fmt.Errorf("panic: %v", v)
 				}

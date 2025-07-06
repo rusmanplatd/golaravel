@@ -32,7 +32,7 @@ func (ur *UserResource) ToArray(ctx *gin.Context) map[string]interface{} {
 		"email":             user.Email,
 		"email_verified_at": ur.formatDate(user.EmailVerifiedAt),
 		"avatar":            user.Avatar,
-		"status":            user.Status,
+		"is_active":         user.IsActive,
 		"created_at":        user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		"updated_at":        user.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 

@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/smtp"
-	"net/textproto"
+	"net/url"
 	"strings"
 	"time"
 
@@ -592,8 +592,8 @@ func (d *MailgunDriver) IsAvailable() bool {
 	return d.domain != "" && d.apiKey != ""
 }
 
-func (d *MailgunDriver) buildMailgunData(message *Message) *textproto.MIMEHeader {
-	data := make(textproto.MIMEHeader)
+func (d *MailgunDriver) buildMailgunData(message *Message) url.Values {
+	data := url.Values{}
 
 	data.Set("from", message.From.String())
 	data.Set("subject", message.Subject)
@@ -617,7 +617,7 @@ func (d *MailgunDriver) buildMailgunData(message *Message) *textproto.MIMEHeader
 		data.Set("html", message.HTMLBody)
 	}
 
-	return &data
+	return data
 }
 
 func (d *MailgunDriver) formatAddresses(addresses []Address) string {

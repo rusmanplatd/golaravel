@@ -830,10 +830,25 @@ func (s *EchoServer) handleAuth(c *gin.Context) {
 // handleStats handles statistics requests
 func (s *EchoServer) handleStats(c *gin.Context) {
 	s.stats.mutex.RLock()
-	stats := *s.stats
+	stats := EchoStats{
+		TotalConnections:     s.stats.TotalConnections,
+		CurrentConnections:   s.stats.CurrentConnections,
+		TotalChannels:        s.stats.TotalChannels,
+		TotalMessages:        s.stats.TotalMessages,
+		MessagesSent:         s.stats.MessagesSent,
+		MessagesReceived:     s.stats.MessagesReceived,
+		BytesSent:            s.stats.BytesSent,
+		BytesReceived:        s.stats.BytesReceived,
+		Uptime:               s.stats.Uptime,
+		PeakConnections:      s.stats.PeakConnections,
+		FailedConnections:    s.stats.FailedConnections,
+		ChannelSubscriptions: s.stats.ChannelSubscriptions,
+		PresenceUpdates:      s.stats.PresenceUpdates,
+		ClientEvents:         s.stats.ClientEvents,
+	}
 	s.stats.mutex.RUnlock()
 
-	c.JSON(http.StatusOK, stats)
+	c.JSON(http.StatusOK, &stats)
 }
 
 // handleHealth handles health check requests
