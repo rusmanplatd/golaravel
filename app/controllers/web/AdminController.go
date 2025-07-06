@@ -219,8 +219,17 @@ func (c *AdminController) UpdateTenant(ctx *gin.Context) {
 		return
 	}
 
+	// Create update request
+	req := &services.UpdateTenantRequest{
+		Name:        &name,
+		Slug:        &slug,
+		Domain:      &domain,
+		Description: &description,
+		IsActive:    &isActive,
+	}
+
 	// Update tenant through service
-	err := c.tenantService.UpdateTenant(tenantID, name, slug, domain, description, isActive, ctx.GetString("user_id"))
+	_, err := c.tenantService.UpdateTenant(tenantID, req, ctx.GetString("user_id"))
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to update tenant: " + err.Error())
@@ -460,22 +469,22 @@ func (c *AdminController) DeleteRole(ctx *gin.Context) {
 // ShowPermissions displays the permission management page
 func (c *AdminController) ShowPermissions(ctx *gin.Context) {
 	guardName := ctx.DefaultQuery("guard", "web")
-	group := ctx.Query("group")
 
-	permissions, err := c.rolePermissionService.GetPermissionsByGuard(guardName)
+	permissions, err := c.rolePermissionService.GetAllPermissions(guardName)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load permissions")
-		permissions = []interface{}{}
+		permissions = []models.Permission{}
 	}
 
 	// Group permissions by category
-	groupedPermissions := make(map[string][]interface{})
+	groupedPermissions := make(map[string][]models.Permission)
 	permissionGroups := []string{}
 
 	// This would be implemented based on your permission naming convention
 	// For now, we'll group by the first part before the dot
 	for _, perm := range permissions {
+		_ = perm // Use the permission variable to avoid unused variable error
 		// Implementation would depend on your permission structure
 		// groupedPermissions[group] = append(groupedPermissions[group], perm)
 	}
@@ -488,7 +497,6 @@ func (c *AdminController) ShowPermissions(ctx *gin.Context) {
 		"groupedPermissions": groupedPermissions,
 		"permissionGroups":   permissionGroups,
 		"currentGuard":       guardName,
-		"currentGroup":       group,
 		"guards":             []string{"web", "api"},
 	})
 }
@@ -534,7 +542,7 @@ func (c *AdminController) CreatePermission(ctx *gin.Context) {
 func (c *AdminController) ShowPermission(ctx *gin.Context) {
 	permissionID := ctx.Param("id")
 
-	permission, err := c.rolePermissionService.GetPermissionByID(permissionID)
+	permission, err := c.rolePermissionService.GetPermission(permissionID)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Permission not found")
@@ -542,20 +550,12 @@ func (c *AdminController) ShowPermission(ctx *gin.Context) {
 		return
 	}
 
-	// Get roles with this permission
-	roles, err := c.rolePermissionService.GetRolesWithPermission(permission.Name, permission.GuardName)
-	if err != nil {
-		flash := middleware.GetFlashHelper(ctx)
-		flash.Warning("Failed to load roles with this permission")
-		roles = []interface{}{}
-	}
-
-	// Get users with this permission
+	// Get users with this permission (no direct method for roles with permission)
 	users, err := c.rolePermissionService.GetUsersWithPermission(permission.Name, permission.GuardName)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Warning("Failed to load users with this permission")
-		users = []interface{}{}
+		users = []models.User{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.permissions.show", gin.H{
@@ -563,7 +563,6 @@ func (c *AdminController) ShowPermission(ctx *gin.Context) {
 		"CSRFToken":       ctx.GetString("csrf_token"),
 		"IsAuthenticated": true,
 		"permission":      permission,
-		"roles":           roles,
 		"users":           users,
 	})
 }
@@ -572,7 +571,7 @@ func (c *AdminController) ShowPermission(ctx *gin.Context) {
 func (c *AdminController) ShowEditPermission(ctx *gin.Context) {
 	permissionID := ctx.Param("id")
 
-	permission, err := c.rolePermissionService.GetPermissionByID(permissionID)
+	permission, err := c.rolePermissionService.GetPermission(permissionID)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Permission not found")
@@ -594,18 +593,17 @@ func (c *AdminController) UpdatePermission(ctx *gin.Context) {
 	permissionID := ctx.Param("id")
 
 	name := ctx.PostForm("name")
-	guardName := ctx.PostForm("guard_name")
 	description := ctx.PostForm("description")
 
-	if name == "" || guardName == "" {
+	if name == "" {
 		flash := middleware.GetFlashHelper(ctx)
-		flash.Error("Name and guard name are required")
+		flash.Error("Name is required")
 		ctx.Redirect(http.StatusFound, "/admin/permissions/"+permissionID+"/edit")
 		return
 	}
 
 	// Update permission through service
-	err := c.rolePermissionService.UpdatePermission(permissionID, name, guardName, description)
+	_, err := c.rolePermissionService.UpdatePermission(permissionID, name, description)
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to update permission: " + err.Error())
@@ -655,16 +653,15 @@ func (c *AdminController) ShowTenantUsers(ctx *gin.Context) {
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Error("Failed to load tenant users")
-		users = []interface{}{}
+		users = []models.User{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.tenants.users", gin.H{
-		"title":           "Users in " + tenant.Name,
+		"title":           "Tenant Users: " + tenant.Name,
 		"CSRFToken":       ctx.GetString("csrf_token"),
 		"IsAuthenticated": true,
 		"tenant":          tenant,
 		"users":           users,
-		"roles":           []string{"owner", "admin", "member", "viewer"},
 	})
 }
 
@@ -752,45 +749,21 @@ func (c *AdminController) RemoveUserFromTenant(ctx *gin.Context) {
 // USER MANAGEMENT
 // ============================================================================
 
-// ShowUsers displays all users
+// ShowUsers displays the user management page
 func (c *AdminController) ShowUsers(ctx *gin.Context) {
-	// Get filter parameters
-	search := ctx.Query("search")
-	status := ctx.Query("status")
-	verification := ctx.Query("verification")
-	role := ctx.Query("role")
-	tenant := ctx.Query("tenant")
+	page := 1
+	perPage := 20
 
-	// Get users with filters (this would need to be implemented in user service)
-	users := []interface{}{} // Placeholder
-
-	// Get statistics
-	stats := map[string]interface{}{
-		"total_users":     100,
-		"active_users":    85,
-		"verified_users":  75,
-		"new_users_month": 12,
-	}
-
-	// Get roles and tenants for filters
-	roles, err := c.rolePermissionService.GetAllRoles()
-	if err != nil {
-		roles = []interface{}{}
-	}
-
-	tenants, err := c.tenantService.GetAllTenants()
-	if err != nil {
-		tenants = []interface{}{}
-	}
+	// Use pagination to get users (this is a placeholder - you'd need to implement GetUsersWithPagination in a service)
+	users := []models.User{} // Placeholder - replace with actual service call when available
 
 	ctx.HTML(http.StatusOK, "admin.users.index", gin.H{
 		"title":           "User Management",
 		"CSRFToken":       ctx.GetString("csrf_token"),
 		"IsAuthenticated": true,
 		"users":           users,
-		"stats":           stats,
-		"roles":           roles,
-		"tenants":         tenants,
+		"currentPage":     page,
+		"perPage":         perPage,
 	})
 }
 
@@ -798,43 +771,49 @@ func (c *AdminController) ShowUsers(ctx *gin.Context) {
 func (c *AdminController) ShowUser(ctx *gin.Context) {
 	userID := ctx.Param("id")
 
-	// Get user details (this would need to be implemented)
-	user := map[string]interface{}{
-		"ID":    userID,
-		"Name":  "John Doe",
-		"Email": "john@example.com",
-		// ... other user fields
+	// Get user profile from auth service
+	profile, err := c.authService.GetProfile(userID)
+	if err != nil {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("User not found")
+		ctx.Redirect(http.StatusFound, "/admin/users")
+		return
 	}
 
-	// Get user statistics
-	stats := map[string]interface{}{
-		"login_count": 45,
+	// Get user roles
+	roles, err := c.rolePermissionService.GetUserRoles(userID)
+	if err != nil {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Warning("Failed to load user roles")
+		roles = []models.Role{}
 	}
 
-	// Get recent activities
-	recentActivities := []interface{}{} // Placeholder
+	// Get user permissions
+	permissions, err := c.rolePermissionService.GetUserPermissions(userID)
+	if err != nil {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Warning("Failed to load user permissions")
+		permissions = []models.Permission{}
+	}
 
 	ctx.HTML(http.StatusOK, "admin.users.show", gin.H{
-		"title":             "User Details",
-		"CSRFToken":         ctx.GetString("csrf_token"),
-		"IsAuthenticated":   true,
-		"user":              user,
-		"stats":             stats,
-		"recent_activities": recentActivities,
+		"title":           "User: " + profile.User.Name,
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"user":            profile.User,
+		"roles":           roles,
+		"permissions":     permissions,
 	})
 }
 
 // ShowCreateUser displays the create user form
 func (c *AdminController) ShowCreateUser(ctx *gin.Context) {
-	// Get roles and tenants for the form
-	roles, err := c.rolePermissionService.GetAllRoles()
+	// Get available roles for assignment
+	roles, err := c.rolePermissionService.GetAllRoles("web")
 	if err != nil {
-		roles = []interface{}{}
-	}
-
-	tenants, err := c.tenantService.GetAllTenants()
-	if err != nil {
-		tenants = []interface{}{}
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Warning("Failed to load roles")
+		roles = []models.Role{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.users.create", gin.H{
@@ -842,7 +821,6 @@ func (c *AdminController) ShowCreateUser(ctx *gin.Context) {
 		"CSRFToken":       ctx.GetString("csrf_token"),
 		"IsAuthenticated": true,
 		"roles":           roles,
-		"tenants":         tenants,
 	})
 }
 
@@ -889,32 +867,38 @@ func (c *AdminController) CreateUser(ctx *gin.Context) {
 func (c *AdminController) ShowEditUser(ctx *gin.Context) {
 	userID := ctx.Param("id")
 
-	// Get user details (this would need to be implemented)
-	user := map[string]interface{}{
-		"ID":    userID,
-		"Name":  "John Doe",
-		"Email": "john@example.com",
-		// ... other user fields
+	// Get user profile
+	profile, err := c.authService.GetProfile(userID)
+	if err != nil {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("User not found")
+		ctx.Redirect(http.StatusFound, "/admin/users")
+		return
 	}
 
-	// Get roles and tenants for the form
-	roles, err := c.rolePermissionService.GetAllRoles()
+	// Get available roles
+	roles, err := c.rolePermissionService.GetAllRoles("web")
 	if err != nil {
-		roles = []interface{}{}
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Warning("Failed to load roles")
+		roles = []models.Role{}
 	}
 
-	tenants, err := c.tenantService.GetAllTenants()
+	// Get user roles
+	userRoles, err := c.rolePermissionService.GetUserRoles(userID)
 	if err != nil {
-		tenants = []interface{}{}
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Warning("Failed to load user roles")
+		userRoles = []models.Role{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.users.edit", gin.H{
-		"title":           "Edit User",
+		"title":           "Edit User: " + profile.User.Name,
 		"CSRFToken":       ctx.GetString("csrf_token"),
 		"IsAuthenticated": true,
-		"user":            user,
+		"user":            profile.User,
 		"roles":           roles,
-		"tenants":         tenants,
+		"userRoles":       userRoles,
 	})
 }
 
