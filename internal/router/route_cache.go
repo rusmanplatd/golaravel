@@ -6,629 +6,754 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
-// RouteCacheManager manages route caching functionality
-type RouteCacheManager struct {
-	router    *Router
-	cacheFile string
-	enabled   bool
-	mutex     sync.RWMutex
+// RouteCache manages route caching for improved performance
+type RouteCache struct {
+	mu           sync.RWMutex
+	cachePath    string
+	cacheFile    string
+	enabled      bool
+	routes       map[string]*CachedRoute
+	patterns     map[string]*CachedPattern
+	middleware   map[string]*CachedMiddleware
+	groups       map[string]*CachedGroup
+	lastModified time.Time
+	logger       logger.Logger
+	checksums    map[string]string
+	stats        *RouteCacheStats
 }
 
-// CachedRouteData represents cached route information
-type CachedRouteData struct {
-	Routes      []CachedRouteInfo `json:"routes"`
-	NamedRoutes map[string]int    `json:"named_routes"`
-	Compiled    []CompiledRoute   `json:"compiled"`
-	GeneratedAt time.Time         `json:"generated_at"`
-	Hash        string            `json:"hash"`
-	Version     string            `json:"version"`
-}
-
-// CachedRouteInfo represents cached route information
-type CachedRouteInfo struct {
+// CachedRoute represents a cached route
+type CachedRoute struct {
 	Method      string                 `json:"method"`
 	Path        string                 `json:"path"`
-	Name        string                 `json:"name"`
-	Action      string                 `json:"action"`
+	Pattern     string                 `json:"pattern"`
+	Handler     string                 `json:"handler"`
 	Middleware  []string               `json:"middleware"`
+	Name        string                 `json:"name"`
+	Domain      string                 `json:"domain"`
+	Prefix      string                 `json:"prefix"`
 	Parameters  []string               `json:"parameters"`
 	Constraints map[string]string      `json:"constraints"`
-	Defaults    map[string]interface{} `json:"defaults"`
-	Domain      string                 `json:"domain"`
-	Secure      bool                   `json:"secure"`
+	Defaults    map[string]string      `json:"defaults"`
+	Metadata    map[string]interface{} `json:"metadata"`
+	CachedAt    time.Time              `json:"cached_at"`
+	Checksum    string                 `json:"checksum"`
 }
 
-// CompiledRoute represents a compiled route pattern
-type CompiledRoute struct {
-	Pattern    string   `json:"pattern"`
-	Keys       []string `json:"keys"`
-	Methods    []string `json:"methods"`
-	RouteIndex int      `json:"route_index"`
+// CachedPattern represents a cached route pattern
+type CachedPattern struct {
+	Pattern     string            `json:"pattern"`
+	Regex       string            `json:"regex"`
+	Parameters  []string          `json:"parameters"`
+	Constraints map[string]string `json:"constraints"`
+	Compiled    bool              `json:"compiled"`
+	CachedAt    time.Time         `json:"cached_at"`
 }
 
-// NewRouteCacheManager creates a new route cache manager
-func NewRouteCacheManager(router *Router, cacheFile string) *RouteCacheManager {
-	return &RouteCacheManager{
-		router:    router,
-		cacheFile: cacheFile,
-		enabled:   true,
+// CachedMiddleware represents cached middleware information
+type CachedMiddleware struct {
+	Name       string                 `json:"name"`
+	Handler    string                 `json:"handler"`
+	Priority   int                    `json:"priority"`
+	Global     bool                   `json:"global"`
+	Groups     []string               `json:"groups"`
+	Routes     []string               `json:"routes"`
+	Parameters map[string]interface{} `json:"parameters"`
+	CachedAt   time.Time              `json:"cached_at"`
+}
+
+// CachedGroup represents a cached route group
+type CachedGroup struct {
+	Name        string            `json:"name"`
+	Prefix      string            `json:"prefix"`
+	Domain      string            `json:"domain"`
+	Middleware  []string          `json:"middleware"`
+	Namespace   string            `json:"namespace"`
+	Constraints map[string]string `json:"constraints"`
+	Routes      []string          `json:"routes"`
+	CachedAt    time.Time         `json:"cached_at"`
+}
+
+// RouteCacheConfig represents route cache configuration
+type RouteCacheConfig struct {
+	Enabled         bool          `json:"enabled"`
+	Path            string        `json:"path"`
+	TTL             time.Duration `json:"ttl"`
+	AutoReload      bool          `json:"auto_reload"`
+	CheckChanges    bool          `json:"check_changes"`
+	CompressRoutes  bool          `json:"compress_routes"`
+	CachePatterns   bool          `json:"cache_patterns"`
+	CacheMiddleware bool          `json:"cache_middleware"`
+	DebugMode       bool          `json:"debug_mode"`
+}
+
+// RouteCacheStats represents route cache statistics
+type RouteCacheStats struct {
+	Enabled        bool          `json:"enabled"`
+	Routes         int           `json:"routes"`
+	Patterns       int           `json:"patterns"`
+	Middleware     int           `json:"middleware"`
+	Groups         int           `json:"groups"`
+	Size           int64         `json:"size"`
+	LastGenerated  time.Time     `json:"last_generated"`
+	LastAccessed   time.Time     `json:"last_accessed"`
+	CacheHits      int64         `json:"cache_hits"`
+	CacheMisses    int64         `json:"cache_misses"`
+	GenerationTime time.Duration `json:"generation_time"`
+	AccessCount    int64         `json:"access_count"`
+}
+
+// RouteManifest represents the route cache manifest
+type RouteManifest struct {
+	Version      string                       `json:"version"`
+	GeneratedAt  time.Time                    `json:"generated_at"`
+	Environment  string                       `json:"environment"`
+	Routes       map[string]*CachedRoute      `json:"routes"`
+	Patterns     map[string]*CachedPattern    `json:"patterns"`
+	Middleware   map[string]*CachedMiddleware `json:"middleware"`
+	Groups       map[string]*CachedGroup      `json:"groups"`
+	Stats        *RouteCacheStats             `json:"stats"`
+	Checksum     string                       `json:"checksum"`
+	Dependencies []string                     `json:"dependencies"`
+}
+
+// NewRouteCache creates a new route cache
+func NewRouteCache(config RouteCacheConfig, logger logger.Logger) *RouteCache {
+	cache := &RouteCache{
+		cachePath:  config.Path,
+		cacheFile:  filepath.Join(config.Path, "routes.cache"),
+		enabled:    config.Enabled,
+		routes:     make(map[string]*CachedRoute),
+		patterns:   make(map[string]*CachedPattern),
+		middleware: make(map[string]*CachedMiddleware),
+		groups:     make(map[string]*CachedGroup),
+		logger:     logger,
+		checksums:  make(map[string]string),
+		stats:      &RouteCacheStats{},
 	}
-}
 
-// Enable enables route caching
-func (rcm *RouteCacheManager) Enable() {
-	rcm.mutex.Lock()
-	defer rcm.mutex.Unlock()
-	rcm.enabled = true
-}
+	// Set default configuration
+	if cache.cachePath == "" {
+		cache.cachePath = "storage/cache/routes"
+	}
+	cache.cacheFile = filepath.Join(cache.cachePath, "routes.cache")
 
-// Disable disables route caching
-func (rcm *RouteCacheManager) Disable() {
-	rcm.mutex.Lock()
-	defer rcm.mutex.Unlock()
-	rcm.enabled = false
+	// Ensure cache directory exists
+	if err := os.MkdirAll(cache.cachePath, 0755); err != nil {
+		logger.Warn("Failed to create route cache directory", logger.Any("error", err))
+		cache.enabled = false
+	}
+
+	cache.stats.Enabled = cache.enabled
+
+	return cache
 }
 
 // IsEnabled returns whether route caching is enabled
-func (rcm *RouteCacheManager) IsEnabled() bool {
-	rcm.mutex.RLock()
-	defer rcm.mutex.RUnlock()
-	return rcm.enabled
+func (c *RouteCache) IsEnabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.enabled
 }
 
-// Cache caches all routes to a file
-func (rcm *RouteCacheManager) Cache() error {
-	if !rcm.IsEnabled() {
-		return fmt.Errorf("route caching is disabled")
-	}
-
-	rcm.mutex.Lock()
-	defer rcm.mutex.Unlock()
-
-	// Prepare cached data
-	cachedData := &CachedRouteData{
-		Routes:      make([]CachedRouteInfo, 0, len(rcm.router.routes)),
-		NamedRoutes: make(map[string]int),
-		Compiled:    make([]CompiledRoute, 0, len(rcm.router.routes)),
-		GeneratedAt: time.Now(),
-		Version:     "1.0.0",
-	}
-
-	// Convert routes to cacheable format
-	for i, route := range rcm.router.routes {
-		cachedRoute := CachedRouteInfo{
-			Method:      route.Method,
-			Path:        route.Path,
-			Name:        route.Name,
-			Action:      route.Action,
-			Middleware:  rcm.getMiddlewareNames(route.Middleware),
-			Parameters:  route.Parameters,
-			Constraints: route.Constraints,
-			Defaults:    route.Defaults,
-			Domain:      route.Domain,
-			Secure:      route.Secure,
-		}
-
-		cachedData.Routes = append(cachedData.Routes, cachedRoute)
-
-		// Store named route index
-		if route.Name != "" {
-			cachedData.NamedRoutes[route.Name] = i
-		}
-
-		// Compile route pattern
-		compiled := rcm.compileRoute(route)
-		compiled.RouteIndex = i
-		cachedData.Compiled = append(cachedData.Compiled, compiled)
-	}
-
-	// Generate hash for cache validation
-	cachedData.Hash = rcm.generateHash(cachedData)
-
-	// Create cache directory if it doesn't exist
-	cacheDir := filepath.Dir(rcm.cacheFile)
-	if err := os.MkdirAll(cacheDir, 0755); err != nil {
-		return fmt.Errorf("failed to create cache directory: %w", err)
-	}
-
-	// Write cache file
-	file, err := os.Create(rcm.cacheFile)
-	if err != nil {
-		return fmt.Errorf("failed to create cache file: %w", err)
-	}
-	defer file.Close()
-
-	encoder := json.NewEncoder(file)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(cachedData); err != nil {
-		return fmt.Errorf("failed to encode cache data: %w", err)
-	}
-
-	return nil
+// Enable enables route caching
+func (c *RouteCache) Enable() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.enabled = true
+	c.stats.Enabled = true
 }
 
-// Load loads cached routes from file
-func (rcm *RouteCacheManager) Load() error {
-	if !rcm.IsEnabled() {
-		return fmt.Errorf("route caching is disabled")
-	}
-
-	rcm.mutex.Lock()
-	defer rcm.mutex.Unlock()
-
-	// Check if cache file exists
-	if _, err := os.Stat(rcm.cacheFile); os.IsNotExist(err) {
-		return fmt.Errorf("cache file does not exist: %s", rcm.cacheFile)
-	}
-
-	// Read cache file
-	file, err := os.Open(rcm.cacheFile)
-	if err != nil {
-		return fmt.Errorf("failed to open cache file: %w", err)
-	}
-	defer file.Close()
-
-	var cachedData CachedRouteData
-	decoder := json.NewDecoder(file)
-	if err := decoder.Decode(&cachedData); err != nil {
-		return fmt.Errorf("failed to decode cache data: %w", err)
-	}
-
-	// Validate cache
-	if !rcm.validateCache(&cachedData) {
-		return fmt.Errorf("cache validation failed")
-	}
-
-	// Load routes from cache
-	rcm.router.routes = make([]Route, 0, len(cachedData.Routes))
-	rcm.router.namedRoutes = make(map[string]Route)
-
-	for _, cachedRoute := range cachedData.Routes {
-		route := Route{
-			Method:      cachedRoute.Method,
-			Path:        cachedRoute.Path,
-			Name:        cachedRoute.Name,
-			Action:      cachedRoute.Action,
-			Middleware:  rcm.getMiddlewareFromNames(cachedRoute.Middleware),
-			Parameters:  cachedRoute.Parameters,
-			Constraints: cachedRoute.Constraints,
-			Defaults:    cachedRoute.Defaults,
-			Domain:      cachedRoute.Domain,
-			Secure:      cachedRoute.Secure,
-		}
-
-		// Create a placeholder handler (will be resolved later)
-		route.Handler = rcm.createPlaceholderHandler(route)
-
-		rcm.router.routes = append(rcm.router.routes, route)
-
-		// Store named routes
-		if route.Name != "" {
-			rcm.router.namedRoutes[route.Name] = route
-		}
-
-		// Register with Gin engine
-		rcm.registerRouteWithGin(route)
-	}
-
-	// Load compiled routes
-	for _, compiled := range cachedData.Compiled {
-		if compiled.RouteIndex < len(rcm.router.routes) {
-			route := rcm.router.routes[compiled.RouteIndex]
-			cacheKey := route.Method + ":" + route.Path
-
-			// Compile regex pattern
-			if regex, err := regexp.Compile("^" + compiled.Pattern + "$"); err == nil {
-				rcm.router.routeCache[cacheKey] = CachedRoute{
-					Route:    route,
-					Compiled: regex,
-					Keys:     compiled.Keys,
-				}
-			}
-		}
-	}
-
-	return nil
+// Disable disables route caching
+func (c *RouteCache) Disable() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.enabled = false
+	c.stats.Enabled = false
 }
 
-// Clear clears the route cache
-func (rcm *RouteCacheManager) Clear() error {
-	rcm.mutex.Lock()
-	defer rcm.mutex.Unlock()
-
-	// Remove cache file
-	if err := os.Remove(rcm.cacheFile); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to remove cache file: %w", err)
+// CacheRoute stores a route in cache
+func (c *RouteCache) CacheRoute(method, path, handler string, middleware []string, metadata map[string]interface{}) {
+	if !c.IsEnabled() {
+		return
 	}
 
-	// Clear runtime cache
-	rcm.router.routeCache = make(map[string]CachedRoute)
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	return nil
-}
+	routeKey := fmt.Sprintf("%s:%s", method, path)
 
-// IsCached checks if routes are cached
-func (rcm *RouteCacheManager) IsCached() bool {
-	rcm.mutex.RLock()
-	defer rcm.mutex.RUnlock()
-
-	_, err := os.Stat(rcm.cacheFile)
-	return err == nil
-}
-
-// GetCacheInfo returns information about the cache
-func (rcm *RouteCacheManager) GetCacheInfo() (*CachedRouteData, error) {
-	rcm.mutex.RLock()
-	defer rcm.mutex.RUnlock()
-
-	if !rcm.IsCached() {
-		return nil, fmt.Errorf("routes are not cached")
+	// Create cached route
+	cachedRoute := &CachedRoute{
+		Method:      method,
+		Path:        path,
+		Pattern:     c.generatePattern(path),
+		Handler:     handler,
+		Middleware:  middleware,
+		Parameters:  c.extractParameters(path),
+		Constraints: make(map[string]string),
+		Defaults:    make(map[string]string),
+		Metadata:    metadata,
+		CachedAt:    time.Now(),
 	}
 
-	file, err := os.Open(rcm.cacheFile)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open cache file: %w", err)
-	}
-	defer file.Close()
+	// Calculate checksum
+	cachedRoute.Checksum = c.calculateRouteChecksum(cachedRoute)
 
-	var cachedData CachedRouteData
-	decoder := json.NewDecoder(file)
-	if err := decoder.Decode(&cachedData); err != nil {
-		return nil, fmt.Errorf("failed to decode cache data: %w", err)
-	}
+	c.routes[routeKey] = cachedRoute
+	c.checksums[routeKey] = cachedRoute.Checksum
+	c.stats.Routes = len(c.routes)
 
-	return &cachedData, nil
+	c.logger.Debug("Route cached",
+		logger.String("method", method),
+		logger.String("path", path),
+		logger.String("handler", handler),
+		logger.String("checksum", cachedRoute.Checksum))
 }
 
-// compileRoute compiles a route pattern for caching
-func (rcm *RouteCacheManager) compileRoute(route Route) CompiledRoute {
-	pattern := route.Path
-	keys := route.Parameters
-
-	// Apply constraints
-	for param, constraint := range route.Constraints {
-		placeholder := ":" + param
-		pattern = strings.Replace(pattern, placeholder, "("+constraint+")", 1)
+// CachePattern stores a route pattern in cache
+func (c *RouteCache) CachePattern(pattern, regex string, parameters []string, constraints map[string]string) {
+	if !c.IsEnabled() {
+		return
 	}
 
-	// Apply global constraints
-	if globalConstraints, exists := rcm.router.paramConstraints["global"]; exists {
-		for param, constraint := range globalConstraints {
-			placeholder := ":" + param
-			if !strings.Contains(pattern, "(") || strings.Contains(pattern, placeholder) {
-				pattern = strings.Replace(pattern, placeholder, "("+constraint+")", 1)
-			}
-		}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	cachedPattern := &CachedPattern{
+		Pattern:     pattern,
+		Regex:       regex,
+		Parameters:  parameters,
+		Constraints: constraints,
+		Compiled:    true,
+		CachedAt:    time.Now(),
 	}
 
-	// Default parameter pattern
-	pattern = regexp.MustCompile(`:[^/]+`).ReplaceAllString(pattern, `([^/]+)`)
+	c.patterns[pattern] = cachedPattern
+	c.stats.Patterns = len(c.patterns)
 
-	return CompiledRoute{
-		Pattern:    pattern,
-		Keys:       keys,
-		Methods:    []string{route.Method},
-		RouteIndex: 0, // Will be set by caller
-	}
+	c.logger.Debug("Pattern cached",
+		logger.String("pattern", pattern),
+		logger.String("regex", regex))
 }
 
-// generateHash generates a hash for cache validation
-func (rcm *RouteCacheManager) generateHash(data *CachedRouteData) string {
-	// Create a deterministic representation of the routes
-	var hashData []string
-
-	// Sort routes by method and path for consistent hashing
-	sortedRoutes := make([]CachedRouteInfo, len(data.Routes))
-	copy(sortedRoutes, data.Routes)
-	sort.Slice(sortedRoutes, func(i, j int) bool {
-		if sortedRoutes[i].Method != sortedRoutes[j].Method {
-			return sortedRoutes[i].Method < sortedRoutes[j].Method
-		}
-		return sortedRoutes[i].Path < sortedRoutes[j].Path
-	})
-
-	for _, route := range sortedRoutes {
-		hashData = append(hashData, fmt.Sprintf("%s:%s:%s:%s",
-			route.Method, route.Path, route.Name, route.Action))
+// CacheMiddleware stores middleware information in cache
+func (c *RouteCache) CacheMiddleware(name, handler string, priority int, global bool, groups []string) {
+	if !c.IsEnabled() {
+		return
 	}
 
-	// Generate MD5 hash
-	hash := md5.Sum([]byte(strings.Join(hashData, "|")))
-	return fmt.Sprintf("%x", hash)
-}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-// validateCache validates the cached data
-func (rcm *RouteCacheManager) validateCache(data *CachedRouteData) bool {
-	// Check version compatibility
-	if data.Version != "1.0.0" {
-		return false
+	cachedMiddleware := &CachedMiddleware{
+		Name:       name,
+		Handler:    handler,
+		Priority:   priority,
+		Global:     global,
+		Groups:     groups,
+		Routes:     []string{},
+		Parameters: make(map[string]interface{}),
+		CachedAt:   time.Now(),
 	}
 
-	// Check if cache is too old (optional)
-	if time.Since(data.GeneratedAt) > 24*time.Hour {
-		return false
+	c.middleware[name] = cachedMiddleware
+	c.stats.Middleware = len(c.middleware)
+
+	c.logger.Debug("Middleware cached",
+		logger.String("name", name),
+		logger.String("handler", handler),
+		logger.Int("priority", priority))
+}
+
+// CacheGroup stores route group information in cache
+func (c *RouteCache) CacheGroup(name, prefix, domain string, middleware []string, namespace string, constraints map[string]string) {
+	if !c.IsEnabled() {
+		return
 	}
 
-	// Validate hash (simplified validation)
-	expectedHash := rcm.generateHash(data)
-	return data.Hash == expectedHash
-}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-// getMiddlewareNames extracts middleware names from handlers
-func (rcm *RouteCacheManager) getMiddlewareNames(middleware []gin.HandlerFunc) []string {
-	// This is a simplified implementation
-	// In a real implementation, you'd need to map handlers to names
-	var names []string
-	for range middleware {
-		names = append(names, "middleware") // Placeholder
-	}
-	return names
-}
-
-// getMiddlewareFromNames resolves middleware handlers from names
-func (rcm *RouteCacheManager) getMiddlewareFromNames(names []string) []gin.HandlerFunc {
-	// This is a simplified implementation
-	// In a real implementation, you'd resolve names to actual handlers
-	var handlers []gin.HandlerFunc
-	for _, name := range names {
-		if handler := rcm.router.GetRouteMiddleware(name); handler != nil {
-			handlers = append(handlers, handler)
-		}
-	}
-	return handlers
-}
-
-// createPlaceholderHandler creates a placeholder handler for cached routes
-func (rcm *RouteCacheManager) createPlaceholderHandler(route Route) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// This would be resolved to the actual controller method
-		// For now, return a placeholder response
-		c.JSON(200, gin.H{
-			"message": "Route loaded from cache",
-			"route":   route.Name,
-			"action":  route.Action,
-		})
-	}
-}
-
-// registerRouteWithGin registers a route with the Gin engine
-func (rcm *RouteCacheManager) registerRouteWithGin(route Route) {
-	handlers := append(route.Middleware, route.Handler)
-
-	switch route.Method {
-	case "GET":
-		rcm.router.engine.GET(route.Path, handlers...)
-	case "POST":
-		rcm.router.engine.POST(route.Path, handlers...)
-	case "PUT":
-		rcm.router.engine.PUT(route.Path, handlers...)
-	case "PATCH":
-		rcm.router.engine.PATCH(route.Path, handlers...)
-	case "DELETE":
-		rcm.router.engine.DELETE(route.Path, handlers...)
-	case "OPTIONS":
-		rcm.router.engine.OPTIONS(route.Path, handlers...)
-	case "HEAD":
-		rcm.router.engine.HEAD(route.Path, handlers...)
-	}
-}
-
-// RouteListCommand provides route listing functionality
-type RouteListCommand struct {
-	router *Router
-}
-
-// NewRouteListCommand creates a new route list command
-func NewRouteListCommand(router *Router) *RouteListCommand {
-	return &RouteListCommand{router: router}
-}
-
-// ListRoutes returns a formatted list of all routes
-func (rlc *RouteListCommand) ListRoutes(options RouteListOptions) []RouteListItem {
-	var items []RouteListItem
-
-	for _, route := range rlc.router.routes {
-		// Apply filters
-		if options.Method != "" && route.Method != strings.ToUpper(options.Method) {
-			continue
-		}
-		if options.Path != "" && !strings.Contains(route.Path, options.Path) {
-			continue
-		}
-		if options.Name != "" && !strings.Contains(route.Name, options.Name) {
-			continue
-		}
-
-		item := RouteListItem{
-			Method:      route.Method,
-			Path:        route.Path,
-			Name:        route.Name,
-			Action:      route.Action,
-			Middleware:  rlc.getMiddlewareList(route.Middleware),
-			Parameters:  route.Parameters,
-			Constraints: route.Constraints,
-			Domain:      route.Domain,
-			Secure:      route.Secure,
-		}
-
-		items = append(items, item)
+	cachedGroup := &CachedGroup{
+		Name:        name,
+		Prefix:      prefix,
+		Domain:      domain,
+		Middleware:  middleware,
+		Namespace:   namespace,
+		Constraints: constraints,
+		Routes:      []string{},
+		CachedAt:    time.Now(),
 	}
 
-	// Sort routes
-	sort.Slice(items, func(i, j int) bool {
-		if items[i].Method != items[j].Method {
-			return items[i].Method < items[j].Method
-		}
-		return items[i].Path < items[j].Path
-	})
+	c.groups[name] = cachedGroup
+	c.stats.Groups = len(c.groups)
 
-	return items
+	c.logger.Debug("Group cached",
+		logger.String("name", name),
+		logger.String("prefix", prefix),
+		logger.String("domain", domain))
 }
 
-// RouteListOptions provides options for route listing
-type RouteListOptions struct {
-	Method string
-	Path   string
-	Name   string
-	Domain string
-	Secure bool
-}
-
-// RouteListItem represents a route in the list
-type RouteListItem struct {
-	Method      string            `json:"method"`
-	Path        string            `json:"path"`
-	Name        string            `json:"name"`
-	Action      string            `json:"action"`
-	Middleware  []string          `json:"middleware"`
-	Parameters  []string          `json:"parameters"`
-	Constraints map[string]string `json:"constraints"`
-	Domain      string            `json:"domain"`
-	Secure      bool              `json:"secure"`
-}
-
-// getMiddlewareList gets a list of middleware names
-func (rlc *RouteListCommand) getMiddlewareList(middleware []gin.HandlerFunc) []string {
-	// This is a simplified implementation
-	// In a real implementation, you'd need to map handlers to names
-	var names []string
-	for range middleware {
-		names = append(names, "middleware") // Placeholder
-	}
-	return names
-}
-
-// RouteMatchingEngine provides advanced route matching
-type RouteMatchingEngine struct {
-	router *Router
-	cache  map[string]*MatchedRoute
-	mutex  sync.RWMutex
-}
-
-// MatchedRoute represents a matched route
-type MatchedRoute struct {
-	Route      Route
-	Parameters map[string]string
-	Score      int
-}
-
-// NewRouteMatchingEngine creates a new route matching engine
-func NewRouteMatchingEngine(router *Router) *RouteMatchingEngine {
-	return &RouteMatchingEngine{
-		router: router,
-		cache:  make(map[string]*MatchedRoute),
-	}
-}
-
-// Match finds the best matching route for a request
-func (rme *RouteMatchingEngine) Match(method, path string) (*MatchedRoute, error) {
-	cacheKey := method + ":" + path
-
-	// Check cache first
-	rme.mutex.RLock()
-	if cached, exists := rme.cache[cacheKey]; exists {
-		rme.mutex.RUnlock()
-		return cached, nil
-	}
-	rme.mutex.RUnlock()
-
-	// Find matching routes
-	var candidates []*MatchedRoute
-
-	for _, route := range rme.router.routes {
-		if route.Method != method {
-			continue
-		}
-
-		if matched := rme.matchRoute(route, path); matched != nil {
-			candidates = append(candidates, matched)
-		}
+// GetRoute retrieves a cached route
+func (c *RouteCache) GetRoute(method, path string) (*CachedRoute, bool) {
+	if !c.IsEnabled() {
+		return nil, false
 	}
 
-	if len(candidates) == 0 {
-		return nil, fmt.Errorf("no matching route found")
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	routeKey := fmt.Sprintf("%s:%s", method, path)
+	route, exists := c.routes[routeKey]
+
+	if exists {
+		c.stats.CacheHits++
+		c.stats.AccessCount++
+		c.stats.LastAccessed = time.Now()
+	} else {
+		c.stats.CacheMisses++
 	}
 
-	// Sort by score (higher is better)
-	sort.Slice(candidates, func(i, j int) bool {
-		return candidates[i].Score > candidates[j].Score
-	})
-
-	best := candidates[0]
-
-	// Cache the result
-	rme.mutex.Lock()
-	rme.cache[cacheKey] = best
-	rme.mutex.Unlock()
-
-	return best, nil
+	return route, exists
 }
 
-// matchRoute matches a single route against a path
-func (rme *RouteMatchingEngine) matchRoute(route Route, path string) *MatchedRoute {
-	// Use cached compiled route if available
-	cacheKey := route.Method + ":" + route.Path
-	if cached, exists := rme.router.routeCache[cacheKey]; exists {
-		matches := cached.Compiled.FindStringSubmatch(path)
-		if matches != nil {
-			parameters := make(map[string]string)
-			for i, key := range cached.Keys {
-				if i+1 < len(matches) {
-					parameters[key] = matches[i+1]
-				}
-			}
+// GetPattern retrieves a cached pattern
+func (c *RouteCache) GetPattern(pattern string) (*CachedPattern, bool) {
+	if !c.IsEnabled() {
+		return nil, false
+	}
 
-			return &MatchedRoute{
-				Route:      route,
-				Parameters: parameters,
-				Score:      rme.calculateScore(route, path),
-			}
-		}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	cachedPattern, exists := c.patterns[pattern]
+	return cachedPattern, exists
+}
+
+// GetMiddleware retrieves cached middleware
+func (c *RouteCache) GetMiddleware(name string) (*CachedMiddleware, bool) {
+	if !c.IsEnabled() {
+		return nil, false
+	}
+
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	middleware, exists := c.middleware[name]
+	return middleware, exists
+}
+
+// GetGroup retrieves a cached group
+func (c *RouteCache) GetGroup(name string) (*CachedGroup, bool) {
+	if !c.IsEnabled() {
+		return nil, false
+	}
+
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	group, exists := c.groups[name]
+	return group, exists
+}
+
+// GetAllRoutes returns all cached routes
+func (c *RouteCache) GetAllRoutes() map[string]*CachedRoute {
+	if !c.IsEnabled() {
+		return make(map[string]*CachedRoute)
+	}
+
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	// Create a copy to avoid race conditions
+	routes := make(map[string]*CachedRoute)
+	for k, v := range c.routes {
+		routes[k] = v
+	}
+
+	return routes
+}
+
+// Clear clears all cached routes
+func (c *RouteCache) Clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.routes = make(map[string]*CachedRoute)
+	c.patterns = make(map[string]*CachedPattern)
+	c.middleware = make(map[string]*CachedMiddleware)
+	c.groups = make(map[string]*CachedGroup)
+	c.checksums = make(map[string]string)
+	c.lastModified = time.Time{}
+
+	// Reset stats
+	c.stats.Routes = 0
+	c.stats.Patterns = 0
+	c.stats.Middleware = 0
+	c.stats.Groups = 0
+	c.stats.Size = 0
+	c.stats.CacheHits = 0
+	c.stats.CacheMisses = 0
+	c.stats.AccessCount = 0
+
+	c.logger.Info("Route cache cleared")
+}
+
+// Save saves the route cache to disk
+func (c *RouteCache) Save() error {
+	if !c.IsEnabled() {
 		return nil
 	}
 
-	// Fallback to simple matching
-	if route.Path == path {
-		return &MatchedRoute{
-			Route:      route,
-			Parameters: make(map[string]string),
-			Score:      100, // Exact match gets highest score
+	startTime := time.Now()
+
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	// Create route manifest
+	manifest := &RouteManifest{
+		Version:      "1.0",
+		GeneratedAt:  time.Now(),
+		Environment:  os.Getenv("APP_ENV"),
+		Routes:       c.routes,
+		Patterns:     c.patterns,
+		Middleware:   c.middleware,
+		Groups:       c.groups,
+		Stats:        c.stats,
+		Dependencies: c.getDependencies(),
+	}
+
+	// Calculate manifest checksum
+	manifest.Checksum = c.calculateManifestChecksum(manifest)
+
+	// Marshal to JSON
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to marshal route cache: %w", err)
+	}
+
+	// Write to file
+	if err := os.WriteFile(c.cacheFile, data, 0644); err != nil {
+		return fmt.Errorf("failed to write route cache file: %w", err)
+	}
+
+	// Update stats
+	c.stats.Size = int64(len(data))
+	c.stats.LastGenerated = time.Now()
+	c.stats.GenerationTime = time.Since(startTime)
+
+	c.logger.Info("Route cache saved",
+		logger.String("file", c.cacheFile),
+		logger.Int("routes", len(c.routes)),
+		logger.Int("patterns", len(c.patterns)),
+		logger.Int("middleware", len(c.middleware)),
+		logger.Int("groups", len(c.groups)),
+		logger.Int64("size", c.stats.Size),
+		logger.Duration("generation_time", c.stats.GenerationTime))
+
+	return nil
+}
+
+// Load loads the route cache from disk
+func (c *RouteCache) Load() error {
+	if !c.IsEnabled() {
+		return nil
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	// Check if cache file exists
+	if _, err := os.Stat(c.cacheFile); os.IsNotExist(err) {
+		c.logger.Debug("No route cache file found, starting fresh")
+		return nil
+	}
+
+	// Read cache file
+	data, err := os.ReadFile(c.cacheFile)
+	if err != nil {
+		return fmt.Errorf("failed to read route cache file: %w", err)
+	}
+
+	// Parse route manifest
+	var manifest RouteManifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return fmt.Errorf("failed to parse route cache manifest: %w", err)
+	}
+
+	// Validate cache integrity
+	if !c.validateCacheIntegrity(&manifest) {
+		c.logger.Warn("Route cache integrity validation failed, clearing cache")
+		c.Clear()
+		return nil
+	}
+
+	// Load cached data
+	c.routes = manifest.Routes
+	c.patterns = manifest.Patterns
+	c.middleware = manifest.Middleware
+	c.groups = manifest.Groups
+	c.stats = manifest.Stats
+	c.lastModified = manifest.GeneratedAt
+
+	// Rebuild checksums
+	c.checksums = make(map[string]string)
+	for key, route := range c.routes {
+		c.checksums[key] = route.Checksum
+	}
+
+	c.logger.Info("Route cache loaded",
+		logger.String("file", c.cacheFile),
+		logger.Int("routes", len(c.routes)),
+		logger.Int("patterns", len(c.patterns)),
+		logger.Int("middleware", len(c.middleware)),
+		logger.Int("groups", len(c.groups)),
+		logger.Time("generated_at", manifest.GeneratedAt))
+
+	return nil
+}
+
+// GetStats returns cache statistics
+func (c *RouteCache) GetStats() *RouteCacheStats {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	// Create a copy to avoid race conditions
+	stats := *c.stats
+	return &stats
+}
+
+// BuildFromGinEngine builds route cache from a Gin engine
+func (c *RouteCache) BuildFromGinEngine(engine *gin.Engine) error {
+	if !c.IsEnabled() {
+		return nil
+	}
+
+	c.logger.Info("Building route cache from Gin engine")
+
+	// Clear existing cache
+	c.Clear()
+
+	// Get routes from Gin engine
+	routes := engine.Routes()
+
+	for _, route := range routes {
+		// Cache the route
+		c.CacheRoute(
+			route.Method,
+			route.Path,
+			route.Handler,
+			[]string{}, // Gin doesn't expose middleware names directly
+			map[string]interface{}{
+				"gin_route": true,
+			},
+		)
+	}
+
+	c.logger.Info("Route cache built from Gin engine",
+		logger.Int("routes", len(routes)))
+
+	return nil
+}
+
+// Helper methods
+
+func (c *RouteCache) generatePattern(path string) string {
+	// Convert path parameters to regex pattern
+	pattern := path
+
+	// Replace :param with regex pattern
+	pattern = strings.ReplaceAll(pattern, ":", "([^/]+)")
+
+	// Replace *param with regex pattern
+	pattern = strings.ReplaceAll(pattern, "*", "(.*)")
+
+	return "^" + pattern + "$"
+}
+
+func (c *RouteCache) extractParameters(path string) []string {
+	var parameters []string
+
+	parts := strings.Split(path, "/")
+	for _, part := range parts {
+		if strings.HasPrefix(part, ":") {
+			parameters = append(parameters, strings.TrimPrefix(part, ":"))
+		} else if strings.HasPrefix(part, "*") {
+			parameters = append(parameters, strings.TrimPrefix(part, "*"))
+		}
+	}
+
+	return parameters
+}
+
+func (c *RouteCache) calculateRouteChecksum(route *CachedRoute) string {
+	data, err := json.Marshal(route)
+	if err != nil {
+		return ""
+	}
+
+	hash := md5.New()
+	hash.Write(data)
+	return fmt.Sprintf("%x", hash.Sum(nil))
+}
+
+func (c *RouteCache) calculateManifestChecksum(manifest *RouteManifest) string {
+	// Create a copy without the checksum field for calculation
+	temp := *manifest
+	temp.Checksum = ""
+
+	data, err := json.Marshal(temp)
+	if err != nil {
+		return ""
+	}
+
+	hash := md5.New()
+	hash.Write(data)
+	return fmt.Sprintf("%x", hash.Sum(nil))
+}
+
+func (c *RouteCache) validateCacheIntegrity(manifest *RouteManifest) bool {
+	// Check manifest version
+	if manifest.Version != "1.0" {
+		return false
+	}
+
+	// Check environment
+	currentEnv := os.Getenv("APP_ENV")
+	if manifest.Environment != currentEnv {
+		c.logger.Debug("Environment changed",
+			logger.String("cached", manifest.Environment),
+			logger.String("current", currentEnv))
+		return false
+	}
+
+	// Validate manifest checksum
+	expectedChecksum := c.calculateManifestChecksum(manifest)
+	if manifest.Checksum != expectedChecksum {
+		c.logger.Debug("Manifest checksum mismatch",
+			logger.String("expected", expectedChecksum),
+			logger.String("actual", manifest.Checksum))
+		return false
+	}
+
+	return true
+}
+
+func (c *RouteCache) getDependencies() []string {
+	// Return list of files that routes depend on
+	return []string{
+		"routes/web.go",
+		"routes/api.go",
+		"routes/auth.go",
+		"routes/tenant.go",
+		"routes/example.go",
+	}
+}
+
+// RouteCacheManager manages multiple route caches
+type RouteCacheManager struct {
+	caches map[string]*RouteCache
+	mu     sync.RWMutex
+	logger logger.Logger
+}
+
+// NewRouteCacheManager creates a new route cache manager
+func NewRouteCacheManager(logger logger.Logger) *RouteCacheManager {
+	return &RouteCacheManager{
+		caches: make(map[string]*RouteCache),
+		logger: logger,
+	}
+}
+
+// GetCache returns a named cache instance
+func (m *RouteCacheManager) GetCache(name string, config RouteCacheConfig) *RouteCache {
+	m.mu.RLock()
+	cache, exists := m.caches[name]
+	m.mu.RUnlock()
+
+	if exists {
+		return cache
+	}
+
+	// Create new cache
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	// Double-check after acquiring write lock
+	if cache, exists := m.caches[name]; exists {
+		return cache
+	}
+
+	cache = NewRouteCache(config, m.logger)
+	m.caches[name] = cache
+
+	return cache
+}
+
+// ClearAll clears all caches
+func (m *RouteCacheManager) ClearAll() {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	for name, cache := range m.caches {
+		cache.Clear()
+		m.logger.Info("Route cache cleared", logger.String("name", name))
+	}
+}
+
+// SaveAll saves all caches
+func (m *RouteCacheManager) SaveAll() error {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	for name, cache := range m.caches {
+		if err := cache.Save(); err != nil {
+			m.logger.Error("Failed to save route cache",
+				logger.String("name", name),
+				logger.Any("error", err))
+			return err
 		}
 	}
 
 	return nil
 }
 
-// calculateScore calculates a matching score for a route
-func (rme *RouteMatchingEngine) calculateScore(route Route, path string) int {
-	score := 0
+// LoadAll loads all caches
+func (m *RouteCacheManager) LoadAll() error {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 
-	// Exact match gets highest score
-	if route.Path == path {
-		score += 100
+	for name, cache := range m.caches {
+		if err := cache.Load(); err != nil {
+			m.logger.Error("Failed to load route cache",
+				logger.String("name", name),
+				logger.Any("error", err))
+			return err
+		}
 	}
 
-	// Fewer parameters get higher score
-	score += (10 - len(route.Parameters))
-
-	// Constraints increase score
-	score += len(route.Constraints)
-
-	return score
+	return nil
 }
 
-// ClearCache clears the matching cache
-func (rme *RouteMatchingEngine) ClearCache() {
-	rme.mutex.Lock()
-	defer rme.mutex.Unlock()
-	rme.cache = make(map[string]*MatchedRoute)
+// GetAllStats returns statistics for all caches
+func (m *RouteCacheManager) GetAllStats() map[string]*RouteCacheStats {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	stats := make(map[string]*RouteCacheStats)
+
+	for name, cache := range m.caches {
+		stats[name] = cache.GetStats()
+	}
+
+	return stats
 }
