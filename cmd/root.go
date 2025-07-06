@@ -27,7 +27,7 @@ func init() {
 	// Add global flags
 	rootCmd.PersistentFlags().BoolP("verbose", "v", false, "verbose output")
 	rootCmd.PersistentFlags().StringP("env", "e", "", "environment file to load")
-	
+
 	// Add commands
 	rootCmd.AddCommand(serveCmd)
 	rootCmd.AddCommand(migrateCmd)
@@ -36,6 +36,9 @@ func init() {
 	rootCmd.AddCommand(routeCmd)
 	rootCmd.AddCommand(configCmd)
 	rootCmd.AddCommand(keyCmd)
+	rootCmd.AddCommand(cacheCmd)
+	rootCmd.AddCommand(queueCmd)
+	rootCmd.AddCommand(dbCmd)
 }
 
 // getVerbose returns whether verbose mode is enabled
@@ -74,4 +77,4 @@ func printWarning(message string) {
 func checkFileExists(filename string) bool {
 	_, err := os.Stat(filename)
 	return !os.IsNotExist(err)
-} 
+}
