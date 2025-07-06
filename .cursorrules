@@ -111,8 +111,6 @@ This is a Go framework inspired by Laravel's architecture, providing MVC pattern
 - Use database migrations for schema changes
 - Implement connection pooling
 - Use transactions for multi-step operations
-- **Cursor-based Pagination**: Use cursor-based pagination instead of offset-based for better performance
-- **ULID Ordering**: Leverage ULID's lexicographic ordering for efficient cursor pagination
 - **Audit Trail**: Automatically track who created/updated records
 
 ### Configuration
