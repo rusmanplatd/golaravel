@@ -11,7 +11,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/repositories"
 	"github.com/rusman-plat-d/golaravel/internal/database"
-	"github.com/rusman-plat-d/golaravel/pkg/logger"
+	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
 // UserServiceInterface defines user service methods
@@ -106,7 +106,7 @@ func (s *UserService) Register(req *RegisterRequest) (*models.User, error) {
 		return nil, s.HandleError(err, "failed to create user")
 	}
 
-	s.LogInfo("User registered successfully: %s", user.Email)
+	s.LogInfo("User registered successfully", logger.String("email", user.Email))
 	return user, nil
 }
 
@@ -138,10 +138,10 @@ func (s *UserService) Login(req *LoginRequest) (*models.User, error) {
 
 	// Update last login
 	if err := s.userRepo.UpdateLastLogin(user.ID); err != nil {
-		s.LogWarning("Failed to update last login for user %s: %v", user.ID, err)
+		s.LogWarning("Failed to update last login for user", logger.String("user_id", user.ID), logger.ErrorField(err))
 	}
 
-	s.LogInfo("User logged in successfully: %s", user.Email)
+	s.LogInfo("User logged in successfully", logger.String("email", user.Email))
 	return user, nil
 }
 
@@ -210,7 +210,7 @@ func (s *UserService) UpdateUser(userID string, req *UpdateUserRequest) (*models
 		return nil, s.HandleError(err, "failed to update user")
 	}
 
-	s.LogInfo("User updated successfully: %s", user.Email)
+	s.LogInfo("User updated successfully", logger.String("email", user.Email))
 	return user, nil
 }
 
@@ -242,7 +242,7 @@ func (s *UserService) ChangePassword(userID string, req *ChangePasswordRequest) 
 		return s.HandleError(err, "failed to update user password")
 	}
 
-	s.LogInfo("Password changed successfully for user: %s", user.Email)
+	s.LogInfo("Password changed successfully for user", logger.String("email", user.Email))
 	return nil
 }
 
@@ -252,7 +252,7 @@ func (s *UserService) ActivateUser(userID string) error {
 		return s.HandleError(err, "failed to activate user")
 	}
 
-	s.LogInfo("User activated successfully: %s", userID)
+	s.LogInfo("User activated successfully", logger.String("user_id", userID))
 	return nil
 }
 

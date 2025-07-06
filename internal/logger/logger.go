@@ -48,6 +48,20 @@ type Logger interface {
 	Channel(name string) Logger
 	Stack(channels ...string) Logger
 
+	// Laravel-like convenience methods
+	Write(level LogLevel, msg string, context map[string]interface{})
+	Listen(callback func(LogEntry))
+
+	// Performance logging
+	Profile(name string) func() // Returns a function to call when done
+
+	// Deprecation logging
+	Deprecation(msg string, fields ...Field)
+
+	// Conditional logging
+	When(condition bool) ConditionalLogger
+	Unless(condition bool) ConditionalLogger
+
 	// Sync flushes any buffered log entries
 	Sync() error
 }
@@ -103,27 +117,108 @@ func Any(key string, value interface{}) Field {
 	return Field{Key: key, Value: value}
 }
 
+// LogEntry represents a log entry for listeners
+type LogEntry struct {
+	Level     LogLevel
+	Message   string
+	Fields    []Field
+	Context   map[string]interface{}
+	Timestamp time.Time
+	Channel   string
+}
+
+// ConditionalLogger allows conditional logging
+type ConditionalLogger interface {
+	Debug(msg string, fields ...Field)
+	Info(msg string, fields ...Field)
+	Warn(msg string, fields ...Field)
+	Error(msg string, fields ...Field)
+	Fatal(msg string, fields ...Field)
+	Log(level LogLevel, msg string, fields ...Field)
+}
+
+// conditionalLogger implements ConditionalLogger
+type conditionalLogger struct {
+	logger    Logger
+	condition bool
+}
+
+func (c *conditionalLogger) Debug(msg string, fields ...Field) {
+	if c.condition {
+		c.logger.Debug(msg, fields...)
+	}
+}
+
+func (c *conditionalLogger) Info(msg string, fields ...Field) {
+	if c.condition {
+		c.logger.Info(msg, fields...)
+	}
+}
+
+func (c *conditionalLogger) Warn(msg string, fields ...Field) {
+	if c.condition {
+		c.logger.Warn(msg, fields...)
+	}
+}
+
+func (c *conditionalLogger) Error(msg string, fields ...Field) {
+	if c.condition {
+		c.logger.Error(msg, fields...)
+	}
+}
+
+func (c *conditionalLogger) Fatal(msg string, fields ...Field) {
+	if c.condition {
+		c.logger.Fatal(msg, fields...)
+	}
+}
+
+func (c *conditionalLogger) Log(level LogLevel, msg string, fields ...Field) {
+	if c.condition {
+		c.logger.Log(level, msg, fields...)
+	}
+}
+
 // ZapLogger implements Logger interface using zap
 type ZapLogger struct {
-	logger   *zap.Logger
-	sugar    *zap.SugaredLogger
-	config   *Config
-	channels map[string]*zap.Logger
+	logger    *zap.Logger
+	sugar     *zap.SugaredLogger
+	config    *Config
+	channels  map[string]*zap.Logger
+	listeners []func(LogEntry)
 }
 
 // Config represents logger configuration
 type Config struct {
-	Level       LogLevel
-	Environment string
-	Channels    map[string]ChannelConfig
+	Level        LogLevel
+	Environment  string
+	Channels     map[string]ChannelConfig
+	DefaultStack []string
+	Deprecations DeprecationConfig
+	Replace      map[string]string
 }
 
 // ChannelConfig represents channel configuration
 type ChannelConfig struct {
-	Driver string
-	Path   string
-	Level  LogLevel
-	Format string
+	Driver     string
+	Path       string
+	Level      LogLevel
+	Format     string
+	MaxSize    int               // Maximum size in MB before rotation
+	MaxBackups int               // Maximum number of backup files
+	MaxAge     int               // Maximum age in days
+	Compress   bool              // Whether to compress rotated files
+	Permission string            // File permissions (e.g., "0644")
+	Bubble     bool              // Whether to bubble up to parent handlers
+	URL        string            // For remote logging (webhook, slack, etc.)
+	Headers    map[string]string // HTTP headers for webhook logging
+}
+
+// DeprecationConfig represents deprecation logging configuration
+type DeprecationConfig struct {
+	Channel     string
+	Trace       bool
+	IgnorePaths []string
 }
 
 // NewLogger creates a new zap-based logger
@@ -257,11 +352,13 @@ func fieldsToZapFields(fields []Field) []zap.Field {
 // Debug logs a debug message
 func (l *ZapLogger) Debug(msg string, fields ...Field) {
 	l.logger.Debug(msg, fieldsToZapFields(fields)...)
+	l.notifyListeners(DebugLevel, msg, fields, "")
 }
 
 // Info logs an info message
 func (l *ZapLogger) Info(msg string, fields ...Field) {
 	l.logger.Info(msg, fieldsToZapFields(fields)...)
+	l.notifyListeners(InfoLevel, msg, fields, "")
 }
 
 // Warn logs a warning message
@@ -272,6 +369,7 @@ func (l *ZapLogger) Warn(msg string, fields ...Field) {
 // Error logs an error message
 func (l *ZapLogger) Error(msg string, fields ...Field) {
 	l.logger.Error(msg, fieldsToZapFields(fields)...)
+	l.notifyListeners(ErrorLevel, msg, fields, "")
 }
 
 // Fatal logs a fatal message
@@ -434,4 +532,85 @@ func WithFields(fields ...Field) Logger {
 
 func Channel(name string) Logger {
 	return GetGlobalLogger().Channel(name)
+}
+
+// Write implements Laravel-like write method
+func (l *ZapLogger) Write(level LogLevel, msg string, context map[string]interface{}) {
+	fields := make([]Field, 0, len(context))
+	for k, v := range context {
+		fields = append(fields, Any(k, v))
+	}
+	l.Log(level, msg, fields...)
+}
+
+// Listen adds a listener for log entries
+func (l *ZapLogger) Listen(callback func(LogEntry)) {
+	l.listeners = append(l.listeners, callback)
+}
+
+// Profile creates a performance logger that measures execution time
+func (l *ZapLogger) Profile(name string) func() {
+	start := time.Now()
+	return func() {
+		duration := time.Since(start)
+		l.Info("Profile completed",
+			String("name", name),
+			Duration("duration", duration),
+		)
+	}
+}
+
+// Deprecation logs deprecation warnings
+func (l *ZapLogger) Deprecation(msg string, fields ...Field) {
+	// Add deprecation context
+	deprecationFields := append(fields,
+		String("type", "deprecation"),
+		Time("timestamp", time.Now()),
+	)
+
+	// Use deprecation channel if configured
+	if l.config.Deprecations.Channel != "" {
+		if depLogger, exists := l.channels[l.config.Deprecations.Channel]; exists {
+			depLogger.Warn(msg, fieldsToZapFields(deprecationFields)...)
+			return
+		}
+	}
+
+	// Fallback to main logger
+	l.Warn(msg, deprecationFields...)
+}
+
+// When returns a conditional logger that logs only when condition is true
+func (l *ZapLogger) When(condition bool) ConditionalLogger {
+	return &conditionalLogger{
+		logger:    l,
+		condition: condition,
+	}
+}
+
+// Unless returns a conditional logger that logs only when condition is false
+func (l *ZapLogger) Unless(condition bool) ConditionalLogger {
+	return &conditionalLogger{
+		logger:    l,
+		condition: !condition,
+	}
+}
+
+// notifyListeners notifies all registered listeners
+func (l *ZapLogger) notifyListeners(level LogLevel, msg string, fields []Field, channel string) {
+	if len(l.listeners) == 0 {
+		return
+	}
+
+	entry := LogEntry{
+		Level:     level,
+		Message:   msg,
+		Fields:    fields,
+		Timestamp: time.Now(),
+		Channel:   channel,
+	}
+
+	for _, listener := range l.listeners {
+		go listener(entry) // Async notification
+	}
 }

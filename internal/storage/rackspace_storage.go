@@ -359,6 +359,65 @@ func (r *RackspaceStorage) Move(from, to string) error {
 	return r.Delete(from)
 }
 
+// Missing checks if a file is missing
+func (r *RackspaceStorage) Missing(path string) (bool, error) {
+	exists, err := r.Exists(path)
+	return !exists, err
+}
+
+// MimeType returns the MIME type of a file
+func (r *RackspaceStorage) MimeType(path string) (string, error) {
+	resp, err := r.makeRequest("HEAD", path, nil, nil)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return "", fmt.Errorf("file not found: %s", path)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("failed to get file metadata: %s (status: %d)", path, resp.StatusCode)
+	}
+
+	contentType := resp.Header.Get("Content-Type")
+	if contentType == "" {
+		return r.getMimeType(path), nil
+	}
+
+	return contentType, nil
+}
+
+// PutFile stores a file from a reader
+func (r *RackspaceStorage) PutFile(path string, file io.Reader) error {
+	return r.PutStream(path, file)
+}
+
+// PutFileAs stores a file with a custom name
+func (r *RackspaceStorage) PutFileAs(path string, file io.Reader, name string) error {
+	fullPath := filepath.Join(path, name)
+	return r.PutFile(fullPath, file)
+}
+
+// Path returns the full path for a file
+func (r *RackspaceStorage) Path(path string) string {
+	return path
+}
+
+// SetVisibility sets the visibility of a file
+func (r *RackspaceStorage) SetVisibility(path string, visibility string) error {
+	// Rackspace Cloud Files doesn't support per-object ACLs like S3
+	// Visibility is controlled at the container level via CDN
+	return nil
+}
+
+// GetVisibility returns the visibility of a file
+func (r *RackspaceStorage) GetVisibility(path string) (string, error) {
+	// For Cloud Files, visibility is container-level, not object-level
+	return "private", nil
+}
+
 // Size returns the size of a file
 func (r *RackspaceStorage) Size(path string) (int64, error) {
 	resp, err := r.makeRequest("HEAD", path, nil, nil)
@@ -411,12 +470,13 @@ func (r *RackspaceStorage) URL(path string) (string, error) {
 }
 
 // TemporaryURL generates a temporary URL for a file
-func (r *RackspaceStorage) TemporaryURL(path string, expiration time.Time) (string, error) {
+func (r *RackspaceStorage) TemporaryURL(path string, expiration time.Duration) (string, error) {
 	if r.config.TempURLKey == "" {
 		return "", fmt.Errorf("temp URL key not configured")
 	}
 
-	return r.generateTempURL(path, expiration, "GET", r.config.TempURLKey)
+	expirationTime := time.Now().Add(expiration)
+	return r.generateTempURL(path, expirationTime, "GET", r.config.TempURLKey)
 }
 
 // generateTempURL creates a temporary URL with HMAC signature

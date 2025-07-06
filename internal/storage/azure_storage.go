@@ -61,7 +61,7 @@ func NewAzureStorage(config DiskConfig) (*AzureStorage, error) {
 	}
 
 	// Create container URL
-	containerURL := azblob.NewContainerURL(*serviceURL, pipeline).NewContainerURL(azureConfig.Container)
+	containerURL := azblob.NewContainerURL(*serviceURL, pipeline)
 
 	baseURL := azureConfig.BaseURL
 	if baseURL == "" {
