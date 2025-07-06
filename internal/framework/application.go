@@ -15,12 +15,14 @@ import (
 
 // Application represents the main application
 type Application struct {
-	container *container.Container
-	router    *router.Router
-	database  *database.Database
-	config    *config.Config
-	logger    logger.Logger
-	providers []ServiceProvider
+	container     *container.Container
+	router        *router.Router
+	database      *database.Database
+	config        *config.Config
+	logger        logger.Logger
+	providers     []ServiceProvider
+	httpKernel    *HTTPKernel
+	consoleKernel *ConsoleKernel
 }
 
 // ServiceProvider interface for service providers
@@ -53,12 +55,14 @@ func NewApplication() (*Application, error) {
 	}
 
 	app := &Application{
-		container: cont,
-		router:    rtr,
-		database:  db,
-		config:    cfg,
-		logger:    appLogger,
-		providers: []ServiceProvider{},
+		container:     cont,
+		router:        rtr,
+		database:      db,
+		config:        cfg,
+		logger:        appLogger,
+		providers:     []ServiceProvider{},
+		httpKernel:    nil, // Will be initialized in Boot
+		consoleKernel: nil, // Will be initialized in Boot
 	}
 
 	// Register core services in container
@@ -88,6 +92,15 @@ func (app *Application) registerCoreServices() {
 	app.container.Instance("app", app)
 }
 
+// registerCoreProviders registers core service providers
+func (app *Application) registerCoreProviders() error {
+	// Note: Core providers will be registered manually for now
+	// to avoid import cycle issues. In a real Laravel-like implementation,
+	// these would be configured in a config file or bootstrap process
+	app.logger.Info("Core service providers will be registered by the application bootstrap")
+	return nil
+}
+
 // RegisterProvider registers a service provider
 func (app *Application) RegisterProvider(provider ServiceProvider) {
 	app.providers = append(app.providers, provider)
@@ -97,6 +110,15 @@ func (app *Application) RegisterProvider(provider ServiceProvider) {
 func (app *Application) Boot() error {
 	app.logger.Info("Booting application...")
 
+	// Initialize kernels
+	app.httpKernel = NewHTTPKernel(app)
+	app.consoleKernel = NewConsoleKernel(app)
+
+	// Register core service providers automatically
+	if err := app.registerCoreProviders(); err != nil {
+		return fmt.Errorf("failed to register core providers: %w", err)
+	}
+
 	// Register all providers
 	for _, provider := range app.providers {
 		if err := provider.Register(app); err != nil {
@@ -104,11 +126,9 @@ func (app *Application) Boot() error {
 		}
 	}
 
-	// Boot all providers
-	for _, provider := range app.providers {
-		if err := provider.Boot(app); err != nil {
-			return fmt.Errorf("failed to boot provider: %w", err)
-		}
+	// Boot middleware after services are registered
+	if err := app.httpKernel.BootMiddleware(); err != nil {
+		return fmt.Errorf("failed to boot middleware: %w", err)
 	}
 
 	// Test database connection
@@ -180,6 +200,16 @@ func (app *Application) GetConfig() *config.Config {
 // GetLogger returns the application logger
 func (app *Application) GetLogger() logger.Logger {
 	return app.logger
+}
+
+// GetHTTPKernel returns the HTTP kernel
+func (app *Application) GetHTTPKernel() *HTTPKernel {
+	return app.httpKernel
+}
+
+// GetConsoleKernel returns the console kernel
+func (app *Application) GetConsoleKernel() *ConsoleKernel {
+	return app.consoleKernel
 }
 
 // Make resolves a service from the container
@@ -313,4 +343,88 @@ func (app *Application) RegisterMiddleware(middleware ...interface{}) {
 // Call invokes a function with dependency injection
 func (app *Application) Call(fn interface{}) ([]interface{}, error) {
 	return app.container.Call(fn)
+}
+
+// Bootstrap initializes the application with enhanced middleware support
+func (a *Application) Bootstrap() error {
+	a.logger.Info("Bootstrapping application with enhanced middleware support...")
+
+	// Initialize kernels
+	a.httpKernel = NewHTTPKernel(a)
+	a.consoleKernel = NewConsoleKernel(a)
+
+	// Register core providers
+	if err := a.registerCoreProviders(); err != nil {
+		return fmt.Errorf("failed to register core providers: %w", err)
+	}
+
+	// Register all service providers
+	for _, provider := range a.providers {
+		if err := provider.Register(a); err != nil {
+			return fmt.Errorf("failed to register provider: %w", err)
+		}
+	}
+
+	// Boot all providers
+	for _, provider := range a.providers {
+		if err := provider.Boot(a); err != nil {
+			return fmt.Errorf("failed to boot provider: %w", err)
+		}
+	}
+
+	// Set up middleware groups and route middleware
+	if err := a.setupMiddleware(); err != nil {
+		return fmt.Errorf("failed to setup middleware: %w", err)
+	}
+
+	a.logger.Info("Application bootstrapped successfully")
+	return nil
+}
+
+// setupMiddleware configures middleware groups and route middleware
+func (a *Application) setupMiddleware() error {
+	if a.router == nil {
+		return fmt.Errorf("router not initialized")
+	}
+
+	// Set up middleware groups
+	a.setupMiddlewareGroups()
+
+	// Set up route middleware
+	a.setupRouteMiddleware()
+
+	// Boot middleware with dependencies from the container
+	if a.httpKernel != nil {
+		if err := a.httpKernel.BootMiddleware(); err != nil {
+			return fmt.Errorf("failed to boot HTTP kernel middleware: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// setupMiddlewareGroups registers middleware groups
+func (a *Application) setupMiddlewareGroups() {
+	// Sync middleware groups from HTTP kernel to router
+	if a.httpKernel != nil {
+		// Get middleware groups from HTTP kernel
+		for _, groupName := range a.httpKernel.GetMiddlewareGroupNames() {
+			middleware := a.httpKernel.GetMiddlewareGroup(groupName)
+			a.router.MiddlewareGroup(groupName, middleware...)
+		}
+	}
+}
+
+// setupRouteMiddleware registers named route middleware
+func (a *Application) setupRouteMiddleware() {
+	// Sync route middleware from HTTP kernel to router
+	if a.httpKernel != nil {
+		// Get route middleware from HTTP kernel
+		for _, middlewareName := range a.httpKernel.GetRouteMiddlewareNames() {
+			middleware := a.httpKernel.GetRouteMiddleware(middlewareName)
+			if middleware != nil {
+				a.router.RegisterRouteMiddleware(middlewareName, middleware)
+			}
+		}
+	}
 }

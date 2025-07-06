@@ -1,0 +1,444 @@
+package database
+
+import (
+	"bufio"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+	"gorm.io/gorm"
+)
+
+// Migration represents a database migration
+type Migration struct {
+	ID        string    `json:"id" gorm:"primaryKey;type:char(26)"`
+	Migration string    `json:"migration" gorm:"unique;not null"`
+	Batch     int       `json:"batch" gorm:"not null"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// TableName returns the table name for the Migration model
+func (Migration) TableName() string {
+	return "migrations"
+}
+
+// MigrationManager handles database migrations
+type MigrationManager struct {
+	db             *Database
+	migrationsPath string
+}
+
+// NewMigrationManager creates a new migration manager
+func NewMigrationManager(db *Database, migrationsPath string) *MigrationManager {
+	return &MigrationManager{
+		db:             db,
+		migrationsPath: migrationsPath,
+	}
+}
+
+// MigrationFile represents a migration file
+type MigrationFile struct {
+	Name      string
+	Path      string
+	Timestamp string
+	UpSQL     string
+	DownSQL   string
+}
+
+// CreateMigrationsTable creates the migrations table if it doesn't exist
+func (m *MigrationManager) CreateMigrationsTable() error {
+	return m.db.Default().AutoMigrate(&Migration{})
+}
+
+// GetPendingMigrations returns migrations that haven't been run yet
+func (m *MigrationManager) GetPendingMigrations() ([]*MigrationFile, error) {
+	// Get all migration files
+	allMigrations, err := m.getAllMigrationFiles()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get migration files: %w", err)
+	}
+
+	// Get executed migrations
+	var executedMigrations []Migration
+	if err := m.db.Default().Find(&executedMigrations).Error; err != nil {
+		return nil, fmt.Errorf("failed to get executed migrations: %w", err)
+	}
+
+	// Create map of executed migrations
+	executedMap := make(map[string]bool)
+	for _, migration := range executedMigrations {
+		executedMap[migration.Migration] = true
+	}
+
+	// Filter pending migrations
+	var pending []*MigrationFile
+	for _, migration := range allMigrations {
+		if !executedMap[migration.Name] {
+			pending = append(pending, migration)
+		}
+	}
+
+	return pending, nil
+}
+
+// RunMigrations runs all pending migrations
+func (m *MigrationManager) RunMigrations() error {
+	// Ensure migrations table exists
+	if err := m.CreateMigrationsTable(); err != nil {
+		return fmt.Errorf("failed to create migrations table: %w", err)
+	}
+
+	// Get pending migrations
+	pending, err := m.GetPendingMigrations()
+	if err != nil {
+		return fmt.Errorf("failed to get pending migrations: %w", err)
+	}
+
+	if len(pending) == 0 {
+		return nil // No pending migrations
+	}
+
+	// Get next batch number
+	batch, err := m.getNextBatchNumber()
+	if err != nil {
+		return fmt.Errorf("failed to get next batch number: %w", err)
+	}
+
+	// Run migrations in transaction
+	return m.db.Default().Transaction(func(tx *gorm.DB) error {
+		for _, migration := range pending {
+			if err := m.runSingleMigration(tx, migration, batch); err != nil {
+				return fmt.Errorf("failed to run migration %s: %w", migration.Name, err)
+			}
+		}
+		return nil
+	})
+}
+
+// RollbackMigrations rolls back the last batch of migrations
+func (m *MigrationManager) RollbackMigrations(steps int) error {
+	if steps <= 0 {
+		steps = 1
+	}
+
+	// Get migrations to rollback
+	var migrations []Migration
+	if err := m.db.Default().Order("batch DESC, created_at DESC").Limit(steps).Find(&migrations).Error; err != nil {
+		return fmt.Errorf("failed to get migrations to rollback: %w", err)
+	}
+
+	if len(migrations) == 0 {
+		return nil // No migrations to rollback
+	}
+
+	// Group by batch and rollback
+	batchGroups := make(map[int][]Migration)
+	for _, migration := range migrations {
+		batchGroups[migration.Batch] = append(batchGroups[migration.Batch], migration)
+	}
+
+	// Sort batches in descending order
+	var batches []int
+	for batch := range batchGroups {
+		batches = append(batches, batch)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(batches)))
+
+	// Rollback batches
+	for _, batch := range batches {
+		if err := m.rollbackBatch(batchGroups[batch]); err != nil {
+			return fmt.Errorf("failed to rollback batch %d: %w", batch, err)
+		}
+		steps--
+		if steps <= 0 {
+			break
+		}
+	}
+
+	return nil
+}
+
+// GetMigrationStatus returns the status of all migrations
+func (m *MigrationManager) GetMigrationStatus() ([]*MigrationStatus, error) {
+	// Get all migration files
+	allMigrations, err := m.getAllMigrationFiles()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get migration files: %w", err)
+	}
+
+	// Get executed migrations
+	var executedMigrations []Migration
+	if err := m.db.Default().Find(&executedMigrations).Error; err != nil {
+		return nil, fmt.Errorf("failed to get executed migrations: %w", err)
+	}
+
+	// Create map of executed migrations
+	executedMap := make(map[string]Migration)
+	for _, migration := range executedMigrations {
+		executedMap[migration.Migration] = migration
+	}
+
+	// Build status list
+	var status []*MigrationStatus
+	for _, migration := range allMigrations {
+		s := &MigrationStatus{
+			Name:      migration.Name,
+			Timestamp: migration.Timestamp,
+			Status:    "Pending",
+		}
+
+		if executed, exists := executedMap[migration.Name]; exists {
+			s.Status = "Executed"
+			s.Batch = executed.Batch
+			s.ExecutedAt = executed.CreatedAt
+		}
+
+		status = append(status, s)
+	}
+
+	return status, nil
+}
+
+// MigrationStatus represents the status of a migration
+type MigrationStatus struct {
+	Name       string    `json:"name"`
+	Timestamp  string    `json:"timestamp"`
+	Status     string    `json:"status"` // "Pending" or "Executed"
+	Batch      int       `json:"batch,omitempty"`
+	ExecutedAt time.Time `json:"executed_at,omitempty"`
+}
+
+// getAllMigrationFiles reads all migration files from the migrations directory
+func (m *MigrationManager) getAllMigrationFiles() ([]*MigrationFile, error) {
+	var migrations []*MigrationFile
+
+	err := filepath.WalkDir(m.migrationsPath, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if d.IsDir() || !strings.HasSuffix(path, ".sql") {
+			return nil
+		}
+
+		migration, err := m.parseMigrationFile(path)
+		if err != nil {
+			return fmt.Errorf("failed to parse migration file %s: %w", path, err)
+		}
+
+		migrations = append(migrations, migration)
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	// Sort migrations by timestamp
+	sort.Slice(migrations, func(i, j int) bool {
+		return migrations[i].Timestamp < migrations[j].Timestamp
+	})
+
+	return migrations, nil
+}
+
+// parseMigrationFile parses a migration file and extracts up/down SQL
+func (m *MigrationManager) parseMigrationFile(path string) (*MigrationFile, error) {
+	// Extract migration name from filename
+	filename := filepath.Base(path)
+	name := strings.TrimSuffix(filename, ".sql")
+
+	// Extract timestamp from filename
+	timestampRegex := regexp.MustCompile(`^(\d{8}_\d{6})_`)
+	matches := timestampRegex.FindStringSubmatch(filename)
+	var timestamp string
+	if len(matches) > 1 {
+		timestamp = matches[1]
+	}
+
+	// Read file content
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read migration file: %w", err)
+	}
+
+	// Parse up and down SQL
+	upSQL, downSQL := m.parseMigrationContent(string(content))
+
+	return &MigrationFile{
+		Name:      name,
+		Path:      path,
+		Timestamp: timestamp,
+		UpSQL:     upSQL,
+		DownSQL:   downSQL,
+	}, nil
+}
+
+// parseMigrationContent parses migration content to extract up and down SQL
+func (m *MigrationManager) parseMigrationContent(content string) (string, string) {
+	var upSQL, downSQL strings.Builder
+	var currentSection *strings.Builder
+
+	scanner := bufio.NewScanner(strings.NewReader(content))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+
+		// Check for section markers
+		if strings.Contains(strings.ToLower(line), "up migration") ||
+			strings.Contains(strings.ToLower(line), "-- up") {
+			currentSection = &upSQL
+			continue
+		} else if strings.Contains(strings.ToLower(line), "down migration") ||
+			strings.Contains(strings.ToLower(line), "-- down") ||
+			strings.Contains(strings.ToLower(line), "rollback") {
+			currentSection = &downSQL
+			continue
+		}
+
+		// Skip empty lines and comments at the beginning
+		if line == "" || strings.HasPrefix(line, "--") {
+			if currentSection != nil {
+				currentSection.WriteString(line + "\n")
+			}
+			continue
+		}
+
+		// If no section is set yet, assume it's up migration
+		if currentSection == nil {
+			currentSection = &upSQL
+		}
+
+		currentSection.WriteString(line + "\n")
+	}
+
+	return strings.TrimSpace(upSQL.String()), strings.TrimSpace(downSQL.String())
+}
+
+// runSingleMigration runs a single migration
+func (m *MigrationManager) runSingleMigration(tx *gorm.DB, migration *MigrationFile, batch int) error {
+	// Execute up SQL
+	if migration.UpSQL != "" {
+		if err := tx.Exec(migration.UpSQL).Error; err != nil {
+			return fmt.Errorf("failed to execute up migration: %w", err)
+		}
+	}
+
+	// Record migration in database
+	migrationRecord := Migration{
+		ID:        ulid.Make().String(),
+		Migration: migration.Name,
+		Batch:     batch,
+		CreatedAt: time.Now(),
+	}
+
+	if err := tx.Create(&migrationRecord).Error; err != nil {
+		return fmt.Errorf("failed to record migration: %w", err)
+	}
+
+	return nil
+}
+
+// rollbackBatch rolls back a batch of migrations
+func (m *MigrationManager) rollbackBatch(migrations []Migration) error {
+	return m.db.Default().Transaction(func(tx *gorm.DB) error {
+		// Sort migrations in reverse order for rollback
+		sort.Slice(migrations, func(i, j int) bool {
+			return migrations[i].CreatedAt.After(migrations[j].CreatedAt)
+		})
+
+		for _, migration := range migrations {
+			if err := m.rollbackSingleMigration(tx, &migration); err != nil {
+				return fmt.Errorf("failed to rollback migration %s: %w", migration.Migration, err)
+			}
+		}
+		return nil
+	})
+}
+
+// rollbackSingleMigration rolls back a single migration
+func (m *MigrationManager) rollbackSingleMigration(tx *gorm.DB, migration *Migration) error {
+	// Get migration file
+	migrationFile, err := m.getMigrationFileByName(migration.Migration)
+	if err != nil {
+		return fmt.Errorf("failed to get migration file: %w", err)
+	}
+
+	// Execute down SQL
+	if migrationFile.DownSQL != "" {
+		if err := tx.Exec(migrationFile.DownSQL).Error; err != nil {
+			return fmt.Errorf("failed to execute down migration: %w", err)
+		}
+	}
+
+	// Remove migration record
+	if err := tx.Delete(migration).Error; err != nil {
+		return fmt.Errorf("failed to remove migration record: %w", err)
+	}
+
+	return nil
+}
+
+// getMigrationFileByName gets a migration file by name
+func (m *MigrationManager) getMigrationFileByName(name string) (*MigrationFile, error) {
+	allMigrations, err := m.getAllMigrationFiles()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, migration := range allMigrations {
+		if migration.Name == name {
+			return migration, nil
+		}
+	}
+
+	return nil, fmt.Errorf("migration file not found: %s", name)
+}
+
+// getNextBatchNumber gets the next batch number
+func (m *MigrationManager) getNextBatchNumber() (int, error) {
+	var lastMigration Migration
+	if err := m.db.Default().Order("batch DESC").First(&lastMigration).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return 1, nil
+		}
+		return 0, err
+	}
+	return lastMigration.Batch + 1, nil
+}
+
+// FreshMigrations drops all tables and runs all migrations
+func (m *MigrationManager) FreshMigrations() error {
+	// Get all table names
+	var tables []string
+	if err := m.db.Default().Raw("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").Scan(&tables).Error; err != nil {
+		return fmt.Errorf("failed to get table names: %w", err)
+	}
+
+	// Drop all tables
+	return m.db.Default().Transaction(func(tx *gorm.DB) error {
+		// Disable foreign key checks
+		if err := tx.Exec("SET foreign_key_checks = 0").Error; err != nil {
+			// Ignore error for PostgreSQL
+		}
+
+		for _, table := range tables {
+			if err := tx.Exec(fmt.Sprintf("DROP TABLE IF EXISTS %s CASCADE", table)).Error; err != nil {
+				return fmt.Errorf("failed to drop table %s: %w", table, err)
+			}
+		}
+
+		// Re-enable foreign key checks
+		if err := tx.Exec("SET foreign_key_checks = 1").Error; err != nil {
+			// Ignore error for PostgreSQL
+		}
+
+		// Run all migrations
+		return m.RunMigrations()
+	})
+}

@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/rusman-plat-d/golaravel/app/models"
+	"github.com/rusman-plat-d/golaravel/database/seeders"
+	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 )
 
@@ -74,36 +76,47 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Get database
+	// Create migration manager and run migrations
 	db := app.GetDatabase()
+	migrationManager := database.NewMigrationManager(db, "database/migrations")
 
-	// Run auto migrations for all models
-	err = db.AutoMigrate(
-		&models.User{},
-		&models.Role{},
-		&models.Permission{},
-		&models.UserRole{},
-		&models.RolePermission{},
-	)
-
+	// Get pending migrations
+	pending, err := migrationManager.GetPendingMigrations()
 	if err != nil {
+		printError(fmt.Sprintf("Failed to get pending migrations: %v", err))
+		return err
+	}
+
+	if len(pending) == 0 {
+		printInfo("No pending migrations to run")
+		return nil
+	}
+
+	if verbose {
+		printInfo(fmt.Sprintf("Found %d pending migrations", len(pending)))
+		for _, migration := range pending {
+			printInfo(fmt.Sprintf("  - %s", migration.Name))
+		}
+	}
+
+	if err := migrationManager.RunMigrations(); err != nil {
 		printError(fmt.Sprintf("Migration failed: %v", err))
 		return err
 	}
 
-	printSuccess("Migrations completed successfully")
+	printSuccess(fmt.Sprintf("Successfully ran %d migrations", len(pending)))
 
 	// Run seeders if requested
 	if seed {
 		if verbose {
 			printInfo("Running database seeders...")
 		}
-		
+
 		if err := runSeeders(app); err != nil {
 			printError(fmt.Sprintf("Seeding failed: %v", err))
 			return err
 		}
-		
+
 		printSuccess("Database seeded successfully")
 	}
 
@@ -111,8 +124,35 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 }
 
 func runMigrateRollback(cmd *cobra.Command, args []string) error {
-	printWarning("Rollback functionality not yet implemented")
-	printInfo("This would rollback the last batch of migrations")
+	verbose := getVerbose(cmd)
+
+	if verbose {
+		printInfo("Rolling back database migrations...")
+	}
+
+	// Create application
+	app, err := framework.NewApplication()
+	if err != nil {
+		printError(fmt.Sprintf("Failed to create application: %v", err))
+		return err
+	}
+
+	// Boot application
+	if err := app.Boot(); err != nil {
+		printError(fmt.Sprintf("Failed to boot application: %v", err))
+		return err
+	}
+
+	// Create migration manager and rollback migrations
+	db := app.GetDatabase()
+	migrationManager := database.NewMigrationManager(db, "database/migrations")
+
+	if err := migrationManager.RollbackMigrations(1); err != nil {
+		printError(fmt.Sprintf("Rollback failed: %v", err))
+		return err
+	}
+
+	printSuccess("Successfully rolled back the last batch of migrations")
 	return nil
 }
 
@@ -142,9 +182,48 @@ func runMigrateStatus(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	printSuccess("Database connection: OK")
-	printInfo("Migration status checking not fully implemented yet")
-	
+	// Create migration manager and get status
+	db := app.GetDatabase()
+	migrationManager := database.NewMigrationManager(db, "database/migrations")
+
+	status, err := migrationManager.GetMigrationStatus()
+	if err != nil {
+		printError(fmt.Sprintf("Failed to get migration status: %v", err))
+		return err
+	}
+
+	if len(status) == 0 {
+		printInfo("No migration files found")
+		return nil
+	}
+
+	// Display migration status
+	fmt.Printf("Migration Status:\n")
+	fmt.Printf("%-40s %-15s %-8s %s\n", "Migration", "Status", "Batch", "Executed At")
+	fmt.Printf("%s\n", strings.Repeat("-", 80))
+
+	for _, s := range status {
+		executedAt := ""
+		batch := ""
+		if s.Status == "Executed" {
+			executedAt = s.ExecutedAt.Format("2006-01-02 15:04:05")
+			batch = fmt.Sprintf("%d", s.Batch)
+		}
+		fmt.Printf("%-40s %-15s %-8s %s\n", s.Name, s.Status, batch, executedAt)
+	}
+
+	// Summary
+	executed := 0
+	pending := 0
+	for _, s := range status {
+		if s.Status == "Executed" {
+			executed++
+		} else {
+			pending++
+		}
+	}
+
+	fmt.Printf("\nSummary: %d executed, %d pending\n", executed, pending)
 	return nil
 }
 
@@ -156,11 +235,42 @@ func runMigrateFresh(cmd *cobra.Command, args []string) error {
 		printInfo("Dropping all tables and running fresh migrations...")
 	}
 
-	printWarning("Fresh migration functionality not yet implemented")
-	printInfo("This would drop all tables and re-run migrations")
+	// Create application
+	app, err := framework.NewApplication()
+	if err != nil {
+		printError(fmt.Sprintf("Failed to create application: %v", err))
+		return err
+	}
 
+	// Boot application
+	if err := app.Boot(); err != nil {
+		printError(fmt.Sprintf("Failed to boot application: %v", err))
+		return err
+	}
+
+	// Create migration manager and run fresh migrations
+	db := app.GetDatabase()
+	migrationManager := database.NewMigrationManager(db, "database/migrations")
+
+	if err := migrationManager.FreshMigrations(); err != nil {
+		printError(fmt.Sprintf("Fresh migration failed: %v", err))
+		return err
+	}
+
+	printSuccess("Successfully ran fresh migrations")
+
+	// Run seeders if requested
 	if seed {
-		printInfo("Would also run seeders after migration")
+		if verbose {
+			printInfo("Running database seeders...")
+		}
+
+		if err := runSeeders(app); err != nil {
+			printError(fmt.Sprintf("Seeding failed: %v", err))
+			return err
+		}
+
+		printSuccess("Database seeded successfully")
 	}
 
 	return nil
@@ -168,8 +278,18 @@ func runMigrateFresh(cmd *cobra.Command, args []string) error {
 
 // runSeeders runs database seeders
 func runSeeders(app *framework.Application) error {
-	// This would run actual seeders
-	// For now, just a placeholder
-	printInfo("Seeder functionality not yet implemented")
+	printInfo("Running database seeders...")
+
+	db := app.GetDatabase()
+	if db == nil {
+		return fmt.Errorf("database not available")
+	}
+
+	// Create and run the main database seeder
+	databaseSeeder := seeders.NewDatabaseSeeder(db)
+	if err := databaseSeeder.Run(); err != nil {
+		return fmt.Errorf("failed to run database seeder: %w", err)
+	}
+
 	return nil
-} 
+}

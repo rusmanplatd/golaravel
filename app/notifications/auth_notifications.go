@@ -76,7 +76,7 @@ type UserPasswordResetNotification struct {
 func NewUserPasswordResetNotification(user *models.User, token, resetURL string, expiresAt time.Time) *UserPasswordResetNotification {
 	return &UserPasswordResetNotification{
 		BaseNotification: notifications.BaseNotification{
-			ID:       notifications.GenerateNotificationID(),
+			ID:       generateNotificationID(),
 			Type:     "user_password_reset",
 			Channels: []string{"mail"},
 			Data: map[string]interface{}{
@@ -120,7 +120,7 @@ type UserEmailVerificationNotification struct {
 func NewUserEmailVerificationNotification(user *models.User, token, verificationURL string) *UserEmailVerificationNotification {
 	return &UserEmailVerificationNotification{
 		BaseNotification: notifications.BaseNotification{
-			ID:       notifications.GenerateNotificationID(),
+			ID:       generateNotificationID(),
 			Type:     "user_email_verification",
 			Channels: []string{"mail"},
 			Data: map[string]interface{}{
@@ -161,7 +161,7 @@ type UserPasswordChangeNotification struct {
 func NewUserPasswordChangeNotification(user *models.User, ipAddress string, isReset bool) *UserPasswordChangeNotification {
 	return &UserPasswordChangeNotification{
 		BaseNotification: notifications.BaseNotification{
-			ID:       notifications.GenerateNotificationID(),
+			ID:       generateNotificationID(),
 			Type:     "user_password_change",
 			Channels: []string{"mail", "database"},
 			Data: map[string]interface{}{
@@ -230,7 +230,7 @@ type UserLoginNotification struct {
 func NewUserLoginNotification(user *models.User, ipAddress, userAgent string, success bool) *UserLoginNotification {
 	return &UserLoginNotification{
 		BaseNotification: notifications.BaseNotification{
-			ID:       notifications.GenerateNotificationID(),
+			ID:       generateNotificationID(),
 			Type:     "user_login",
 			Channels: []string{"database"},
 			Data: map[string]interface{}{
@@ -280,7 +280,7 @@ type UserAccountLockNotification struct {
 func NewUserAccountLockNotification(user *models.User, reason, ipAddress string) *UserAccountLockNotification {
 	return &UserAccountLockNotification{
 		BaseNotification: notifications.BaseNotification{
-			ID:       notifications.GenerateNotificationID(),
+			ID:       generateNotificationID(),
 			Type:     "user_account_lock",
 			Channels: []string{"mail", "database"},
 			Data: map[string]interface{}{
@@ -337,7 +337,7 @@ type UserRoleChangeNotification struct {
 func NewUserRoleChangeNotification(user *models.User, oldRole, newRole *models.Role, changedBy string) *UserRoleChangeNotification {
 	return &UserRoleChangeNotification{
 		BaseNotification: notifications.BaseNotification{
-			ID:       notifications.GenerateNotificationID(),
+			ID:       generateNotificationID(),
 			Type:     "user_role_change",
 			Channels: []string{"mail", "database"},
 			Data: map[string]interface{}{
