@@ -1,9 +1,6 @@
 package facades
 
 import (
-	"context"
-
-	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/requests"
 	"github.com/rusman-plat-d/golaravel/app/responses"
 	"github.com/rusman-plat-d/golaravel/app/services"
@@ -182,70 +179,4 @@ func MultiTenantLogin(req *requests.MultiTenantLoginRequest) (*responses.LoginRe
 
 	authService := instance.(services.AuthServiceInterface)
 	return authService.MultiTenantLogin(req)
-}
-
-// ValidateToken validates an access token and returns the associated user
-func ValidateToken(ctx context.Context, accessToken string) (*models.User, error) {
-	instance, err := Auth.GetInstance()
-	if err != nil {
-		return nil, err
-	}
-
-	authService := instance.(services.AuthServiceInterface)
-	return authService.ValidateToken(ctx, accessToken)
-}
-
-// GetUserByToken retrieves a user by their access token
-func GetUserByToken(ctx context.Context, accessToken string) (*models.User, error) {
-	instance, err := Auth.GetInstance()
-	if err != nil {
-		return nil, err
-	}
-
-	authService := instance.(services.AuthServiceInterface)
-	return authService.GetUserByToken(ctx, accessToken)
-}
-
-// RequestPasswordReset initiates a password reset process
-func RequestPasswordReset(ctx context.Context, email string) error {
-	instance, err := Auth.GetInstance()
-	if err != nil {
-		return err
-	}
-
-	authService := instance.(services.AuthServiceInterface)
-	return authService.RequestPasswordReset(ctx, email)
-}
-
-// ResendEmailVerification resends the email verification
-func ResendEmailVerification(ctx context.Context, email string) error {
-	instance, err := Auth.GetInstance()
-	if err != nil {
-		return err
-	}
-
-	authService := instance.(services.AuthServiceInterface)
-	return authService.ResendEmailVerification(ctx, email)
-}
-
-// RevokeToken revokes an access token
-func RevokeToken(ctx context.Context, accessToken string) error {
-	instance, err := Auth.GetInstance()
-	if err != nil {
-		return err
-	}
-
-	authService := instance.(services.AuthServiceInterface)
-	return authService.RevokeToken(ctx, accessToken)
-}
-
-// GetTokenInfo retrieves information about an access token
-func GetTokenInfo(ctx context.Context, accessToken string) (*models.OAuthAccessToken, error) {
-	instance, err := Auth.GetInstance()
-	if err != nil {
-		return nil, err
-	}
-
-	authService := instance.(services.AuthServiceInterface)
-	return authService.GetTokenInfo(ctx, accessToken)
 }

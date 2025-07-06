@@ -1,0 +1,138 @@
+package seeders
+
+import (
+	"errors"
+
+	"gorm.io/gorm"
+
+	"github.com/rusman-plat-d/golaravel/app/models"
+	"github.com/rusman-plat-d/golaravel/database/factories"
+	"github.com/rusman-plat-d/golaravel/internal/logger"
+)
+
+// UserSeeder seeds initial user data
+type UserSeeder struct {
+	*BaseSeeder
+}
+
+// NewUserSeeder creates a new user seeder
+func NewUserSeeder(log logger.Logger) *UserSeeder {
+	return &UserSeeder{
+		BaseSeeder: NewBaseSeeder("UserSeeder", log),
+	}
+}
+
+// Run executes the user seeder
+func (s *UserSeeder) Run(db *gorm.DB) error {
+	s.LogInfo("Starting user seeding...")
+
+	// Check if admin user already exists
+	var adminUser models.User
+	err := db.Where("email = ?", "admin@example.com").First(&adminUser).Error
+	if err == nil {
+		s.LogInfo("Admin user already exists, skipping creation")
+	} else if errors.Is(err, gorm.ErrRecordNotFound) {
+		// Create admin user
+		admin, err := factories.MakeUser(map[string]interface{}{
+			"Name":            "Administrator",
+			"Email":           "admin@example.com",
+			"Password":        "admin123", // Will be hashed by model
+			"IsActive":        true,
+			"IsEmailVerified": true,
+		})
+		if err != nil {
+			s.LogError("Failed to create admin user", logger.ErrorField(err))
+			return err
+		}
+
+		if err := db.Create(admin).Error; err != nil {
+			s.LogError("Failed to save admin user", logger.ErrorField(err))
+			return err
+		}
+
+		s.LogInfo("Admin user created successfully", logger.String("email", admin.Email))
+	} else {
+		s.LogError("Failed to check for existing admin user", logger.ErrorField(err))
+		return err
+	}
+
+	// Check if test users already exist
+	var userCount int64
+	db.Model(&models.User{}).Where("email LIKE ?", "user%@example.com").Count(&userCount)
+
+	if userCount > 0 {
+		s.LogInfo("Test users already exist, skipping creation", logger.Int64("count", userCount))
+	} else {
+		// Create test users
+		testUsers, err := factories.MakeUsers(10, map[string]interface{}{
+			"IsActive":        true,
+			"IsEmailVerified": true,
+		})
+		if err != nil {
+			s.LogError("Failed to create test users", logger.ErrorField(err))
+			return err
+		}
+
+		for _, user := range testUsers {
+			if err := db.Create(user).Error; err != nil {
+				s.LogError("Failed to save test user", logger.ErrorField(err), logger.String("email", user.Email))
+				return err
+			}
+		}
+
+		s.LogInfo("Test users created successfully", logger.Int("count", len(testUsers)))
+	}
+
+	// Create some users with different states
+	specialUsers := []map[string]interface{}{
+		{
+			"Name":            "Inactive User",
+			"Email":           "inactive@example.com",
+			"Password":        "password123",
+			"IsActive":        false,
+			"IsEmailVerified": false,
+		},
+		{
+			"Name":            "Unverified User",
+			"Email":           "unverified@example.com",
+			"Password":        "password123",
+			"IsActive":        true,
+			"IsEmailVerified": false,
+		},
+		{
+			"Name":            "Premium User",
+			"Email":           "premium@example.com",
+			"Password":        "password123",
+			"IsActive":        true,
+			"IsEmailVerified": true,
+		},
+	}
+
+	for _, userData := range specialUsers {
+		var existingUser models.User
+		err := db.Where("email = ?", userData["Email"]).First(&existingUser).Error
+		if err == nil {
+			s.LogInfo("Special user already exists", logger.String("email", userData["Email"].(string)))
+			continue
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			s.LogError("Failed to check for existing special user", logger.ErrorField(err))
+			return err
+		}
+
+		user, err := factories.MakeUser(userData)
+		if err != nil {
+			s.LogError("Failed to create special user", logger.ErrorField(err))
+			return err
+		}
+
+		if err := db.Create(user).Error; err != nil {
+			s.LogError("Failed to save special user", logger.ErrorField(err))
+			return err
+		}
+
+		s.LogInfo("Special user created", logger.String("email", user.Email), logger.String("type", userData["Name"].(string)))
+	}
+
+	s.LogInfo("User seeding completed successfully")
+	return nil
+}
