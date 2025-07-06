@@ -3,7 +3,6 @@ package oauth
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
@@ -19,29 +18,71 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/database"
 )
 
-// OAuthServiceInterface defines OAuth2 service methods
+// OAuthServiceInterface defines OAuth2 service methods similar to Laravel Passport
 type OAuthServiceInterface interface {
-	CreateClient(name, redirectURI string, userID string, isPersonal, isPassword bool) (*models.OAuthClient, error)
+	// Client management
+	CreateClient(name, redirectURI string, userID *string, isPersonal, isPassword bool) (*models.OAuthClient, error)
 	GetClient(clientID string) (*models.OAuthClient, error)
+	GetClients(userID *string) ([]models.OAuthClient, error)
+	UpdateClient(clientID string, name, redirectURI string) (*models.OAuthClient, error)
+	DeleteClient(clientID string) error
 	ValidateClient(clientID, clientSecret string) (*models.OAuthClient, error)
-	CreateAccessToken(userID, clientID, name string, scopes []string, expiresAt time.Time) (*models.OAuthAccessToken, error)
-	CreateRefreshToken(accessTokenID string, expiresAt time.Time) (*models.OAuthRefreshToken, error)
+
+	// Token management
+	CreateAccessToken(userID *string, clientID, name string, scopes []string, expiresAt *time.Time) (*models.OAuthAccessToken, error)
+	CreateRefreshToken(accessTokenID string, expiresAt *time.Time) (*models.OAuthRefreshToken, error)
 	GetAccessToken(tokenID string) (*models.OAuthAccessToken, error)
 	GetRefreshToken(tokenID string) (*models.OAuthRefreshToken, error)
+	GetUserTokens(userID string) ([]models.OAuthAccessToken, error)
 	RevokeAccessToken(tokenID string) error
 	RevokeRefreshToken(tokenID string) error
+	RevokeAllUserTokens(userID string) error
+
+	// JWT operations
 	GenerateJWT(accessToken *models.OAuthAccessToken) (string, error)
 	ValidateJWT(tokenString string) (*jwt.Token, error)
-	CreatePersonalAccessToken(userID, name string, scopes []string) (*models.OAuthAccessToken, string, error)
+
+	// Personal access tokens
+	CreatePersonalAccessToken(userID, name string, scopes []string, expiresAt *time.Time) (*models.OAuthAccessToken, string, error)
 	GetPersonalAccessClient() (*models.OAuthClient, error)
-	CreateAuthorizationCode(userID, clientID string, scopes []string, challenge, challengeMethod string) (*models.OAuthAuthorizationCode, error)
-	GetAuthorizationCode(code string) (*models.OAuthAuthorizationCode, error)
+
+	// Authorization code flow
+	CreateAuthorizationCode(userID, clientID string, scopes []string, expiresAt *time.Time) (*models.OAuthAuthCode, error)
+	GetAuthorizationCode(code string) (*models.OAuthAuthCode, error)
 	RevokeAuthorizationCode(code string) error
-	ExchangeAuthorizationCode(code, clientID, clientSecret, codeVerifier string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error)
+	ExchangeAuthorizationCode(code, clientID, clientSecret string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error)
+
+	// Token refresh
 	RefreshAccessToken(refreshTokenID string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error)
+
+	// Scope management
+	ValidateScopes(scopes []string) error
+	GetAvailableScopes() []string
+
+	// Introspection
+	IntrospectToken(token string) (*TokenIntrospectionResponse, error)
+
+	// Revocation
+	RevokeToken(token string) error
 }
 
-// OAuthService implements OAuth2 functionality
+// TokenIntrospectionResponse represents the response from token introspection
+type TokenIntrospectionResponse struct {
+	Active    bool   `json:"active"`
+	ClientID  string `json:"client_id,omitempty"`
+	UserID    string `json:"user_id,omitempty"`
+	Username  string `json:"username,omitempty"`
+	Scope     string `json:"scope,omitempty"`
+	TokenType string `json:"token_type,omitempty"`
+	ExpiresAt int64  `json:"exp,omitempty"`
+	IssuedAt  int64  `json:"iat,omitempty"`
+	Subject   string `json:"sub,omitempty"`
+	Audience  string `json:"aud,omitempty"`
+	Issuer    string `json:"iss,omitempty"`
+	JTI       string `json:"jti,omitempty"`
+}
+
+// OAuthService implements OAuth2 functionality similar to Laravel Passport
 type OAuthService struct {
 	db         *database.Database
 	privateKey *rsa.PrivateKey
@@ -132,20 +173,29 @@ func parsePublicKey(publicKeyPEM string) (*rsa.PublicKey, error) {
 }
 
 // CreateClient creates a new OAuth2 client
-func (s *OAuthService) CreateClient(name, redirectURI string, userID string, isPersonal, isPassword bool) (*models.OAuthClient, error) {
-	// Generate client secret
-	secret, err := generateRandomString(40)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate client secret: %w", err)
+func (s *OAuthService) CreateClient(name, redirectURI string, userID *string, isPersonal, isPassword bool) (*models.OAuthClient, error) {
+	var secret *string
+	if !isPersonal {
+		// Generate client secret for non-personal clients
+		secretStr, err := generateRandomString(40)
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate client secret: %w", err)
+		}
+		secret = &secretStr
+	}
+
+	var redirectURIPtr *string
+	if redirectURI != "" {
+		redirectURIPtr = &redirectURI
 	}
 
 	client := &models.OAuthClient{
-		Name:        name,
-		Secret:      secret,
-		RedirectURI: redirectURI,
-		UserID:      userID,
-		IsPersonal:  isPersonal,
-		IsPassword:  isPassword,
+		UserID:               userID,
+		Name:                 name,
+		Secret:               secret,
+		RedirectURI:          redirectURIPtr,
+		PersonalAccessClient: isPersonal,
+		PasswordClient:       isPassword,
 	}
 
 	if err := s.db.Default().Create(client).Error; err != nil {
@@ -158,28 +208,122 @@ func (s *OAuthService) CreateClient(name, redirectURI string, userID string, isP
 // GetClient retrieves an OAuth2 client by ID
 func (s *OAuthService) GetClient(clientID string) (*models.OAuthClient, error) {
 	var client models.OAuthClient
-	if err := s.db.Default().Where("id = ?", clientID).First(&client).Error; err != nil {
+	if err := s.db.Default().Where("id = ? AND revoked = false", clientID).First(&client).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("client not found")
+		}
 		return nil, err
 	}
 	return &client, nil
+}
+
+// GetClients retrieves OAuth2 clients for a user
+func (s *OAuthService) GetClients(userID *string) ([]models.OAuthClient, error) {
+	var clients []models.OAuthClient
+	query := s.db.Default().Where("revoked = false")
+
+	if userID != nil {
+		query = query.Where("user_id = ?", *userID)
+	}
+
+	if err := query.Find(&clients).Error; err != nil {
+		return nil, fmt.Errorf("failed to get clients: %w", err)
+	}
+
+	return clients, nil
+}
+
+// UpdateClient updates an OAuth2 client
+func (s *OAuthService) UpdateClient(clientID string, name, redirectURI string) (*models.OAuthClient, error) {
+	var client models.OAuthClient
+	if err := s.db.Default().Where("id = ? AND revoked = false", clientID).First(&client).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("client not found")
+		}
+		return nil, err
+	}
+
+	updates := map[string]interface{}{
+		"name": name,
+	}
+
+	if redirectURI != "" {
+		updates["redirect_uri"] = redirectURI
+	} else {
+		updates["redirect_uri"] = nil
+	}
+
+	if err := s.db.Default().Model(&client).Updates(updates).Error; err != nil {
+		return nil, fmt.Errorf("failed to update client: %w", err)
+	}
+
+	return &client, nil
+}
+
+// DeleteClient soft deletes an OAuth2 client
+func (s *OAuthService) DeleteClient(clientID string) error {
+	result := s.db.Default().Model(&models.OAuthClient{}).Where("id = ?", clientID).Update("revoked", true)
+	if result.Error != nil {
+		return fmt.Errorf("failed to delete client: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("client not found")
+	}
+	return nil
 }
 
 // ValidateClient validates client credentials
 func (s *OAuthService) ValidateClient(clientID, clientSecret string) (*models.OAuthClient, error) {
 	var client models.OAuthClient
-	if err := s.db.Default().Where("id = ? AND secret = ? AND is_revoked = false", clientID, clientSecret).First(&client).Error; err != nil {
+	if err := s.db.Default().Where("id = ? AND revoked = false", clientID).First(&client).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("invalid client credentials")
+		}
 		return nil, err
 	}
+
+	// For personal access clients, no secret is required
+	if client.PersonalAccessClient {
+		return &client, nil
+	}
+
+	// Validate client secret
+	if client.Secret == nil || *client.Secret != clientSecret {
+		return nil, fmt.Errorf("invalid client credentials")
+	}
+
 	return &client, nil
 }
 
 // CreateAccessToken creates a new access token
-func (s *OAuthService) CreateAccessToken(userID, clientID, name string, scopes []string, expiresAt time.Time) (*models.OAuthAccessToken, error) {
+func (s *OAuthService) CreateAccessToken(userID *string, clientID, name string, scopes []string, expiresAt *time.Time) (*models.OAuthAccessToken, error) {
+	// Validate scopes
+	if err := s.ValidateScopes(scopes); err != nil {
+		return nil, fmt.Errorf("invalid scopes: %w", err)
+	}
+
+	// Set default expiration if not provided
+	if expiresAt == nil {
+		defaultExpiration := time.Now().Add(models.DefaultAccessTokenExpiration)
+		expiresAt = &defaultExpiration
+	}
+
+	var namePtr *string
+	if name != "" {
+		namePtr = &name
+	}
+
+	var scopesPtr *string
+	if len(scopes) > 0 {
+		scopesStr := strings.Join(scopes, " ")
+		scopesPtr = &scopesStr
+	}
+
 	token := &models.OAuthAccessToken{
 		UserID:    userID,
 		ClientID:  clientID,
-		Name:      name,
-		Scopes:    strings.Join(scopes, " "),
+		Name:      namePtr,
+		Scopes:    scopesPtr,
 		ExpiresAt: expiresAt,
 	}
 
@@ -191,7 +335,13 @@ func (s *OAuthService) CreateAccessToken(userID, clientID, name string, scopes [
 }
 
 // CreateRefreshToken creates a new refresh token
-func (s *OAuthService) CreateRefreshToken(accessTokenID string, expiresAt time.Time) (*models.OAuthRefreshToken, error) {
+func (s *OAuthService) CreateRefreshToken(accessTokenID string, expiresAt *time.Time) (*models.OAuthRefreshToken, error) {
+	// Set default expiration if not provided
+	if expiresAt == nil {
+		defaultExpiration := time.Now().Add(models.DefaultRefreshTokenExpiration)
+		expiresAt = &defaultExpiration
+	}
+
 	token := &models.OAuthRefreshToken{
 		AccessTokenID: accessTokenID,
 		ExpiresAt:     expiresAt,
@@ -208,6 +358,9 @@ func (s *OAuthService) CreateRefreshToken(accessTokenID string, expiresAt time.T
 func (s *OAuthService) GetAccessToken(tokenID string) (*models.OAuthAccessToken, error) {
 	var token models.OAuthAccessToken
 	if err := s.db.Default().Preload("User").Preload("Client").Where("id = ?", tokenID).First(&token).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("access token not found")
+		}
 		return nil, err
 	}
 	return &token, nil
@@ -217,19 +370,65 @@ func (s *OAuthService) GetAccessToken(tokenID string) (*models.OAuthAccessToken,
 func (s *OAuthService) GetRefreshToken(tokenID string) (*models.OAuthRefreshToken, error) {
 	var token models.OAuthRefreshToken
 	if err := s.db.Default().Preload("AccessToken").Where("id = ?", tokenID).First(&token).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("refresh token not found")
+		}
 		return nil, err
 	}
 	return &token, nil
 }
 
+// GetUserTokens retrieves all access tokens for a user
+func (s *OAuthService) GetUserTokens(userID string) ([]models.OAuthAccessToken, error) {
+	var tokens []models.OAuthAccessToken
+	if err := s.db.Default().Preload("Client").Where("user_id = ? AND revoked = false", userID).Find(&tokens).Error; err != nil {
+		return nil, fmt.Errorf("failed to get user tokens: %w", err)
+	}
+	return tokens, nil
+}
+
 // RevokeAccessToken revokes an access token
 func (s *OAuthService) RevokeAccessToken(tokenID string) error {
-	return s.db.Default().Model(&models.OAuthAccessToken{}).Where("id = ?", tokenID).Update("is_revoked", true).Error
+	result := s.db.Default().Model(&models.OAuthAccessToken{}).Where("id = ?", tokenID).Update("revoked", true)
+	if result.Error != nil {
+		return fmt.Errorf("failed to revoke access token: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("access token not found")
+	}
+	return nil
 }
 
 // RevokeRefreshToken revokes a refresh token
 func (s *OAuthService) RevokeRefreshToken(tokenID string) error {
-	return s.db.Default().Model(&models.OAuthRefreshToken{}).Where("id = ?", tokenID).Update("is_revoked", true).Error
+	result := s.db.Default().Model(&models.OAuthRefreshToken{}).Where("id = ?", tokenID).Update("revoked", true)
+	if result.Error != nil {
+		return fmt.Errorf("failed to revoke refresh token: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("refresh token not found")
+	}
+	return nil
+}
+
+// RevokeAllUserTokens revokes all tokens for a user
+func (s *OAuthService) RevokeAllUserTokens(userID string) error {
+	// Revoke all access tokens
+	if err := s.db.Default().Model(&models.OAuthAccessToken{}).
+		Where("user_id = ?", userID).
+		Update("revoked", true).Error; err != nil {
+		return fmt.Errorf("failed to revoke access tokens: %w", err)
+	}
+
+	// Revoke all refresh tokens
+	if err := s.db.Default().Model(&models.OAuthRefreshToken{}).
+		Joins("JOIN oauth_access_tokens ON oauth_refresh_tokens.access_token_id = oauth_access_tokens.id").
+		Where("oauth_access_tokens.user_id = ?", userID).
+		Update("revoked", true).Error; err != nil {
+		return fmt.Errorf("failed to revoke refresh tokens: %w", err)
+	}
+
+	return nil
 }
 
 // GenerateJWT generates a JWT token for an access token
@@ -238,16 +437,32 @@ func (s *OAuthService) GenerateJWT(accessToken *models.OAuthAccessToken) (string
 		return "", errors.New("private key not configured")
 	}
 
+	now := time.Now()
+	var exp int64
+	if accessToken.ExpiresAt != nil {
+		exp = accessToken.ExpiresAt.Unix()
+	} else {
+		exp = now.Add(models.DefaultAccessTokenExpiration).Unix()
+	}
+
 	// Create JWT claims
 	claims := jwt.MapClaims{
 		"iss":       s.issuer,
-		"sub":       accessToken.UserID,
 		"aud":       accessToken.ClientID,
-		"exp":       accessToken.ExpiresAt.Unix(),
-		"iat":       time.Now().Unix(),
+		"exp":       exp,
+		"iat":       now.Unix(),
 		"jti":       accessToken.ID,
-		"scope":     accessToken.Scopes,
 		"token_use": "access",
+	}
+
+	// Add user ID if present
+	if accessToken.UserID != nil {
+		claims["sub"] = *accessToken.UserID
+	}
+
+	// Add scopes
+	if accessToken.Scopes != nil {
+		claims["scope"] = *accessToken.Scopes
 	}
 
 	// Create token
@@ -277,7 +492,7 @@ func (s *OAuthService) ValidateJWT(tokenString string) (*jwt.Token, error) {
 	})
 
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to parse token: %w", err)
 	}
 
 	if !token.Valid {
@@ -288,7 +503,7 @@ func (s *OAuthService) ValidateJWT(tokenString string) (*jwt.Token, error) {
 }
 
 // CreatePersonalAccessToken creates a personal access token
-func (s *OAuthService) CreatePersonalAccessToken(userID, name string, scopes []string) (*models.OAuthAccessToken, string, error) {
+func (s *OAuthService) CreatePersonalAccessToken(userID, name string, scopes []string, expiresAt *time.Time) (*models.OAuthAccessToken, string, error) {
 	// Get personal access client
 	client, err := s.GetPersonalAccessClient()
 	if err != nil {
@@ -296,8 +511,7 @@ func (s *OAuthService) CreatePersonalAccessToken(userID, name string, scopes []s
 	}
 
 	// Create access token
-	expiresAt := time.Now().Add(24 * time.Hour) // 24 hours
-	accessToken, err := s.CreateAccessToken(userID, client.ID, name, scopes, expiresAt)
+	accessToken, err := s.CreateAccessToken(&userID, client.ID, name, scopes, expiresAt)
 	if err != nil {
 		return nil, "", err
 	}
@@ -317,7 +531,7 @@ func (s *OAuthService) GetPersonalAccessClient() (*models.OAuthClient, error) {
 	if err := s.db.Default().Preload("Client").First(&personalClient).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			// Create personal access client
-			client, err := s.CreateClient("Personal Access Client", "", "", true, false)
+			client, err := s.CreateClient("Personal Access Client", "", nil, true, false)
 			if err != nil {
 				return nil, err
 			}
@@ -328,24 +542,39 @@ func (s *OAuthService) GetPersonalAccessClient() (*models.OAuthClient, error) {
 			if err := s.db.Default().Create(&personalClient).Error; err != nil {
 				return nil, err
 			}
-			personalClient.Client = *client
+			personalClient.Client = client
 		} else {
 			return nil, err
 		}
 	}
 
-	return &personalClient.Client, nil
+	return personalClient.Client, nil
 }
 
 // CreateAuthorizationCode creates an authorization code
-func (s *OAuthService) CreateAuthorizationCode(userID, clientID string, scopes []string, challenge, challengeMethod string) (*models.OAuthAuthorizationCode, error) {
-	code := &models.OAuthAuthorizationCode{
-		UserID:          userID,
-		ClientID:        clientID,
-		Scopes:          strings.Join(scopes, " "),
-		Challenge:       challenge,
-		ChallengeMethod: challengeMethod,
-		ExpiresAt:       time.Now().Add(10 * time.Minute), // 10 minutes
+func (s *OAuthService) CreateAuthorizationCode(userID, clientID string, scopes []string, expiresAt *time.Time) (*models.OAuthAuthCode, error) {
+	// Validate scopes
+	if err := s.ValidateScopes(scopes); err != nil {
+		return nil, fmt.Errorf("invalid scopes: %w", err)
+	}
+
+	// Set default expiration if not provided
+	if expiresAt == nil {
+		defaultExpiration := time.Now().Add(models.DefaultAuthCodeExpiration)
+		expiresAt = &defaultExpiration
+	}
+
+	var scopesPtr *string
+	if len(scopes) > 0 {
+		scopesStr := strings.Join(scopes, " ")
+		scopesPtr = &scopesStr
+	}
+
+	code := &models.OAuthAuthCode{
+		UserID:    userID,
+		ClientID:  clientID,
+		Scopes:    scopesPtr,
+		ExpiresAt: expiresAt,
 	}
 
 	if err := s.db.Default().Create(code).Error; err != nil {
@@ -356,9 +585,12 @@ func (s *OAuthService) CreateAuthorizationCode(userID, clientID string, scopes [
 }
 
 // GetAuthorizationCode retrieves an authorization code
-func (s *OAuthService) GetAuthorizationCode(code string) (*models.OAuthAuthorizationCode, error) {
-	var authCode models.OAuthAuthorizationCode
+func (s *OAuthService) GetAuthorizationCode(code string) (*models.OAuthAuthCode, error) {
+	var authCode models.OAuthAuthCode
 	if err := s.db.Default().Where("id = ?", code).First(&authCode).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("authorization code not found")
+		}
 		return nil, err
 	}
 	return &authCode, nil
@@ -366,11 +598,18 @@ func (s *OAuthService) GetAuthorizationCode(code string) (*models.OAuthAuthoriza
 
 // RevokeAuthorizationCode revokes an authorization code
 func (s *OAuthService) RevokeAuthorizationCode(code string) error {
-	return s.db.Default().Model(&models.OAuthAuthorizationCode{}).Where("id = ?", code).Update("is_revoked", true).Error
+	result := s.db.Default().Model(&models.OAuthAuthCode{}).Where("id = ?", code).Update("revoked", true)
+	if result.Error != nil {
+		return fmt.Errorf("failed to revoke authorization code: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("authorization code not found")
+	}
+	return nil
 }
 
 // ExchangeAuthorizationCode exchanges an authorization code for tokens
-func (s *OAuthService) ExchangeAuthorizationCode(code, clientID, clientSecret, codeVerifier string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error) {
+func (s *OAuthService) ExchangeAuthorizationCode(code, clientID, clientSecret string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error) {
 	// Validate client
 	client, err := s.ValidateClient(clientID, clientSecret)
 	if err != nil {
@@ -392,22 +631,15 @@ func (s *OAuthService) ExchangeAuthorizationCode(code, clientID, clientSecret, c
 		return nil, nil, errors.New("authorization code does not belong to client")
 	}
 
-	// Validate PKCE code verifier if present
-	if authCode.Challenge != "" {
-		if err := s.validatePKCECodeVerifier(authCode.Challenge, authCode.ChallengeMethod, codeVerifier); err != nil {
-			return nil, nil, fmt.Errorf("PKCE validation failed: %w", err)
-		}
-	}
-
 	// Create access token
-	scopes := strings.Fields(authCode.Scopes)
-	accessToken, err := s.CreateAccessToken(authCode.UserID, client.ID, "Authorization Code Token", scopes, time.Now().Add(24*time.Hour))
+	scopes := authCode.GetScopes()
+	accessToken, err := s.CreateAccessToken(&authCode.UserID, client.ID, "Authorization Code Token", scopes, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	// Create refresh token
-	refreshToken, err := s.CreateRefreshToken(accessToken.ID, time.Now().Add(30*24*time.Hour))
+	refreshToken, err := s.CreateRefreshToken(accessToken.ID, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -418,88 +650,6 @@ func (s *OAuthService) ExchangeAuthorizationCode(code, clientID, clientSecret, c
 	}
 
 	return accessToken, refreshToken, nil
-}
-
-// validatePKCECodeVerifier validates the PKCE code verifier against the challenge
-func (s *OAuthService) validatePKCECodeVerifier(challenge, challengeMethod, codeVerifier string) error {
-	if codeVerifier == "" {
-		return errors.New("code verifier is required when challenge is present")
-	}
-
-	switch challengeMethod {
-	case "plain":
-		// For plain method, the verifier should match the challenge exactly
-		if codeVerifier != challenge {
-			return errors.New("code verifier does not match challenge")
-		}
-	case "S256", "":
-		// For S256 method (or default), hash the verifier and compare with challenge
-		hasher := sha256.New()
-		hasher.Write([]byte(codeVerifier))
-		hashedVerifier := base64.URLEncoding.WithPadding(base64.NoPadding).EncodeToString(hasher.Sum(nil))
-
-		if hashedVerifier != challenge {
-			return errors.New("code verifier does not match challenge")
-		}
-	default:
-		return fmt.Errorf("unsupported challenge method: %s", challengeMethod)
-	}
-
-	return nil
-}
-
-// GeneratePKCEChallenge generates a PKCE code challenge and verifier pair
-func (s *OAuthService) GeneratePKCEChallenge(method string) (verifier, challenge string, err error) {
-	// Generate code verifier (43-128 characters, URL-safe)
-	verifierBytes := make([]byte, 32) // 32 bytes = 43 characters when base64url encoded
-	if _, err := rand.Read(verifierBytes); err != nil {
-		return "", "", fmt.Errorf("failed to generate code verifier: %w", err)
-	}
-	verifier = base64.URLEncoding.WithPadding(base64.NoPadding).EncodeToString(verifierBytes)
-
-	switch method {
-	case "plain":
-		// For plain method, challenge is the same as verifier
-		challenge = verifier
-	case "S256", "":
-		// For S256 method (default), hash the verifier
-		hasher := sha256.New()
-		hasher.Write([]byte(verifier))
-		challenge = base64.URLEncoding.WithPadding(base64.NoPadding).EncodeToString(hasher.Sum(nil))
-	default:
-		return "", "", fmt.Errorf("unsupported challenge method: %s", method)
-	}
-
-	return verifier, challenge, nil
-}
-
-// ValidatePKCEChallenge validates a PKCE challenge
-func (s *OAuthService) ValidatePKCEChallenge(challenge, method string) error {
-	if challenge == "" {
-		return errors.New("challenge cannot be empty")
-	}
-
-	// Validate challenge length (43-128 characters for base64url)
-	if len(challenge) < 43 || len(challenge) > 128 {
-		return errors.New("challenge must be between 43 and 128 characters")
-	}
-
-	// Validate challenge method
-	switch method {
-	case "plain", "S256", "":
-		// Valid methods
-	default:
-		return fmt.Errorf("unsupported challenge method: %s", method)
-	}
-
-	// Validate that challenge is valid base64url (for S256)
-	if method == "S256" || method == "" {
-		if _, err := base64.URLEncoding.WithPadding(base64.NoPadding).DecodeString(challenge); err != nil {
-			return errors.New("challenge must be valid base64url encoded")
-		}
-	}
-
-	return nil
 }
 
 // RefreshAccessToken refreshes an access token using a refresh token
@@ -522,14 +672,19 @@ func (s *OAuthService) RefreshAccessToken(refreshTokenID string) (*models.OAuthA
 	}
 
 	// Create new access token
-	scopes := strings.Fields(originalAccessToken.Scopes)
-	newAccessToken, err := s.CreateAccessToken(originalAccessToken.UserID, originalAccessToken.ClientID, originalAccessToken.Name, scopes, time.Now().Add(24*time.Hour))
+	scopes := originalAccessToken.GetScopes()
+	var name string
+	if originalAccessToken.Name != nil {
+		name = *originalAccessToken.Name
+	}
+
+	newAccessToken, err := s.CreateAccessToken(originalAccessToken.UserID, originalAccessToken.ClientID, name, scopes, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	// Create new refresh token
-	newRefreshToken, err := s.CreateRefreshToken(newAccessToken.ID, time.Now().Add(30*24*time.Hour))
+	newRefreshToken, err := s.CreateRefreshToken(newAccessToken.ID, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -543,6 +698,122 @@ func (s *OAuthService) RefreshAccessToken(refreshTokenID string) (*models.OAuthA
 	}
 
 	return newAccessToken, newRefreshToken, nil
+}
+
+// ValidateScopes validates if the provided scopes are valid
+func (s *OAuthService) ValidateScopes(scopes []string) error {
+	availableScopes := s.GetAvailableScopes()
+
+	for _, scope := range scopes {
+		if scope == models.ScopeAll {
+			continue // "*" scope is always valid
+		}
+
+		found := false
+		for _, availableScope := range availableScopes {
+			if scope == availableScope {
+				found = true
+				break
+			}
+		}
+
+		if !found {
+			return fmt.Errorf("invalid scope: %s", scope)
+		}
+	}
+
+	return nil
+}
+
+// GetAvailableScopes returns all available OAuth scopes
+func (s *OAuthService) GetAvailableScopes() []string {
+	return models.DefaultOAuthScopes
+}
+
+// IntrospectToken introspects a token and returns its details
+func (s *OAuthService) IntrospectToken(tokenString string) (*TokenIntrospectionResponse, error) {
+	// Validate JWT
+	token, err := s.ValidateJWT(tokenString)
+	if err != nil {
+		return &TokenIntrospectionResponse{Active: false}, nil
+	}
+
+	// Extract claims
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		return &TokenIntrospectionResponse{Active: false}, nil
+	}
+
+	// Get token ID from claims
+	tokenID, ok := claims["jti"].(string)
+	if !ok {
+		return &TokenIntrospectionResponse{Active: false}, nil
+	}
+
+	// Get access token from database
+	accessToken, err := s.GetAccessToken(tokenID)
+	if err != nil {
+		return &TokenIntrospectionResponse{Active: false}, nil
+	}
+
+	// Check if token is still valid
+	if !accessToken.IsValid() {
+		return &TokenIntrospectionResponse{Active: false}, nil
+	}
+
+	// Build response
+	response := &TokenIntrospectionResponse{
+		Active:    true,
+		ClientID:  accessToken.ClientID,
+		TokenType: "Bearer",
+		JTI:       accessToken.ID,
+	}
+
+	if accessToken.UserID != nil {
+		response.UserID = *accessToken.UserID
+		response.Subject = *accessToken.UserID
+	}
+
+	if accessToken.Scopes != nil {
+		response.Scope = *accessToken.Scopes
+	}
+
+	if accessToken.ExpiresAt != nil {
+		response.ExpiresAt = accessToken.ExpiresAt.Unix()
+	}
+
+	response.IssuedAt = accessToken.CreatedAt.Unix()
+	response.Issuer = s.issuer
+	response.Audience = accessToken.ClientID
+
+	return response, nil
+}
+
+// RevokeToken revokes a token (access token or refresh token)
+func (s *OAuthService) RevokeToken(tokenString string) error {
+	// Try to parse as JWT first
+	token, err := s.ValidateJWT(tokenString)
+	if err == nil {
+		// It's a JWT access token
+		claims, ok := token.Claims.(jwt.MapClaims)
+		if ok {
+			if tokenID, ok := claims["jti"].(string); ok {
+				return s.RevokeAccessToken(tokenID)
+			}
+		}
+	}
+
+	// Try as refresh token ID
+	if err := s.RevokeRefreshToken(tokenString); err == nil {
+		return nil
+	}
+
+	// Try as access token ID
+	if err := s.RevokeAccessToken(tokenString); err == nil {
+		return nil
+	}
+
+	return fmt.Errorf("token not found or invalid")
 }
 
 // generateRandomString generates a random string of specified length
