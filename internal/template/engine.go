@@ -46,17 +46,21 @@ type BladeEngine struct {
 	functions     template.FuncMap
 	logger        logger.Logger
 	debug         bool
+	composerMgr   *ViewComposerManager
+	directiveMgr  *DirectiveManager
 }
 
 // NewBladeEngine creates a new Blade template engine
 func NewBladeEngine(viewsPath string, logger logger.Logger, debug bool) *BladeEngine {
 	engine := &BladeEngine{
-		templates: make(map[string]*template.Template),
-		compiled:  make(map[string]string),
-		viewsPath: viewsPath,
-		functions: make(template.FuncMap),
-		logger:    logger,
-		debug:     debug,
+		templates:    make(map[string]*template.Template),
+		compiled:     make(map[string]string),
+		viewsPath:    viewsPath,
+		functions:    make(template.FuncMap),
+		logger:       logger,
+		debug:        debug,
+		composerMgr:  NewViewComposerManager(),
+		directiveMgr: NewDirectiveManager(),
 	}
 
 	// Add default template functions
@@ -83,6 +87,9 @@ func (e *BladeEngine) RenderToWriter(w io.Writer, name string, data interface{})
 
 	// Ensure data is a map for template context
 	templateData := e.prepareTemplateData(data)
+
+	// Apply view composers
+	templateData = e.composerMgr.ComposeView(name, templateData)
 
 	return tmpl.Execute(w, templateData)
 }
@@ -224,10 +231,70 @@ func (e *BladeEngine) ClearCache() {
 	e.compiled = make(map[string]string)
 }
 
+// GetComposerManager returns the view composer manager
+func (e *BladeEngine) GetComposerManager() *ViewComposerManager {
+	return e.composerMgr
+}
+
+// GetDirectiveManager returns the custom directive manager
+func (e *BladeEngine) GetDirectiveManager() *DirectiveManager {
+	return e.directiveMgr
+}
+
+// Composer registers a view composer
+func (e *BladeEngine) Composer(views []string, composer ViewComposer) {
+	e.composerMgr.Composer(views, composer)
+}
+
+// ComposerFunc registers a function as a view composer
+func (e *BladeEngine) ComposerFunc(views []string, fn func(data map[string]interface{}) map[string]interface{}) {
+	e.composerMgr.ComposerFunc(views, fn)
+}
+
+// Creator registers a view creator
+func (e *BladeEngine) Creator(views []string, creator ViewCreator) {
+	e.composerMgr.Creator(views, creator)
+}
+
+// CreatorFunc registers a function as a view creator
+func (e *BladeEngine) CreatorFunc(views []string, fn func(data map[string]interface{}) map[string]interface{}) {
+	e.composerMgr.CreatorFunc(views, fn)
+}
+
+// Share adds global data that will be available to all views
+func (e *BladeEngine) Share(key string, value interface{}) {
+	e.composerMgr.Share(key, value)
+}
+
+// ShareMany adds multiple global data items
+func (e *BladeEngine) ShareMany(data map[string]interface{}) {
+	e.composerMgr.ShareMany(data)
+}
+
+// Directive registers a custom directive
+func (e *BladeEngine) Directive(name string, handler DirectiveHandler) {
+	e.directiveMgr.Directive(name, handler)
+}
+
+// HasDirective checks if a directive exists
+func (e *BladeEngine) HasDirective(name string) bool {
+	return e.directiveMgr.HasDirective(name)
+}
+
+// RemoveDirective removes a custom directive
+func (e *BladeEngine) RemoveDirective(name string) {
+	e.directiveMgr.RemoveDirective(name)
+}
+
+// ListDirectives returns all registered directive names
+func (e *BladeEngine) ListDirectives() []string {
+	return e.directiveMgr.ListDirectives()
+}
+
 // compileBladeTemplate compiles Blade syntax to Go template syntax
 func (e *BladeEngine) compileBladeTemplate(content string) (string, error) {
-	// Apply Blade directive transformations
-	compiled := content
+	// Apply custom directives first
+	compiled := e.directiveMgr.CompileDirectives(content)
 
 	// Handle @extends directive
 	compiled = e.compileExtends(compiled)
@@ -247,6 +314,12 @@ func (e *BladeEngine) compileBladeTemplate(content string) (string, error) {
 	// Handle @foreach, @endforeach directives
 	compiled = e.compileLoops(compiled)
 
+	// Handle @forelse, @empty, @endforelse directives
+	compiled = e.compileForelse(compiled)
+
+	// Handle @switch, @case, @default, @endswitch directives
+	compiled = e.compileSwitch(compiled)
+
 	// Handle @unless, @endunless directives
 	compiled = e.compileUnless(compiled)
 
@@ -261,6 +334,15 @@ func (e *BladeEngine) compileBladeTemplate(content string) (string, error) {
 
 	// Handle @guest, @endguest directives
 	compiled = e.compileGuest(compiled)
+
+	// Handle @component, @endcomponent directives
+	compiled = e.compileComponent(compiled)
+
+	// Handle @slot, @endslot directives
+	compiled = e.compileSlot(compiled)
+
+	// Handle @stack, @push, @endpush, @prepend, @endprepend directives
+	compiled = e.compileStacks(compiled)
 
 	// Handle @csrf directive
 	compiled = e.compileCsrf(compiled)
@@ -352,6 +434,48 @@ func (e *BladeEngine) compileLoops(content string) string {
 	// @endforeach
 	endforeachRe := regexp.MustCompile(`@endforeach`)
 	content = endforeachRe.ReplaceAllString(content, `{{end}}`)
+
+	return content
+}
+
+// compileForelse handles @forelse, @empty, @endforelse directives
+func (e *BladeEngine) compileForelse(content string) string {
+	// @forelse($items as $item)
+	forelseRe := regexp.MustCompile(`@forelse\s*\(\s*([^)]+)\s+as\s+([^)]+)\s*\)`)
+	content = forelseRe.ReplaceAllString(content, `{{if $1}}{{range $2 := $1}}`)
+
+	// @empty (within @forelse)
+	emptyRe := regexp.MustCompile(`@empty`)
+	content = emptyRe.ReplaceAllString(content, `{{end}}{{else}}`)
+
+	// @endforelse
+	endforelseRe := regexp.MustCompile(`@endforelse`)
+	content = endforelseRe.ReplaceAllString(content, `{{end}}`)
+
+	return content
+}
+
+// compileSwitch handles @switch, @case, @default, @endswitch directives
+func (e *BladeEngine) compileSwitch(content string) string {
+	// @switch($variable)
+	switchRe := regexp.MustCompile(`@switch\s*\(\s*([^)]+)\s*\)`)
+	content = switchRe.ReplaceAllString(content, `{{$switch := $1}}`)
+
+	// @case($value)
+	caseRe := regexp.MustCompile(`@case\s*\(\s*([^)]+)\s*\)`)
+	content = caseRe.ReplaceAllString(content, `{{if eq $switch $1}}`)
+
+	// @default
+	defaultRe := regexp.MustCompile(`@default`)
+	content = defaultRe.ReplaceAllString(content, `{{else}}`)
+
+	// @break
+	breakRe := regexp.MustCompile(`@break`)
+	content = breakRe.ReplaceAllString(content, `{{end}}`)
+
+	// @endswitch
+	endswitchRe := regexp.MustCompile(`@endswitch`)
+	content = endswitchRe.ReplaceAllString(content, `{{end}}`)
 
 	return content
 }
@@ -456,6 +580,57 @@ func (e *BladeEngine) compilePhp(content string) string {
 	// @endphp
 	endphpRe := regexp.MustCompile(`@endphp`)
 	content = endphpRe.ReplaceAllString(content, `*/}}`)
+
+	return content
+}
+
+// compileComponent handles @component, @endcomponent directives
+func (e *BladeEngine) compileComponent(content string) string {
+	// @component('component.name', ['prop' => 'value'])
+	componentRe := regexp.MustCompile(`@component\s*\(\s*['"]([^'"]+)['"]\s*(?:,\s*\[([^\]]*)\])?\s*\)`)
+	content = componentRe.ReplaceAllString(content, `{{template "$1" .}}`)
+
+	// @endcomponent
+	endcomponentRe := regexp.MustCompile(`@endcomponent`)
+	content = endcomponentRe.ReplaceAllString(content, ``)
+
+	return content
+}
+
+// compileSlot handles @slot, @endslot directives
+func (e *BladeEngine) compileSlot(content string) string {
+	// @slot('name')
+	slotRe := regexp.MustCompile(`@slot\s*\(\s*['"]([^'"]+)['"]\s*\)`)
+	content = slotRe.ReplaceAllString(content, `{{define "$1"}}`)
+
+	// @endslot
+	endslotRe := regexp.MustCompile(`@endslot`)
+	content = endslotRe.ReplaceAllString(content, `{{end}}`)
+
+	return content
+}
+
+// compileStacks handles @stack, @push, @endpush, @prepend, @endprepend directives
+func (e *BladeEngine) compileStacks(content string) string {
+	// @stack('name')
+	stackRe := regexp.MustCompile(`@stack\s*\(\s*['"]([^'"]+)['"]\s*\)`)
+	content = stackRe.ReplaceAllString(content, `{{template "stack-$1" .}}`)
+
+	// @push('name')
+	pushRe := regexp.MustCompile(`@push\s*\(\s*['"]([^'"]+)['"]\s*\)`)
+	content = pushRe.ReplaceAllString(content, `{{define "push-$1"}}`)
+
+	// @endpush
+	endpushRe := regexp.MustCompile(`@endpush`)
+	content = endpushRe.ReplaceAllString(content, `{{end}}`)
+
+	// @prepend('name')
+	prependRe := regexp.MustCompile(`@prepend\s*\(\s*['"]([^'"]+)['"]\s*\)`)
+	content = prependRe.ReplaceAllString(content, `{{define "prepend-$1"}}`)
+
+	// @endprepend
+	endprependRe := regexp.MustCompile(`@endprepend`)
+	content = endprependRe.ReplaceAllString(content, `{{end}}`)
 
 	return content
 }

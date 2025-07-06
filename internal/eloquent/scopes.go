@@ -1,117 +1,130 @@
 package eloquent
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"time"
+
+	"gorm.io/gorm"
 )
 
-// Scope represents a query scope function
-type Scope func(*Builder) *Builder
-
-// GlobalScope represents a global scope that applies to all queries
-type GlobalScope interface {
-	Apply(*Builder, Model) *Builder
-	Extend(*Builder)
+// Scope represents a query scope
+type Scope interface {
+	Apply(db *gorm.DB, model interface{}) *gorm.DB
 }
 
-// ScopeManager manages query scopes
+// Note: ScopeFunc is already defined in model.go
+
+// GlobalScope represents a global scope that is automatically applied
+type GlobalScope interface {
+	Scope
+	GetName() string
+}
+
+// LocalScope represents a local scope that can be called explicitly
+type LocalScope interface {
+	Scope
+	GetName() string
+}
+
+// ScopeManager manages scopes for models
 type ScopeManager struct {
-	globalScopes map[string]GlobalScope
-	localScopes  map[string]Scope
-	model        Model
+	globalScopes map[reflect.Type][]GlobalScope
+	localScopes  map[reflect.Type]map[string]LocalScope
 }
 
 // NewScopeManager creates a new scope manager
-func NewScopeManager(model Model) *ScopeManager {
+func NewScopeManager() *ScopeManager {
 	return &ScopeManager{
-		globalScopes: make(map[string]GlobalScope),
-		localScopes:  make(map[string]Scope),
-		model:        model,
+		globalScopes: make(map[reflect.Type][]GlobalScope),
+		localScopes:  make(map[reflect.Type]map[string]LocalScope),
 	}
 }
 
-// AddGlobalScope adds a global scope
-func (sm *ScopeManager) AddGlobalScope(identifier string, scope GlobalScope) {
-	sm.globalScopes[identifier] = scope
-}
-
-// RemoveGlobalScope removes a global scope
-func (sm *ScopeManager) RemoveGlobalScope(identifier string) {
-	delete(sm.globalScopes, identifier)
-}
-
-// AddLocalScope adds a local scope
-func (sm *ScopeManager) AddLocalScope(name string, scope Scope) {
-	sm.localScopes[name] = scope
-}
-
-// ApplyGlobalScopes applies all global scopes to a builder
-func (sm *ScopeManager) ApplyGlobalScopes(builder *Builder) *Builder {
-	for _, scope := range sm.globalScopes {
-		builder = scope.Apply(builder, sm.model)
+// AddGlobalScope adds a global scope to a model
+func (sm *ScopeManager) AddGlobalScope(modelType reflect.Type, scope GlobalScope) {
+	if sm.globalScopes[modelType] == nil {
+		sm.globalScopes[modelType] = []GlobalScope{}
 	}
-	return builder
+	sm.globalScopes[modelType] = append(sm.globalScopes[modelType], scope)
 }
 
-// ApplyScope applies a specific scope to a builder
-func (sm *ScopeManager) ApplyScope(builder *Builder, name string, args ...interface{}) *Builder {
-	if scope, exists := sm.localScopes[name]; exists {
-		return scope(builder)
+// AddLocalScope adds a local scope to a model
+func (sm *ScopeManager) AddLocalScope(modelType reflect.Type, scope LocalScope) {
+	if sm.localScopes[modelType] == nil {
+		sm.localScopes[modelType] = make(map[string]LocalScope)
+	}
+	sm.localScopes[modelType][scope.GetName()] = scope
+}
+
+// ApplyGlobalScopes applies all global scopes to a query
+func (sm *ScopeManager) ApplyGlobalScopes(db *gorm.DB, model interface{}) *gorm.DB {
+	modelType := reflect.TypeOf(model)
+	if modelType.Kind() == reflect.Ptr {
+		modelType = modelType.Elem()
 	}
 
-	// Try to call scope method on model
-	return sm.callModelScope(builder, name, args...)
+	scopes := sm.globalScopes[modelType]
+	for _, scope := range scopes {
+		db = scope.Apply(db, model)
+	}
+
+	return db
 }
 
-// callModelScope calls a scope method on the model
-func (sm *ScopeManager) callModelScope(builder *Builder, name string, args ...interface{}) *Builder {
-	methodName := "Scope" + strings.Title(name)
-
-	modelValue := reflect.ValueOf(sm.model)
-	method := modelValue.MethodByName(methodName)
-
-	if !method.IsValid() {
-		return builder
+// ApplyLocalScope applies a specific local scope to a query
+func (sm *ScopeManager) ApplyLocalScope(db *gorm.DB, model interface{}, scopeName string, args ...interface{}) *gorm.DB {
+	modelType := reflect.TypeOf(model)
+	if modelType.Kind() == reflect.Ptr {
+		modelType = modelType.Elem()
 	}
 
-	// Prepare arguments
-	methodArgs := []reflect.Value{reflect.ValueOf(builder)}
-	for _, arg := range args {
-		methodArgs = append(methodArgs, reflect.ValueOf(arg))
+	scopes := sm.localScopes[modelType]
+	if scope, exists := scopes[scopeName]; exists {
+		return scope.Apply(db, model)
 	}
 
-	// Call the method
-	results := method.Call(methodArgs)
-	if len(results) > 0 {
-		if builder, ok := results[0].Interface().(*Builder); ok {
-			return builder
+	return db
+}
+
+// GetLocalScopes returns all local scopes for a model
+func (sm *ScopeManager) GetLocalScopes(modelType reflect.Type) map[string]LocalScope {
+	return sm.localScopes[modelType]
+}
+
+// RemoveGlobalScope removes a global scope from a model
+func (sm *ScopeManager) RemoveGlobalScope(modelType reflect.Type, scopeName string) {
+	scopes := sm.globalScopes[modelType]
+	for i, scope := range scopes {
+		if scope.GetName() == scopeName {
+			sm.globalScopes[modelType] = append(scopes[:i], scopes[i+1:]...)
+			break
+		}
+	}
+}
+
+// WithoutGlobalScope creates a query without a specific global scope
+func (sm *ScopeManager) WithoutGlobalScope(db *gorm.DB, model interface{}, scopeName string) *gorm.DB {
+	modelType := reflect.TypeOf(model)
+	if modelType.Kind() == reflect.Ptr {
+		modelType = modelType.Elem()
+	}
+
+	scopes := sm.globalScopes[modelType]
+	for _, scope := range scopes {
+		if scope.GetName() != scopeName {
+			db = scope.Apply(db, model)
 		}
 	}
 
-	return builder
+	return db
 }
 
-// HasGlobalScope checks if a global scope exists
-func (sm *ScopeManager) HasGlobalScope(identifier string) bool {
-	_, exists := sm.globalScopes[identifier]
-	return exists
-}
-
-// HasLocalScope checks if a local scope exists
-func (sm *ScopeManager) HasLocalScope(name string) bool {
-	_, exists := sm.localScopes[name]
-	return exists
-}
-
-// GetGlobalScopes returns all global scopes
-func (sm *ScopeManager) GetGlobalScopes() map[string]GlobalScope {
-	return sm.globalScopes
-}
-
-// GetLocalScopes returns all local scopes
-func (sm *ScopeManager) GetLocalScopes() map[string]Scope {
-	return sm.localScopes
+// WithoutGlobalScopes creates a query without any global scopes
+func (sm *ScopeManager) WithoutGlobalScopes(db *gorm.DB, model interface{}) *gorm.DB {
+	// Return the query without applying any global scopes
+	return db
 }
 
 // Built-in Global Scopes
@@ -119,594 +132,444 @@ func (sm *ScopeManager) GetLocalScopes() map[string]Scope {
 // SoftDeleteScope implements soft delete functionality
 type SoftDeleteScope struct{}
 
-// Apply applies the soft delete scope
-func (s *SoftDeleteScope) Apply(builder *Builder, model Model) *Builder {
-	if model.IsSoftDeleteEnabled() {
-		return builder.WhereNull(model.GetDeletedAtColumn())
+func (s *SoftDeleteScope) GetName() string {
+	return "soft_delete"
+}
+
+func (s *SoftDeleteScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	// Check if model has deleted_at field
+	modelValue := reflect.ValueOf(model)
+	if modelValue.Kind() == reflect.Ptr {
+		modelValue = modelValue.Elem()
 	}
-	return builder
+
+	if modelValue.Kind() == reflect.Struct {
+		deletedAtField := modelValue.FieldByName("DeletedAt")
+		if deletedAtField.IsValid() {
+			return db.Where("deleted_at IS NULL")
+		}
+	}
+
+	return db
 }
 
-// Extend extends the builder with soft delete methods
-func (s *SoftDeleteScope) Extend(builder *Builder) {
-	// Add withTrashed, onlyTrashed, withoutTrashed methods
-	builder.Macro("withTrashed", func(b *Builder, args ...interface{}) *Builder {
-		return b.WithoutGlobalScope("soft_delete")
-	})
+// ActiveScope filters only active records
+type ActiveScope struct{}
 
-	builder.Macro("onlyTrashed", func(b *Builder, args ...interface{}) *Builder {
-		return b.WithoutGlobalScope("soft_delete").WhereNotNull(b.model.GetDeletedAtColumn())
-	})
-
-	builder.Macro("withoutTrashed", func(b *Builder, args ...interface{}) *Builder {
-		return b.WhereNull(b.model.GetDeletedAtColumn())
-	})
+func (s *ActiveScope) GetName() string {
+	return "active"
 }
 
-// TenantScope implements multi-tenancy
+func (s *ActiveScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Where("active = ?", true)
+}
+
+// PublishedScope filters only published records
+type PublishedScope struct{}
+
+func (s *PublishedScope) GetName() string {
+	return "published"
+}
+
+func (s *PublishedScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Where("published = ?", true)
+}
+
+// TenantScope filters records by tenant
 type TenantScope struct {
-	TenantID string
-	Column   string
+	tenantID string
 }
 
-// NewTenantScope creates a new tenant scope
-func NewTenantScope(tenantID, column string) *TenantScope {
-	if column == "" {
-		column = "tenant_id"
+func NewTenantScope(tenantID string) *TenantScope {
+	return &TenantScope{tenantID: tenantID}
+}
+
+func (s *TenantScope) GetName() string {
+	return "tenant"
+}
+
+func (s *TenantScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Where("tenant_id = ?", s.tenantID)
+}
+
+// Built-in Local Scopes
+
+// WhereActiveScope filters active records
+type WhereActiveScope struct{}
+
+func (s *WhereActiveScope) GetName() string {
+	return "active"
+}
+
+func (s *WhereActiveScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Where("active = ?", true)
+}
+
+// WhereInactiveScope filters inactive records
+type WhereInactiveScope struct{}
+
+func (s *WhereInactiveScope) GetName() string {
+	return "inactive"
+}
+
+func (s *WhereInactiveScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Where("active = ?", false)
+}
+
+// WherePublishedScope filters published records
+type WherePublishedScope struct{}
+
+func (s *WherePublishedScope) GetName() string {
+	return "published"
+}
+
+func (s *WherePublishedScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Where("published = ?", true)
+}
+
+// WhereDraftScope filters draft records
+type WhereDraftScope struct{}
+
+func (s *WhereDraftScope) GetName() string {
+	return "draft"
+}
+
+func (s *WhereDraftScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Where("status = ?", "draft")
+}
+
+// WhereRecentScope filters recent records
+type WhereRecentScope struct {
+	days int
+}
+
+func NewWhereRecentScope(days int) *WhereRecentScope {
+	return &WhereRecentScope{days: days}
+}
+
+func (s *WhereRecentScope) GetName() string {
+	return "recent"
+}
+
+func (s *WhereRecentScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	since := time.Now().AddDate(0, 0, -s.days)
+	return db.Where("created_at >= ?", since)
+}
+
+// WherePopularScope filters popular records
+type WherePopularScope struct {
+	threshold int
+}
+
+func NewWherePopularScope(threshold int) *WherePopularScope {
+	return &WherePopularScope{threshold: threshold}
+}
+
+func (s *WherePopularScope) GetName() string {
+	return "popular"
+}
+
+func (s *WherePopularScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Where("view_count >= ?", s.threshold)
+}
+
+// OrderByScope adds ordering to queries
+type OrderByScope struct {
+	column    string
+	direction string
+}
+
+func NewOrderByScope(column, direction string) *OrderByScope {
+	return &OrderByScope{
+		column:    column,
+		direction: direction,
 	}
-	return &TenantScope{
-		TenantID: tenantID,
-		Column:   column,
+}
+
+func (s *OrderByScope) GetName() string {
+	return fmt.Sprintf("order_by_%s_%s", s.column, s.direction)
+}
+
+func (s *OrderByScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	return db.Order(fmt.Sprintf("%s %s", s.column, s.direction))
+}
+
+// SearchScope adds search functionality
+type SearchScope struct {
+	term    string
+	columns []string
+}
+
+func NewSearchScope(term string, columns []string) *SearchScope {
+	return &SearchScope{
+		term:    term,
+		columns: columns,
 	}
 }
 
-// Apply applies the tenant scope
-func (s *TenantScope) Apply(builder *Builder, model Model) *Builder {
-	return builder.Where(s.Column, "=", s.TenantID)
+func (s *SearchScope) GetName() string {
+	return "search"
 }
 
-// Extend extends the builder with tenant methods
-func (s *TenantScope) Extend(builder *Builder) {
-	builder.Macro("withoutTenant", func(b *Builder, args ...interface{}) *Builder {
-		return b.WithoutGlobalScope("tenant")
-	})
+func (s *SearchScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	if s.term == "" {
+		return db
+	}
 
-	builder.Macro("forTenant", func(b *Builder, args ...interface{}) *Builder {
-		if len(args) > 0 {
-			return b.WithoutGlobalScope("tenant").Where(s.Column, "=", args[0])
+	searchTerm := "%" + s.term + "%"
+
+	if len(s.columns) == 0 {
+		return db.Where("name LIKE ?", searchTerm)
+	}
+
+	var conditions []string
+	var args []interface{}
+
+	for _, column := range s.columns {
+		conditions = append(conditions, fmt.Sprintf("%s LIKE ?", column))
+		args = append(args, searchTerm)
+	}
+
+	whereClause := strings.Join(conditions, " OR ")
+	return db.Where(whereClause, args...)
+}
+
+// FilterScope adds dynamic filtering
+type FilterScope struct {
+	filters map[string]interface{}
+}
+
+func NewFilterScope(filters map[string]interface{}) *FilterScope {
+	return &FilterScope{filters: filters}
+}
+
+func (s *FilterScope) GetName() string {
+	return "filter"
+}
+
+func (s *FilterScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	for column, value := range s.filters {
+		if value != nil && value != "" {
+			db = db.Where(fmt.Sprintf("%s = ?", column), value)
 		}
-		return b
-	})
-}
-
-// PublishedScope implements published/draft functionality
-type PublishedScope struct {
-	Column string
-}
-
-// NewPublishedScope creates a new published scope
-func NewPublishedScope(column string) *PublishedScope {
-	if column == "" {
-		column = "published_at"
 	}
-	return &PublishedScope{Column: column}
+	return db
 }
 
-// Apply applies the published scope
-func (s *PublishedScope) Apply(builder *Builder, model Model) *Builder {
-	return builder.WhereNotNull(s.Column).Where(s.Column, "<=", time.Now())
+// DateRangeScope filters records within a date range
+type DateRangeScope struct {
+	column string
+	from   *time.Time
+	to     *time.Time
 }
 
-// Extend extends the builder with published methods
-func (s *PublishedScope) Extend(builder *Builder) {
-	builder.Macro("withDrafts", func(b *Builder, args ...interface{}) *Builder {
-		return b.WithoutGlobalScope("published")
-	})
-
-	builder.Macro("onlyDrafts", func(b *Builder, args ...interface{}) *Builder {
-		return b.WithoutGlobalScope("published").WhereNull(s.Column)
-	})
-
-	builder.Macro("published", func(b *Builder, args ...interface{}) *Builder {
-		return b.WhereNotNull(s.Column).Where(s.Column, "<=", time.Now())
-	})
-
-	builder.Macro("publishedAt", func(b *Builder, args ...interface{}) *Builder {
-		if len(args) > 0 {
-			return b.Where(s.Column, "=", args[0])
-		}
-		return b
-	})
-}
-
-// ActiveScope implements active/inactive functionality
-type ActiveScope struct {
-	Column string
-}
-
-// NewActiveScope creates a new active scope
-func NewActiveScope(column string) *ActiveScope {
-	if column == "" {
-		column = "is_active"
-	}
-	return &ActiveScope{Column: column}
-}
-
-// Apply applies the active scope
-func (s *ActiveScope) Apply(builder *Builder, model Model) *Builder {
-	return builder.Where(s.Column, "=", true)
-}
-
-// Extend extends the builder with active methods
-func (s *ActiveScope) Extend(builder *Builder) {
-	builder.Macro("withInactive", func(b *Builder, args ...interface{}) *Builder {
-		return b.WithoutGlobalScope("active")
-	})
-
-	builder.Macro("onlyInactive", func(b *Builder, args ...interface{}) *Builder {
-		return b.WithoutGlobalScope("active").Where(s.Column, "=", false)
-	})
-
-	builder.Macro("active", func(b *Builder, args ...interface{}) *Builder {
-		return b.Where(s.Column, "=", true)
-	})
-
-	builder.Macro("inactive", func(b *Builder, args ...interface{}) *Builder {
-		return b.Where(s.Column, "=", false)
-	})
-}
-
-// Common Local Scopes
-
-// OfType scope for filtering by type
-func OfType(modelType string) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.Where("type", "=", modelType)
+func NewDateRangeScope(column string, from, to *time.Time) *DateRangeScope {
+	return &DateRangeScope{
+		column: column,
+		from:   from,
+		to:     to,
 	}
 }
 
-// Popular scope for popular items
-func Popular(threshold int) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.Where("views", ">=", threshold).OrderByDesc("views")
+func (s *DateRangeScope) GetName() string {
+	return fmt.Sprintf("date_range_%s", s.column)
+}
+
+func (s *DateRangeScope) Apply(db *gorm.DB, model interface{}) *gorm.DB {
+	if s.from != nil {
+		db = db.Where(fmt.Sprintf("%s >= ?", s.column), s.from)
+	}
+	if s.to != nil {
+		db = db.Where(fmt.Sprintf("%s <= ?", s.column), s.to)
+	}
+	return db
+}
+
+// ScopeRegistry manages scope registration and application
+type ScopeRegistry struct {
+	manager *ScopeManager
+}
+
+// NewScopeRegistry creates a new scope registry
+func NewScopeRegistry() *ScopeRegistry {
+	return &ScopeRegistry{
+		manager: NewScopeManager(),
 	}
 }
 
-// Recent scope for recent items
-func Recent(days int) Scope {
-	return func(builder *Builder) *Builder {
-		since := time.Now().AddDate(0, 0, -days)
-		return builder.Where("created_at", ">=", since)
+// RegisterGlobalScope registers a global scope for a model
+func (sr *ScopeRegistry) RegisterGlobalScope(model interface{}, scope GlobalScope) {
+	modelType := reflect.TypeOf(model)
+	if modelType.Kind() == reflect.Ptr {
+		modelType = modelType.Elem()
+	}
+	sr.manager.AddGlobalScope(modelType, scope)
+}
+
+// RegisterLocalScope registers a local scope for a model
+func (sr *ScopeRegistry) RegisterLocalScope(model interface{}, scope LocalScope) {
+	modelType := reflect.TypeOf(model)
+	if modelType.Kind() == reflect.Ptr {
+		modelType = modelType.Elem()
+	}
+	sr.manager.AddLocalScope(modelType, scope)
+}
+
+// RegisterBuiltInScopes registers commonly used scopes
+func (sr *ScopeRegistry) RegisterBuiltInScopes(model interface{}) {
+	// Register common local scopes
+	sr.RegisterLocalScope(model, &WhereActiveScope{})
+	sr.RegisterLocalScope(model, &WhereInactiveScope{})
+	sr.RegisterLocalScope(model, &WherePublishedScope{})
+	sr.RegisterLocalScope(model, &WhereDraftScope{})
+	sr.RegisterLocalScope(model, NewWhereRecentScope(7))    // Recent 7 days
+	sr.RegisterLocalScope(model, NewWherePopularScope(100)) // Popular with 100+ views
+}
+
+// ApplyGlobalScopes applies global scopes to a query
+func (sr *ScopeRegistry) ApplyGlobalScopes(db *gorm.DB, model interface{}) *gorm.DB {
+	return sr.manager.ApplyGlobalScopes(db, model)
+}
+
+// ApplyLocalScope applies a local scope to a query
+func (sr *ScopeRegistry) ApplyLocalScope(db *gorm.DB, model interface{}, scopeName string, args ...interface{}) *gorm.DB {
+	return sr.manager.ApplyLocalScope(db, model, scopeName, args...)
+}
+
+// WithoutGlobalScope creates a query without a specific global scope
+func (sr *ScopeRegistry) WithoutGlobalScope(db *gorm.DB, model interface{}, scopeName string) *gorm.DB {
+	return sr.manager.WithoutGlobalScope(db, model, scopeName)
+}
+
+// WithoutGlobalScopes creates a query without any global scopes
+func (sr *ScopeRegistry) WithoutGlobalScopes(db *gorm.DB, model interface{}) *gorm.DB {
+	return sr.manager.WithoutGlobalScopes(db, model)
+}
+
+// Global scope registry
+var globalScopeRegistry = NewScopeRegistry()
+
+// RegisterGlobalScope registers a global scope globally
+func RegisterGlobalScope(model interface{}, scope GlobalScope) {
+	globalScopeRegistry.RegisterGlobalScope(model, scope)
+}
+
+// RegisterLocalScope registers a local scope globally
+func RegisterLocalScope(model interface{}, scope LocalScope) {
+	globalScopeRegistry.RegisterLocalScope(model, scope)
+}
+
+// RegisterBuiltInScopes registers built-in scopes globally
+func RegisterBuiltInScopes(model interface{}) {
+	globalScopeRegistry.RegisterBuiltInScopes(model)
+}
+
+// ApplyGlobalScopes applies global scopes globally
+func ApplyGlobalScopes(db *gorm.DB, model interface{}) *gorm.DB {
+	return globalScopeRegistry.ApplyGlobalScopes(db, model)
+}
+
+// ApplyLocalScope applies a local scope globally
+func ApplyLocalScope(db *gorm.DB, model interface{}, scopeName string, args ...interface{}) *gorm.DB {
+	return globalScopeRegistry.ApplyLocalScope(db, model, scopeName, args...)
+}
+
+// Note: WithoutGlobalScope and WithoutGlobalScopes are already defined in model.go
+
+// ScopedModel represents a model that can have scopes applied
+type ScopedModel interface {
+	// GetGlobalScopes returns the global scopes for this model
+	GetGlobalScopes() []GlobalScope
+
+	// GetLocalScopes returns the local scopes for this model
+	GetLocalScopes() map[string]LocalScope
+}
+
+// Scopable provides scope functionality to models
+type Scopable struct {
+	globalScopes []GlobalScope
+	localScopes  map[string]LocalScope
+}
+
+// NewScopable creates a new scopable instance
+func NewScopable() *Scopable {
+	return &Scopable{
+		globalScopes: []GlobalScope{},
+		localScopes:  make(map[string]LocalScope),
 	}
 }
 
-// ByStatus scope for filtering by status
-func ByStatus(status string) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.Where("status", "=", status)
-	}
+// AddGlobalScope adds a global scope
+func (s *Scopable) AddGlobalScope(scope GlobalScope) {
+	s.globalScopes = append(s.globalScopes, scope)
 }
 
-// ByUser scope for filtering by user
-func ByUser(userID interface{}) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.Where("user_id", "=", userID)
-	}
+// AddLocalScope adds a local scope
+func (s *Scopable) AddLocalScope(scope LocalScope) {
+	s.localScopes[scope.GetName()] = scope
 }
 
-// WithinDateRange scope for date range filtering
-func WithinDateRange(start, end time.Time, column string) Scope {
-	if column == "" {
-		column = "created_at"
-	}
-	return func(builder *Builder) *Builder {
-		return builder.WhereBetween(column, []interface{}{start, end})
-	}
+// GetGlobalScopes returns global scopes
+func (s *Scopable) GetGlobalScopes() []GlobalScope {
+	return s.globalScopes
 }
 
-// Search scope for text search
-func Search(query, column string) Scope {
-	if column == "" {
-		column = "name"
-	}
-	return func(builder *Builder) *Builder {
-		return builder.Where(column, "like", "%"+query+"%")
-	}
+// GetLocalScopes returns local scopes
+func (s *Scopable) GetLocalScopes() map[string]LocalScope {
+	return s.localScopes
 }
 
-// OrderByPopularity scope for ordering by popularity
-func OrderByPopularity() Scope {
-	return func(builder *Builder) *Builder {
-		return builder.OrderByDesc("views").OrderByDesc("likes").OrderByDesc("shares")
-	}
+// Note: ApplyScopes and ApplyLocalScope methods for Builder integration
+// are implemented in builder.go to avoid circular dependencies
+
+// Helper functions for creating common scopes
+
+// Active creates an active scope
+func Active() LocalScope {
+	return &WhereActiveScope{}
 }
 
-// WithRelated scope for eager loading relationships
-func WithRelated(relations ...string) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.With(relations...)
-	}
+// Inactive creates an inactive scope
+func Inactive() LocalScope {
+	return &WhereInactiveScope{}
 }
 
-// Paginated scope for pagination
-func Paginated(page, perPage int) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.ForPage(page, perPage)
-	}
+// Published creates a published scope
+func Published() LocalScope {
+	return &WherePublishedScope{}
 }
 
-// Limited scope for limiting results
-func Limited(limit int) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.Limit(limit)
-	}
+// Draft creates a draft scope
+func Draft() LocalScope {
+	return &WhereDraftScope{}
 }
 
-// Ordered scope for custom ordering
-func Ordered(column, direction string) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.OrderBy(column, direction)
-	}
+// Recent creates a recent scope
+func Recent(days int) LocalScope {
+	return NewWhereRecentScope(days)
 }
 
-// Grouped scope for grouping
-func Grouped(columns ...string) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.GroupBy(columns...)
-	}
+// Popular creates a popular scope
+func Popular(threshold int) LocalScope {
+	return NewWherePopularScope(threshold)
 }
 
-// Having scope for having clauses
-func Having(column, operator string, value interface{}) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.Having(column, operator, value)
-	}
+// OrderBy creates an order by scope
+func OrderBy(column, direction string) LocalScope {
+	return NewOrderByScope(column, direction)
 }
 
-// Distinct scope for distinct results
-func Distinct() Scope {
-	return func(builder *Builder) *Builder {
-		return builder.Distinct()
-	}
+// Search creates a search scope
+func Search(term string, columns []string) LocalScope {
+	return NewSearchScope(term, columns)
 }
 
-// Random scope for random ordering
-func Random() Scope {
-	return func(builder *Builder) *Builder {
-		return builder.InRandomOrder()
-	}
+// Filter creates a filter scope
+func Filter(filters map[string]interface{}) LocalScope {
+	return NewFilterScope(filters)
 }
 
-// ScopeBuilder helps build complex scopes
-type ScopeBuilder struct {
-	scopes []Scope
-}
-
-// NewScopeBuilder creates a new scope builder
-func NewScopeBuilder() *ScopeBuilder {
-	return &ScopeBuilder{
-		scopes: []Scope{},
-	}
-}
-
-// Add adds a scope to the builder
-func (sb *ScopeBuilder) Add(scope Scope) *ScopeBuilder {
-	sb.scopes = append(sb.scopes, scope)
-	return sb
-}
-
-// When conditionally adds a scope
-func (sb *ScopeBuilder) When(condition bool, scope Scope) *ScopeBuilder {
-	if condition {
-		sb.scopes = append(sb.scopes, scope)
-	}
-	return sb
-}
-
-// Unless conditionally adds a scope when condition is false
-func (sb *ScopeBuilder) Unless(condition bool, scope Scope) *ScopeBuilder {
-	if !condition {
-		sb.scopes = append(sb.scopes, scope)
-	}
-	return sb
-}
-
-// Build builds the final scope
-func (sb *ScopeBuilder) Build() Scope {
-	return func(builder *Builder) *Builder {
-		for _, scope := range sb.scopes {
-			builder = scope(builder)
-		}
-		return builder
-	}
-}
-
-// Utility functions for creating scopes
-
-// CreateDateScope creates a date-based scope
-func CreateDateScope(column, operator string, date time.Time) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereDate(column, operator, date)
-	}
-}
-
-// CreateTimeScope creates a time-based scope
-func CreateTimeScope(column, operator string, timeValue time.Time) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereTime(column, operator, timeValue)
-	}
-}
-
-// CreateYearScope creates a year-based scope
-func CreateYearScope(column string, year int) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereYear(column, "=", year)
-	}
-}
-
-// CreateMonthScope creates a month-based scope
-func CreateMonthScope(column string, month int) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereMonth(column, "=", month)
-	}
-}
-
-// CreateDayScope creates a day-based scope
-func CreateDayScope(column string, day int) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereDay(column, "=", day)
-	}
-}
-
-// CreateBetweenScope creates a between scope
-func CreateBetweenScope(column string, values []interface{}) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereBetween(column, values)
-	}
-}
-
-// CreateInScope creates an IN scope
-func CreateInScope(column string, values []interface{}) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereIn(column, values)
-	}
-}
-
-// CreateNotInScope creates a NOT IN scope
-func CreateNotInScope(column string, values []interface{}) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereNotIn(column, values)
-	}
-}
-
-// CreateNullScope creates a NULL scope
-func CreateNullScope(column string) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereNull(column)
-	}
-}
-
-// CreateNotNullScope creates a NOT NULL scope
-func CreateNotNullScope(column string) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereNotNull(column)
-	}
-}
-
-// CreateRawScope creates a raw SQL scope
-func CreateRawScope(sql string, bindings ...interface{}) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereRaw(sql, bindings...)
-	}
-}
-
-// CreateExistsScope creates an EXISTS scope
-func CreateExistsScope(callback func(*Builder)) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereExists(callback)
-	}
-}
-
-// CreateNotExistsScope creates a NOT EXISTS scope
-func CreateNotExistsScope(callback func(*Builder)) Scope {
-	return func(builder *Builder) *Builder {
-		return builder.WhereNotExists(callback)
-	}
-}
-
-// Advanced scope combinations
-
-// CombineScopes combines multiple scopes with AND logic
-func CombineScopes(scopes ...Scope) Scope {
-	return func(builder *Builder) *Builder {
-		for _, scope := range scopes {
-			builder = scope(builder)
-		}
-		return builder
-	}
-}
-
-// CombineScopesOr combines multiple scopes with OR logic
-func CombineScopesOr(scopes ...Scope) Scope {
-	return func(builder *Builder) *Builder {
-		if len(scopes) == 0 {
-			return builder
-		}
-
-		// Apply first scope normally
-		builder = scopes[0](builder)
-
-		// Apply remaining scopes with OR
-		for i := 1; i < len(scopes); i++ {
-			// This would require more complex query building
-			// For now, just apply the scope
-			builder = scopes[i](builder)
-		}
-
-		return builder
-	}
-}
-
-// ConditionalScope applies a scope based on a condition
-func ConditionalScope(condition bool, scope Scope) Scope {
-	return func(builder *Builder) *Builder {
-		if condition {
-			return scope(builder)
-		}
-		return builder
-	}
-}
-
-// DynamicScope creates a scope from a map of conditions
-func DynamicScope(conditions map[string]interface{}) Scope {
-	return func(builder *Builder) *Builder {
-		for column, value := range conditions {
-			if value != nil {
-				builder = builder.Where(column, "=", value)
-			} else {
-				builder = builder.WhereNull(column)
-			}
-		}
-		return builder
-	}
-}
-
-// FilterScope creates a scope from filter parameters
-func FilterScope(filters map[string]interface{}) Scope {
-	return func(builder *Builder) *Builder {
-		for key, value := range filters {
-			switch v := value.(type) {
-			case string:
-				if v != "" {
-					if strings.Contains(v, "%") {
-						builder = builder.Where(key, "like", v)
-					} else {
-						builder = builder.Where(key, "=", v)
-					}
-				}
-			case []interface{}:
-				if len(v) > 0 {
-					builder = builder.WhereIn(key, v)
-				}
-			case map[string]interface{}:
-				// Handle range filters
-				if min, hasMin := v["min"]; hasMin {
-					builder = builder.Where(key, ">=", min)
-				}
-				if max, hasMax := v["max"]; hasMax {
-					builder = builder.Where(key, "<=", max)
-				}
-			default:
-				if v != nil {
-					builder = builder.Where(key, "=", v)
-				}
-			}
-		}
-		return builder
-	}
-}
-
-// SortScope creates a sorting scope
-func SortScope(sorts []map[string]string) Scope {
-	return func(builder *Builder) *Builder {
-		for _, sort := range sorts {
-			if column, hasColumn := sort["column"]; hasColumn {
-				direction := "ASC"
-				if dir, hasDir := sort["direction"]; hasDir {
-					direction = strings.ToUpper(dir)
-				}
-				builder = builder.OrderBy(column, direction)
-			}
-		}
-		return builder
-	}
-}
-
-// Example model scopes (these would be defined on specific models)
-
-// UserScopes example scopes for a User model
-type UserScopes struct{}
-
-// ScopeActive filters active users
-func (us *UserScopes) ScopeActive(builder *Builder) *Builder {
-	return builder.Where("is_active", "=", true)
-}
-
-// ScopeVerified filters verified users
-func (us *UserScopes) ScopeVerified(builder *Builder) *Builder {
-	return builder.WhereNotNull("email_verified_at")
-}
-
-// ScopeAdmins filters admin users
-func (us *UserScopes) ScopeAdmins(builder *Builder) *Builder {
-	return builder.Where("role", "=", "admin")
-}
-
-// ScopeCreatedAfter filters users created after a date
-func (us *UserScopes) ScopeCreatedAfter(builder *Builder, date time.Time) *Builder {
-	return builder.Where("created_at", ">", date)
-}
-
-// ScopeWithEmail filters users with a specific email pattern
-func (us *UserScopes) ScopeWithEmail(builder *Builder, pattern string) *Builder {
-	return builder.Where("email", "like", pattern)
-}
-
-// PostScopes example scopes for a Post model
-type PostScopes struct{}
-
-// ScopePublished filters published posts
-func (ps *PostScopes) ScopePublished(builder *Builder) *Builder {
-	return builder.WhereNotNull("published_at").Where("published_at", "<=", time.Now())
-}
-
-// ScopeFeatured filters featured posts
-func (ps *PostScopes) ScopeFeatured(builder *Builder) *Builder {
-	return builder.Where("is_featured", "=", true)
-}
-
-// ScopeByCategory filters posts by category
-func (ps *PostScopes) ScopeByCategory(builder *Builder, categoryID interface{}) *Builder {
-	return builder.Where("category_id", "=", categoryID)
-}
-
-// ScopeByAuthor filters posts by author
-func (ps *PostScopes) ScopeByAuthor(builder *Builder, authorID interface{}) *Builder {
-	return builder.Where("author_id", "=", authorID)
-}
-
-// ScopePopular filters popular posts
-func (ps *PostScopes) ScopePopular(builder *Builder, threshold int) *Builder {
-	return builder.Where("view_count", ">=", threshold).OrderByDesc("view_count")
-}
-
-// ScopeRecent filters recent posts
-func (ps *PostScopes) ScopeRecent(builder *Builder, days int) *Builder {
-	since := time.Now().AddDate(0, 0, -days)
-	return builder.Where("created_at", ">=", since).OrderByDesc("created_at")
-}
-
-// ScopeWithTag filters posts with a specific tag
-func (ps *PostScopes) ScopeWithTag(builder *Builder, tag string) *Builder {
-	return builder.WhereHas("tags", func(q *Builder) {
-		q.Where("name", "=", tag)
-	})
-}
-
-// ScopeSearchTitle searches posts by title
-func (ps *PostScopes) ScopeSearchTitle(builder *Builder, query string) *Builder {
-	return builder.Where("title", "like", "%"+query+"%")
-}
-
-// ScopeSearchContent searches posts by content
-func (ps *PostScopes) ScopeSearchContent(builder *Builder, query string) *Builder {
-	return builder.Where("content", "like", "%"+query+"%")
-}
-
-// ScopeSearch searches posts by title or content
-func (ps *PostScopes) ScopeSearch(builder *Builder, query string) *Builder {
-	pattern := "%" + query + "%"
-	return builder.WhereNested(func(q *Builder) *Builder {
-		return q.Where("title", "like", pattern).OrWhere("content", "like", pattern)
-	})
+// DateRange creates a date range scope
+func DateRange(column string, from, to *time.Time) LocalScope {
+	return NewDateRangeScope(column, from, to)
 }

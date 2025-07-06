@@ -65,22 +65,40 @@ func Exists(name string) bool {
 	return engine.HasTemplate(name)
 }
 
-// Share adds global template data (this would be enhanced with actual shared data)
+// Share adds global template data
 func Share(key string, value interface{}) {
-	// This would be implemented to share data across all templates
-	// For now, it's a placeholder
+	instance, err := View.GetInstance()
+	if err != nil {
+		return
+	}
+
+	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
+		bladeEngine.Share(key, value)
+	}
 }
 
-// Composer adds view composers (this would be enhanced with actual composers)
-func Composer(views []string, callback func(map[string]interface{})) {
-	// This would be implemented to add view composers
-	// For now, it's a placeholder
+// Composer adds view composers
+func Composer(views []string, callback func(map[string]interface{}) map[string]interface{}) {
+	instance, err := View.GetInstance()
+	if err != nil {
+		return
+	}
+
+	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
+		bladeEngine.ComposerFunc(views, callback)
+	}
 }
 
-// Creator adds view creators (this would be enhanced with actual creators)
-func Creator(views []string, callback func(map[string]interface{})) {
-	// This would be implemented to add view creators
-	// For now, it's a placeholder
+// Creator adds view creators
+func Creator(views []string, callback func(map[string]interface{}) map[string]interface{}) {
+	instance, err := View.GetInstance()
+	if err != nil {
+		return
+	}
+
+	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
+		bladeEngine.CreatorFunc(views, callback)
+	}
 }
 
 // AddNamespace adds a namespace for templates
@@ -126,5 +144,69 @@ func SetLayout(layout string) {
 
 	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
 		bladeEngine.SetLayout(layout)
+	}
+}
+
+// Directive registers a custom Blade directive
+func Directive(name string, handler func(string) string) {
+	instance, err := View.GetInstance()
+	if err != nil {
+		return
+	}
+
+	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
+		bladeEngine.Directive(name, handler)
+	}
+}
+
+// HasDirective checks if a directive exists
+func HasDirective(name string) bool {
+	instance, err := View.GetInstance()
+	if err != nil {
+		return false
+	}
+
+	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
+		return bladeEngine.HasDirective(name)
+	}
+
+	return false
+}
+
+// RemoveDirective removes a custom directive
+func RemoveDirective(name string) {
+	instance, err := View.GetInstance()
+	if err != nil {
+		return
+	}
+
+	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
+		bladeEngine.RemoveDirective(name)
+	}
+}
+
+// ListDirectives returns all registered directive names
+func ListDirectives() []string {
+	instance, err := View.GetInstance()
+	if err != nil {
+		return []string{}
+	}
+
+	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
+		return bladeEngine.ListDirectives()
+	}
+
+	return []string{}
+}
+
+// ShareMany adds multiple global data items
+func ShareMany(data map[string]interface{}) {
+	instance, err := View.GetInstance()
+	if err != nil {
+		return
+	}
+
+	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
+		bladeEngine.ShareMany(data)
 	}
 }

@@ -87,6 +87,11 @@ func Int64(key string, value int64) Field {
 	return Field{Key: key, Value: value}
 }
 
+// Error creates an error field
+func Error(value error) Field {
+	return Field{Key: "error", Value: value}
+}
+
 // Float64 creates a float64 field
 func Float64(key string, value float64) Field {
 	return Field{Key: key, Value: value}
