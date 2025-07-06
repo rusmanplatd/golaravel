@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/render"
 )
 
 // Router manages HTTP routing and middleware
@@ -37,7 +38,7 @@ func NewRouter(debug bool) *Router {
 	}
 
 	engine := gin.New()
-	
+
 	// Add default middleware
 	engine.Use(gin.Logger())
 	engine.Use(gin.Recovery())
@@ -163,6 +164,11 @@ func (r *Router) LoadHTMLFiles(files ...string) {
 	r.engine.LoadHTMLFiles(files...)
 }
 
+// SetHTMLTemplate sets a custom HTML template renderer
+func (r *Router) SetHTMLTemplate(tmpl render.HTMLRender) {
+	r.engine.HTMLRender = tmpl
+}
+
 // NoRoute sets the handler for routes that don't match any defined routes
 func (r *Router) NoRoute(handlers ...gin.HandlerFunc) {
 	r.engine.NoRoute(handlers...)
@@ -272,4 +278,4 @@ func (g *RouterGroup) StaticFile(relativePath, filepath string) {
 // StaticFS serves files from a http.FileSystem in the group
 func (g *RouterGroup) StaticFS(relativePath string, fs http.FileSystem) {
 	g.router.engine.StaticFS(g.prefix+relativePath, fs)
-} 
+}

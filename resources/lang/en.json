@@ -17,7 +17,9 @@
     "verification_link_sent": "A fresh verification link has been sent to your email address.",
     "check_email": "Before proceeding, please check your email for a verification link.",
     "no_verification_received": "If you did not receive the email",
-    "click_to_resend": "click here to request another"
+    "click_to_resend": "click here to request another",
+    "logging_in": "Logging in...",
+    "no_account": "Don't have an account?"
   },
   "pagination": {
     "previous": "&laquo; Previous",
@@ -147,7 +149,17 @@
     "unauthorized": "You are not authorized to access this resource.",
     "forbidden": "Access to this resource is forbidden.",
     "server_error": "Internal server error occurred.",
-    "maintenance": "The application is currently under maintenance."
+    "maintenance": "The application is currently under maintenance.",
+    "member_since": "Member since",
+    "skills": "Skills",
+    "active": "Active",
+    "inactive": "Inactive",
+    "confirm_delete": "Are you sure you want to delete this item?",
+    "demo_credentials": "Demo Credentials",
+    "admin_user": "Admin User",
+    "regular_user": "Regular User",
+    "fill_admin": "Fill Admin",
+    "fill_user": "Fill User"
   },
   "actions": {
     "create": "Create",

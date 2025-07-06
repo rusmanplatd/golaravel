@@ -1,0 +1,201 @@
+package providers
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/rusman-plat-d/golaravel/internal/framework"
+	"github.com/rusman-plat-d/golaravel/internal/localization"
+	"github.com/rusman-plat-d/golaravel/internal/logger"
+	"github.com/rusman-plat-d/golaravel/internal/template"
+)
+
+// TemplateServiceProvider handles template engine registration
+type TemplateServiceProvider struct{}
+
+// NewTemplateServiceProvider creates a new TemplateServiceProvider instance
+func NewTemplateServiceProvider() *TemplateServiceProvider {
+	return &TemplateServiceProvider{}
+}
+
+// Register registers template-related services
+func (p *TemplateServiceProvider) Register(app *framework.Application) error {
+	// Register template engine
+	app.GetContainer().Singleton("template.engine", func() interface{} {
+		log := app.GetContainer().MustMake("logger").(logger.Logger)
+		viewsPath := filepath.Join("resources", "views")
+		debug := app.IsDebug()
+
+		engine := template.NewBladeEngine(viewsPath, log, debug)
+
+		// Set global engine
+		template.SetGlobalEngine(engine)
+
+		return engine
+	})
+
+	return nil
+}
+
+// Boot initializes template services
+func (p *TemplateServiceProvider) Boot(app *framework.Application) error {
+	// Get template engine
+	engine := app.GetContainer().MustMake("template.engine").(*template.BladeEngine)
+
+	// Add enhanced template functions
+	p.addTemplateFunctions(app, engine)
+
+	// Load templates from resources/views directory
+	viewsPath := filepath.Join("resources", "views")
+	if err := engine.LoadTemplates(viewsPath); err != nil {
+		// Log error but don't fail the application
+		log := app.GetContainer().MustMake("logger").(logger.Logger)
+		log.Warn("Failed to load templates", logger.ErrorField(err))
+	}
+
+	// Integrate with router
+	router := app.GetRouter()
+	bladeRenderer := template.NewBladeRender(engine)
+	router.SetHTMLTemplate(bladeRenderer)
+
+	return nil
+}
+
+// addTemplateFunctions adds enhanced template functions
+func (p *TemplateServiceProvider) addTemplateFunctions(app *framework.Application, engine *template.BladeEngine) {
+	// Add localization functions
+	engine.AddFunction("trans", func(key string, params ...interface{}) string {
+		if len(params) > 0 {
+			if paramMap, ok := params[0].(map[string]interface{}); ok {
+				return localization.Trans(key, paramMap)
+			}
+		}
+		return localization.Trans(key)
+	})
+
+	engine.AddFunction("choice", func(key string, count int, params ...interface{}) string {
+		if len(params) > 0 {
+			if paramMap, ok := params[0].(map[string]interface{}); ok {
+				return localization.TransChoice(key, count, paramMap)
+			}
+		}
+		return localization.TransChoice(key, count)
+	})
+
+	// Add config function
+	engine.AddFunction("config", func(key string, defaultValue ...interface{}) interface{} {
+		// This would be enhanced to actually get config values by key
+		// For now, return the default value
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return ""
+	})
+
+	// Add environment function
+	engine.AddFunction("env", func(key string, defaultValue ...interface{}) interface{} {
+		// This would be enhanced to get environment variables
+		// For now, return the default value
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return ""
+	})
+
+	// Add URL generation functions
+	engine.AddFunction("url", func(path string) string {
+		baseURL := app.GetConfig().App.URL
+		if baseURL == "" {
+			baseURL = "http://localhost:8080"
+		}
+		return baseURL + "/" + path
+	})
+
+	engine.AddFunction("asset", func(path string) string {
+		baseURL := app.GetConfig().App.URL
+		if baseURL == "" {
+			baseURL = "http://localhost:8080"
+		}
+		return baseURL + "/assets/" + path
+	})
+
+	// Add route function (placeholder for now)
+	engine.AddFunction("route", func(name string, params ...interface{}) string {
+		// This would be enhanced with actual route generation
+		return "/" + name
+	})
+
+	// Add old input function (placeholder for now)
+	engine.AddFunction("old", func(key string, defaultValue ...interface{}) interface{} {
+		// This would return old input values from flash data
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return ""
+	})
+
+	// Add auth helper functions
+	engine.AddFunction("auth", func() interface{} {
+		// This would return the authenticated user
+		return nil
+	})
+
+	engine.AddFunction("guest", func() bool {
+		// This would check if user is a guest
+		return true
+	})
+
+	// Add CSRF token function
+	engine.AddFunction("csrf_token", func() string {
+		// This would generate/return CSRF token
+		return ""
+	})
+
+	// Add session functions
+	engine.AddFunction("session", func(key string, defaultValue ...interface{}) interface{} {
+		// This would get session values
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return ""
+	})
+
+	// Add error functions
+	engine.AddFunction("errors", func() interface{} {
+		// This would return validation errors
+		return map[string][]string{}
+	})
+
+	// Add utility functions
+	engine.AddFunction("str_limit", func(str string, limit int) string {
+		if len(str) <= limit {
+			return str
+		}
+		return str[:limit] + "..."
+	})
+
+	engine.AddFunction("str_upper", func(str string) string {
+		return strings.ToUpper(str)
+	})
+
+	engine.AddFunction("str_lower", func(str string) string {
+		return strings.ToLower(str)
+	})
+
+	engine.AddFunction("str_title", func(str string) string {
+		return strings.Title(str)
+	})
+
+	// Add date formatting function
+	engine.AddFunction("date", func(format string, timestamp ...interface{}) string {
+		// This would format dates
+		return format
+	})
+
+	// Add number formatting function
+	engine.AddFunction("number_format", func(number float64, decimals ...int) string {
+		// This would format numbers
+		return fmt.Sprintf("%.2f", number)
+	})
+}
