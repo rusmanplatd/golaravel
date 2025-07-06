@@ -67,6 +67,10 @@ func (m *MigrationManager) GetPendingMigrations() ([]*MigrationFile, error) {
 	// Get executed migrations
 	var executedMigrations []Migration
 	if err := m.db.Default().Find(&executedMigrations).Error; err != nil {
+		// If migrations table doesn't exist, all migrations are pending
+		if strings.Contains(err.Error(), "does not exist") || strings.Contains(err.Error(), "doesn't exist") {
+			return allMigrations, nil
+		}
 		return nil, fmt.Errorf("failed to get executed migrations: %w", err)
 	}
 
@@ -175,6 +179,19 @@ func (m *MigrationManager) GetMigrationStatus() ([]*MigrationStatus, error) {
 	// Get executed migrations
 	var executedMigrations []Migration
 	if err := m.db.Default().Find(&executedMigrations).Error; err != nil {
+		// If migrations table doesn't exist, all migrations are pending
+		if strings.Contains(err.Error(), "does not exist") || strings.Contains(err.Error(), "doesn't exist") {
+			// Return all migrations as pending
+			var status []*MigrationStatus
+			for _, migration := range allMigrations {
+				status = append(status, &MigrationStatus{
+					Name:      migration.Name,
+					Timestamp: migration.Timestamp,
+					Status:    "Pending",
+				})
+			}
+			return status, nil
+		}
 		return nil, fmt.Errorf("failed to get executed migrations: %w", err)
 	}
 
