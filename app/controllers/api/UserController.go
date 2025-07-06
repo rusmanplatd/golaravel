@@ -2,7 +2,7 @@ package api
 
 import (
 	"github.com/gin-gonic/gin"
-	
+
 	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
@@ -15,7 +15,6 @@ type UserController struct {
 func NewUserController() *UserController {
 	return &UserController{}
 }
-
 
 // Index returns a list of resources
 func (c *UserController) Index(ctx *gin.Context) {
@@ -41,7 +40,6 @@ func (c *UserController) Update(ctx *gin.Context) {
 
 // Destroy deletes a resource
 func (c *UserController) Destroy(ctx *gin.Context) {
-	id := ctx.Param("id")
+	_ = ctx.Param("id") // TODO: Implement actual deletion logic
 	helpers.Deleted(ctx)
 }
-

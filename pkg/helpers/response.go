@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"io"
 	"net/http"
 	"time"
 
@@ -324,6 +325,6 @@ func Data(c *gin.Context, statusCode int, contentType string, data []byte) {
 }
 
 // Stream sends a streaming response
-func Stream(c *gin.Context, step func(w gin.ResponseWriter) bool) {
+func Stream(c *gin.Context, step func(w io.Writer) bool) {
 	c.Stream(step)
-} 
+}
