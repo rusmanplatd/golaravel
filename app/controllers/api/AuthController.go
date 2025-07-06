@@ -8,6 +8,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/app/requests"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
+	"github.com/rusman-plat-d/golaravel/internal/validation"
 	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
@@ -35,20 +36,31 @@ func NewAuthController(authService services.AuthServiceInterface) *AuthControlle
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/register [post]
 func (c *AuthController) Register(ctx *gin.Context) {
-	var req requests.RegisterRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewRegisterRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
+		// Validation error response is already handled by the FormRequest
 		return
 	}
 
-	response, err := c.authService.Register(&req)
+	// Get validated data
+	validated, err := req.Validated(ctx)
+	if err != nil {
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	// Convert to legacy request format for service compatibility
+	legacyReq := &requests.RegisterRequest{
+		Name:                 validated["name"].(string),
+		Email:                validated["email"].(string),
+		Password:             validated["password"].(string),
+		PasswordConfirmation: validated["password_confirmation"].(string),
+	}
+
+	response, err := c.authService.Register(legacyReq)
 	if err != nil {
 		if strings.Contains(err.Error(), "already exists") {
 			helpers.BadRequest(ctx, err.Error())
-			return
-		}
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
 			return
 		}
 		helpers.InternalServerError(ctx, "Registration failed")
@@ -71,21 +83,27 @@ func (c *AuthController) Register(ctx *gin.Context) {
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/login [post]
 func (c *AuthController) Login(ctx *gin.Context) {
-	var req requests.LoginRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewLoginRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
-	response, err := c.authService.Login(&req)
+	validated, err := req.Validated(ctx)
+	if err != nil {
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.LoginRequest{
+		Email:    validated["email"].(string),
+		Password: validated["password"].(string),
+	}
+
+	response, err := c.authService.Login(legacyReq)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid credentials") ||
 			strings.Contains(err.Error(), "deactivated") {
 			helpers.Unauthorized(ctx, err.Error())
-			return
-		}
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
 			return
 		}
 		helpers.InternalServerError(ctx, "Login failed")
@@ -106,18 +124,23 @@ func (c *AuthController) Login(ctx *gin.Context) {
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/forgot-password [post]
 func (c *AuthController) ForgotPassword(ctx *gin.Context) {
-	var req requests.ForgotPasswordRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewForgotPasswordRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
-	response, err := c.authService.ForgotPassword(&req)
+	validated, err := req.Validated(ctx)
 	if err != nil {
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
-			return
-		}
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.ForgotPasswordRequest{
+		Email: validated["email"].(string),
+	}
+
+	response, err := c.authService.ForgotPassword(legacyReq)
+	if err != nil {
 		helpers.InternalServerError(ctx, "Failed to process forgot password request")
 		return
 	}
@@ -137,21 +160,29 @@ func (c *AuthController) ForgotPassword(ctx *gin.Context) {
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/reset-password [post]
 func (c *AuthController) ResetPassword(ctx *gin.Context) {
-	var req requests.ResetPasswordRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewResetPasswordRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
-	response, err := c.authService.ResetPassword(&req)
+	validated, err := req.Validated(ctx)
+	if err != nil {
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.ResetPasswordRequest{
+		Token:                validated["token"].(string),
+		Email:                validated["email"].(string),
+		Password:             validated["password"].(string),
+		PasswordConfirmation: validated["password_confirmation"].(string),
+	}
+
+	response, err := c.authService.ResetPassword(legacyReq)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid") ||
 			strings.Contains(err.Error(), "expired") {
 			helpers.BadRequest(ctx, err.Error())
-			return
-		}
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
 			return
 		}
 		helpers.InternalServerError(ctx, "Password reset failed")
@@ -175,9 +206,8 @@ func (c *AuthController) ResetPassword(ctx *gin.Context) {
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/change-password [post]
 func (c *AuthController) ChangePassword(ctx *gin.Context) {
-	var req requests.ChangePasswordRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewChangePasswordRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
@@ -188,14 +218,22 @@ func (c *AuthController) ChangePassword(ctx *gin.Context) {
 		return
 	}
 
-	response, err := c.authService.ChangePassword(userID, &req)
+	validated, err := req.Validated(ctx)
+	if err != nil {
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.ChangePasswordRequest{
+		CurrentPassword:         validated["current_password"].(string),
+		NewPassword:             validated["new_password"].(string),
+		NewPasswordConfirmation: validated["new_password_confirmation"].(string),
+	}
+
+	response, err := c.authService.ChangePassword(userID, legacyReq)
 	if err != nil {
 		if strings.Contains(err.Error(), "incorrect") {
 			helpers.BadRequest(ctx, err.Error())
-			return
-		}
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
 			return
 		}
 		helpers.InternalServerError(ctx, "Password change failed")
@@ -217,21 +255,27 @@ func (c *AuthController) ChangePassword(ctx *gin.Context) {
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/verify-email [post]
 func (c *AuthController) VerifyEmail(ctx *gin.Context) {
-	var req requests.VerifyEmailRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewVerifyEmailRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
-	response, err := c.authService.VerifyEmail(&req)
+	validated, err := req.Validated(ctx)
+	if err != nil {
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.VerifyEmailRequest{
+		Token: validated["token"].(string),
+		Email: validated["email"].(string),
+	}
+
+	response, err := c.authService.VerifyEmail(legacyReq)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid") ||
 			strings.Contains(err.Error(), "expired") {
 			helpers.BadRequest(ctx, err.Error())
-			return
-		}
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
 			return
 		}
 		helpers.InternalServerError(ctx, "Email verification failed")
@@ -252,18 +296,23 @@ func (c *AuthController) VerifyEmail(ctx *gin.Context) {
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/resend-verification [post]
 func (c *AuthController) ResendVerification(ctx *gin.Context) {
-	var req requests.ResendVerificationRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewResendVerificationRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
-	response, err := c.authService.ResendVerification(&req)
+	validated, err := req.Validated(ctx)
 	if err != nil {
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
-			return
-		}
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.ResendVerificationRequest{
+		Email: validated["email"].(string),
+	}
+
+	response, err := c.authService.ResendVerification(legacyReq)
+	if err != nil {
 		helpers.InternalServerError(ctx, "Failed to resend verification email")
 		return
 	}
@@ -311,9 +360,8 @@ func (c *AuthController) GetProfile(ctx *gin.Context) {
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/profile [put]
 func (c *AuthController) UpdateProfile(ctx *gin.Context) {
-	var req requests.UpdateProfileRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewUpdateProfileRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
@@ -324,14 +372,32 @@ func (c *AuthController) UpdateProfile(ctx *gin.Context) {
 		return
 	}
 
-	response, err := c.authService.UpdateProfile(userID, &req)
+	validated, err := req.Validated(ctx)
+	if err != nil {
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.UpdateProfileRequest{}
+
+	// Handle optional fields
+	if name, exists := validated["name"]; exists && name != nil {
+		nameStr := name.(string)
+		legacyReq.Name = &nameStr
+	}
+	if email, exists := validated["email"]; exists && email != nil {
+		emailStr := email.(string)
+		legacyReq.Email = &emailStr
+	}
+	if avatar, exists := validated["avatar"]; exists && avatar != nil {
+		avatarStr := avatar.(string)
+		legacyReq.Avatar = &avatarStr
+	}
+
+	response, err := c.authService.UpdateProfile(userID, legacyReq)
 	if err != nil {
 		if strings.Contains(err.Error(), "already taken") {
 			helpers.BadRequest(ctx, err.Error())
-			return
-		}
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
 			return
 		}
 		helpers.InternalServerError(ctx, "Profile update failed")
@@ -353,21 +419,26 @@ func (c *AuthController) UpdateProfile(ctx *gin.Context) {
 // @Failure 422 {object} helpers.ValidationErrorResponse
 // @Router /auth/refresh [post]
 func (c *AuthController) RefreshToken(ctx *gin.Context) {
-	var req requests.RefreshTokenRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewRefreshTokenRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
-	response, err := c.authService.RefreshToken(&req)
+	validated, err := req.Validated(ctx)
+	if err != nil {
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.RefreshTokenRequest{
+		RefreshToken: validated["refresh_token"].(string),
+	}
+
+	response, err := c.authService.RefreshToken(legacyReq)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid") ||
 			strings.Contains(err.Error(), "expired") {
 			helpers.BadRequest(ctx, err.Error())
-			return
-		}
-		if strings.Contains(err.Error(), "validation failed") {
-			helpers.BadRequest(ctx, "Validation failed")
 			return
 		}
 		helpers.InternalServerError(ctx, "Token refresh failed")
@@ -389,9 +460,8 @@ func (c *AuthController) RefreshToken(ctx *gin.Context) {
 // @Failure 401 {object} helpers.ErrorResponse
 // @Router /auth/logout [post]
 func (c *AuthController) Logout(ctx *gin.Context) {
-	var req requests.LogoutRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.BadRequest(ctx, "Invalid request data")
+	req := requests.NewLogoutRequest()
+	if err := validation.ValidateRequest(ctx, req); err != nil {
 		return
 	}
 
@@ -414,7 +484,18 @@ func (c *AuthController) Logout(ctx *gin.Context) {
 		return
 	}
 
-	response, err := c.authService.Logout(userID, tokenIDStr, &req)
+	validated, err := req.Validated(ctx)
+	if err != nil {
+		helpers.InternalServerError(ctx, "Failed to get validated data")
+		return
+	}
+
+	legacyReq := &requests.LogoutRequest{}
+	if revokeAll, exists := validated["revoke_all_tokens"]; exists {
+		legacyReq.RevokeAllTokens = revokeAll.(bool)
+	}
+
+	response, err := c.authService.Logout(userID, tokenIDStr, legacyReq)
 	if err != nil {
 		helpers.InternalServerError(ctx, "Logout failed")
 		return

@@ -16,11 +16,12 @@ import (
 
 // Validator provides Laravel-like validation
 type Validator struct {
-	validator *validator.Validate
-	rules     map[string][]string
-	messages  map[string]string
-	data      map[string]interface{}
-	errors    map[string][]string
+	validator  *validator.Validate
+	rules      map[string][]string
+	messages   map[string]string
+	attributes map[string]string
+	data       map[string]interface{}
+	errors     map[string][]string
 }
 
 // ValidationError represents a validation error
@@ -47,11 +48,12 @@ func (e ValidationErrors) Error() string {
 // NewValidator creates a new validator instance
 func NewValidator() *Validator {
 	v := &Validator{
-		validator: validator.New(),
-		rules:     make(map[string][]string),
-		messages:  make(map[string]string),
-		data:      make(map[string]interface{}),
-		errors:    make(map[string][]string),
+		validator:  validator.New(),
+		rules:      make(map[string][]string),
+		messages:   make(map[string]string),
+		attributes: make(map[string]string),
+		data:       make(map[string]interface{}),
+		errors:     make(map[string][]string),
 	}
 
 	// Register custom validation functions
@@ -69,6 +71,17 @@ func Make(data map[string]interface{}, rules map[string][]string, messages ...ma
 	if len(messages) > 0 {
 		v.messages = messages[0]
 	}
+
+	return v
+}
+
+// MakeWithAttributes creates a new validator with data, rules, messages, and attributes
+func MakeWithAttributes(data map[string]interface{}, rules map[string][]string, messages map[string]string, attributes map[string]string) *Validator {
+	v := NewValidator()
+	v.data = data
+	v.rules = rules
+	v.messages = messages
+	v.attributes = attributes
 
 	return v
 }
@@ -134,6 +147,14 @@ func (v *Validator) validateRule(field string, value interface{}, rule string, e
 		return nil
 	}
 
+	// Handle sometimes rule - only validate if the field is present
+	if ruleName == "sometimes" {
+		if !exists {
+			return nil // Field is not present, skip validation
+		}
+		return nil // Field is present, continue with other rules
+	}
+
 	// Handle required rule
 	if ruleName == "required" {
 		if !exists || v.isEmpty(value) {
@@ -144,6 +165,12 @@ func (v *Validator) validateRule(field string, value interface{}, rule string, e
 
 	// Skip validation if field is not required and empty
 	if !exists || v.isEmpty(value) {
+		// Check if any rule is "sometimes" - if so, skip validation for missing fields
+		for _, rule := range v.rules[field] {
+			if rule == "sometimes" {
+				return nil
+			}
+		}
 		return nil
 	}
 
@@ -340,10 +367,22 @@ func (v *Validator) isEmpty(value interface{}) bool {
 
 // addError adds a validation error
 func (v *Validator) addError(field, rule, message string) {
+	// Get field display name
+	fieldName := field
+	if customName, exists := v.attributes[field]; exists {
+		fieldName = customName
+	}
+
+	// Get custom message
 	if customMessage, exists := v.messages[field+"."+rule]; exists {
-		message = customMessage
+		message = strings.ReplaceAll(customMessage, ":attribute", fieldName)
 	} else if customMessage, exists := v.messages[field]; exists {
-		message = customMessage
+		message = strings.ReplaceAll(customMessage, ":attribute", fieldName)
+	} else if customMessage, exists := v.messages[rule]; exists {
+		message = strings.ReplaceAll(customMessage, ":attribute", fieldName)
+	} else {
+		// Replace :attribute placeholder in default messages
+		message = strings.ReplaceAll(message, field, fieldName)
 	}
 
 	v.errors[field] = append(v.errors[field], message)
