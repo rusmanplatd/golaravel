@@ -170,7 +170,7 @@ func (c *AdminController) ShowTenant(ctx *gin.Context) {
 	if err != nil {
 		flash := middleware.GetFlashHelper(ctx)
 		flash.Warning("Failed to load tenant users")
-		users = []interface{}{}
+		users = []models.User{}
 	}
 
 	ctx.HTML(http.StatusOK, "admin.tenants.show", gin.H{
@@ -851,6 +851,9 @@ func (c *AdminController) CreateUser(ctx *gin.Context) {
 	// Assign roles and tenants if provided
 	roles := ctx.PostFormArray("roles[]")
 	tenants := ctx.PostFormArray("tenants[]")
+	_ = isActive // Will be used when service is implemented
+	_ = roles    // Will be used when service is implemented
+	_ = tenants  // Will be used when service is implemented
 
 	// Implementation for role and tenant assignment would go here
 
@@ -924,6 +927,7 @@ func (c *AdminController) UpdateUser(ctx *gin.Context) {
 	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/edit")
 	//     return
 	// }
+	_ = isActive // Will be used when service is implemented
 
 	flash := middleware.GetFlashHelper(ctx)
 	flash.Success("User updated successfully")
@@ -942,6 +946,7 @@ func (c *AdminController) DeleteUser(ctx *gin.Context) {
 	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID)
 	//     return
 	// }
+	_ = userID // Will be used when service is implemented
 
 	flash := middleware.GetFlashHelper(ctx)
 	flash.Success("User deleted successfully")
@@ -958,9 +963,9 @@ func (c *AdminController) ShowUserRoles(ctx *gin.Context) {
 		"Name": "John Doe",
 	}
 
-	allRoles, err := c.rolePermissionService.GetAllRoles()
+	allRoles, err := c.rolePermissionService.GetAllRoles("web")
 	if err != nil {
-		allRoles = []interface{}{}
+		allRoles = []models.Role{}
 	}
 
 	userRoles := []interface{}{} // Get user's current roles
@@ -1030,9 +1035,9 @@ func (c *AdminController) ShowUserPermissions(ctx *gin.Context) {
 		"Name": "John Doe",
 	}
 
-	allPermissions, err := c.rolePermissionService.GetAllPermissions()
+	allPermissions, err := c.rolePermissionService.GetAllPermissions("web")
 	if err != nil {
-		allPermissions = []interface{}{}
+		allPermissions = []models.Permission{}
 	}
 
 	userPermissions := []interface{}{} // Get user's current permissions
