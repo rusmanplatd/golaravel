@@ -115,6 +115,133 @@
         </div>
     </div>
 
+    <!-- Analytics Charts -->
+    <div class="row mb-4">
+        <!-- User Growth Chart -->
+        <div class="col-xl-8">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                    <h6 class="m-0 font-weight-bold text-primary">
+                        <i class="fas fa-chart-line me-2"></i>
+                        User Growth Analytics
+                    </h6>
+                    <div class="dropdown no-arrow">
+                        <a class="dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                            <i class="fas fa-ellipsis-v fa-sm fa-fw text-gray-400"></i>
+                        </a>
+                        <div class="dropdown-menu dropdown-menu-right shadow">
+                            <div class="dropdown-header">Export Options:</div>
+                            <a class="dropdown-item" href="#" onclick="exportChart('user-growth', 'png')">
+                                <i class="fas fa-image fa-sm fa-fw mr-2 text-gray-400"></i>
+                                Export as PNG
+                            </a>
+                            <a class="dropdown-item" href="#" onclick="exportChart('user-growth', 'pdf')">
+                                <i class="fas fa-file-pdf fa-sm fa-fw mr-2 text-gray-400"></i>
+                                Export as PDF
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container">
+                        <canvas id="userGrowthChart" width="100%" height="40"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Activity Distribution -->
+        <div class="col-xl-4">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">
+                        <i class="fas fa-chart-pie me-2"></i>
+                        Activity Distribution
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container">
+                        <canvas id="activityPieChart" width="100%" height="200"></canvas>
+                    </div>
+                    <div class="mt-3">
+                        <div class="small">
+                            <span class="mr-2">
+                                <i class="fas fa-circle text-primary"></i> User Actions
+                            </span>
+                            <span class="mr-2">
+                                <i class="fas fa-circle text-success"></i> System Events
+                            </span>
+                            <span class="mr-2">
+                                <i class="fas fa-circle text-info"></i> API Calls
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Performance Metrics -->
+    <div class="row mb-4">
+        <!-- Response Time Chart -->
+        <div class="col-xl-6">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">
+                        <i class="fas fa-tachometer-alt me-2"></i>
+                        Response Time Metrics
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container">
+                        <canvas id="responseTimeChart" width="100%" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Top Active Tenants -->
+        <div class="col-xl-6">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">
+                        <i class="fas fa-building me-2"></i>
+                        Top Active Tenants
+                    </h6>
+                </div>
+                <div class="card-body">
+                    @if(isset($top_tenants) && count($top_tenants) > 0)
+                        @foreach($top_tenants as $index => $tenant)
+                            <div class="d-flex align-items-center mb-3">
+                                <div class="tenant-rank me-3">
+                                    <span class="badge bg-primary rounded-pill">{{ $index + 1 }}</span>
+                                </div>
+                                <div class="tenant-info flex-grow-1">
+                                    <h6 class="mb-0">{{ $tenant.Name }}</h6>
+                                    <small class="text-muted">{{ $tenant.UserCount ?? 0 }} users</small>
+                                </div>
+                                <div class="tenant-activity">
+                                    <div class="progress" style="width: 100px; height: 6px;">
+                                        <div class="progress-bar" role="progressbar" 
+                                             style="width: {{ $tenant.ActivityPercent ?? 0 }}%" 
+                                             aria-valuenow="{{ $tenant.ActivityPercent ?? 0 }}" 
+                                             aria-valuemin="0" aria-valuemax="100"></div>
+                                    </div>
+                                    <small class="text-muted">{{ $tenant.ActivityScore ?? 0 }} actions</small>
+                                </div>
+                            </div>
+                        @endforeach
+                    @else
+                        <div class="text-center py-3">
+                            <i class="fas fa-building fa-2x text-muted mb-2"></i>
+                            <p class="text-muted mb-0">No tenant activity data</p>
+                        </div>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Quick Actions & Recent Activity -->
     <div class="row">
         <!-- Quick Actions -->
@@ -394,6 +521,9 @@
 @endsection
 
 @section('scripts')
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     // Add animation to stats cards
@@ -411,11 +541,160 @@ document.addEventListener('DOMContentLoaded', function() {
         }, index * 100);
     });
 
+    // User Growth Chart
+    const userGrowthCtx = document.getElementById('userGrowthChart');
+    if (userGrowthCtx) {
+        const userGrowthChart = new Chart(userGrowthCtx.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                datasets: [{
+                    label: 'New Users',
+                    data: [12, 19, 3, 5, 2, 3, 20, 15, 18, 25, 30, 35],
+                    borderColor: 'rgb(75, 192, 192)',
+                    backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                    tension: 0.1
+                }, {
+                    label: 'Active Users',
+                    data: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+                    borderColor: 'rgb(255, 99, 132)',
+                    backgroundColor: 'rgba(255, 99, 132, 0.2)',
+                    tension: 0.1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    title: {
+                        display: true,
+                        text: 'User Growth Over Time'
+                    },
+                    legend: {
+                        display: true,
+                        position: 'top'
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    }
+
+    // Activity Distribution Pie Chart
+    const activityPieCtx = document.getElementById('activityPieChart');
+    if (activityPieCtx) {
+        const activityPieChart = new Chart(activityPieCtx.getContext('2d'), {
+            type: 'pie',
+            data: {
+                labels: ['User Actions', 'System Events', 'API Calls'],
+                datasets: [{
+                    data: [45, 30, 25],
+                    backgroundColor: [
+                        'rgba(54, 162, 235, 0.8)',
+                        'rgba(75, 192, 192, 0.8)',
+                        'rgba(255, 206, 86, 0.8)'
+                    ],
+                    borderColor: [
+                        'rgba(54, 162, 235, 1)',
+                        'rgba(75, 192, 192, 1)',
+                        'rgba(255, 206, 86, 1)'
+                    ],
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                }
+            }
+        });
+    }
+
+    // Response Time Chart
+    const responseTimeCtx = document.getElementById('responseTimeChart');
+    if (responseTimeCtx) {
+        const responseTimeChart = new Chart(responseTimeCtx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: ['API', 'Database', 'Cache', 'External', 'Authentication'],
+                datasets: [{
+                    label: 'Response Time (ms)',
+                    data: [120, 45, 15, 200, 80],
+                    backgroundColor: [
+                        'rgba(255, 99, 132, 0.8)',
+                        'rgba(54, 162, 235, 0.8)',
+                        'rgba(255, 206, 86, 0.8)',
+                        'rgba(75, 192, 192, 0.8)',
+                        'rgba(153, 102, 255, 0.8)'
+                    ],
+                    borderColor: [
+                        'rgba(255, 99, 132, 1)',
+                        'rgba(54, 162, 235, 1)',
+                        'rgba(255, 206, 86, 1)',
+                        'rgba(75, 192, 192, 1)',
+                        'rgba(153, 102, 255, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Response Time (ms)'
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     // Auto-refresh stats every 30 seconds
     setInterval(() => {
         // You could add AJAX calls here to refresh stats
         console.log('Stats could be refreshed here');
     }, 30000);
 });
+
+// Export chart functionality
+function exportChart(chartType, format) {
+    let chart;
+    switch(chartType) {
+        case 'user-growth':
+            chart = Chart.getChart('userGrowthChart');
+            break;
+        case 'activity-pie':
+            chart = Chart.getChart('activityPieChart');
+            break;
+        case 'response-time':
+            chart = Chart.getChart('responseTimeChart');
+            break;
+    }
+    
+    if (chart) {
+        const url = chart.toBase64Image();
+        const link = document.createElement('a');
+        link.download = `${chartType}-chart.${format}`;
+        link.href = url;
+        link.click();
+    }
+}
 </script>
 @endsection 

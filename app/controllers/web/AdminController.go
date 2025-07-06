@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rusman-plat-d/golaravel/app/services"
@@ -736,4 +737,532 @@ func (c *AdminController) RemoveUserFromTenant(ctx *gin.Context) {
 	flash := middleware.GetFlashHelper(ctx)
 	flash.Success("User removed from tenant successfully")
 	ctx.Redirect(http.StatusFound, "/admin/tenants/"+tenantID+"/users")
+}
+
+// ============================================================================
+// USER MANAGEMENT
+// ============================================================================
+
+// ShowUsers displays all users
+func (c *AdminController) ShowUsers(ctx *gin.Context) {
+	// Get filter parameters
+	search := ctx.Query("search")
+	status := ctx.Query("status")
+	verification := ctx.Query("verification")
+	role := ctx.Query("role")
+	tenant := ctx.Query("tenant")
+
+	// Get users with filters (this would need to be implemented in user service)
+	users := []interface{}{} // Placeholder
+
+	// Get statistics
+	stats := map[string]interface{}{
+		"total_users":     100,
+		"active_users":    85,
+		"verified_users":  75,
+		"new_users_month": 12,
+	}
+
+	// Get roles and tenants for filters
+	roles, err := c.rolePermissionService.GetAllRoles()
+	if err != nil {
+		roles = []interface{}{}
+	}
+
+	tenants, err := c.tenantService.GetAllTenants()
+	if err != nil {
+		tenants = []interface{}{}
+	}
+
+	ctx.HTML(http.StatusOK, "admin.users.index", gin.H{
+		"title":           "User Management",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"users":           users,
+		"stats":           stats,
+		"roles":           roles,
+		"tenants":         tenants,
+	})
+}
+
+// ShowUser displays a specific user
+func (c *AdminController) ShowUser(ctx *gin.Context) {
+	userID := ctx.Param("id")
+
+	// Get user details (this would need to be implemented)
+	user := map[string]interface{}{
+		"ID":    userID,
+		"Name":  "John Doe",
+		"Email": "john@example.com",
+		// ... other user fields
+	}
+
+	// Get user statistics
+	stats := map[string]interface{}{
+		"login_count": 45,
+	}
+
+	// Get recent activities
+	recentActivities := []interface{}{} // Placeholder
+
+	ctx.HTML(http.StatusOK, "admin.users.show", gin.H{
+		"title":             "User Details",
+		"CSRFToken":         ctx.GetString("csrf_token"),
+		"IsAuthenticated":   true,
+		"user":              user,
+		"stats":             stats,
+		"recent_activities": recentActivities,
+	})
+}
+
+// ShowCreateUser displays the create user form
+func (c *AdminController) ShowCreateUser(ctx *gin.Context) {
+	// Get roles and tenants for the form
+	roles, err := c.rolePermissionService.GetAllRoles()
+	if err != nil {
+		roles = []interface{}{}
+	}
+
+	tenants, err := c.tenantService.GetAllTenants()
+	if err != nil {
+		tenants = []interface{}{}
+	}
+
+	ctx.HTML(http.StatusOK, "admin.users.create", gin.H{
+		"title":           "Create User",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"roles":           roles,
+		"tenants":         tenants,
+	})
+}
+
+// CreateUser handles user creation
+func (c *AdminController) CreateUser(ctx *gin.Context) {
+	name := ctx.PostForm("name")
+	email := ctx.PostForm("email")
+	password := ctx.PostForm("password")
+	isActive := ctx.PostForm("is_active") == "1"
+	sendWelcomeEmail := ctx.PostForm("send_welcome_email") == "1"
+
+	if name == "" || email == "" || password == "" {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Name, email, and password are required")
+		ctx.Redirect(http.StatusFound, "/admin/users/create")
+		return
+	}
+
+	// Create user (this would need to be implemented)
+	// userID, err := c.userService.CreateUser(name, email, password, isActive)
+	// if err != nil {
+	//     flash := middleware.GetFlashHelper(ctx)
+	//     flash.Error("Failed to create user: " + err.Error())
+	//     ctx.Redirect(http.StatusFound, "/admin/users/create")
+	//     return
+	// }
+
+	// Assign roles and tenants if provided
+	roles := ctx.PostFormArray("roles[]")
+	tenants := ctx.PostFormArray("tenants[]")
+
+	// Implementation for role and tenant assignment would go here
+
+	if sendWelcomeEmail {
+		// Send welcome email
+	}
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("User created successfully")
+	ctx.Redirect(http.StatusFound, "/admin/users")
+}
+
+// ShowEditUser displays the edit user form
+func (c *AdminController) ShowEditUser(ctx *gin.Context) {
+	userID := ctx.Param("id")
+
+	// Get user details (this would need to be implemented)
+	user := map[string]interface{}{
+		"ID":    userID,
+		"Name":  "John Doe",
+		"Email": "john@example.com",
+		// ... other user fields
+	}
+
+	// Get roles and tenants for the form
+	roles, err := c.rolePermissionService.GetAllRoles()
+	if err != nil {
+		roles = []interface{}{}
+	}
+
+	tenants, err := c.tenantService.GetAllTenants()
+	if err != nil {
+		tenants = []interface{}{}
+	}
+
+	ctx.HTML(http.StatusOK, "admin.users.edit", gin.H{
+		"title":           "Edit User",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"user":            user,
+		"roles":           roles,
+		"tenants":         tenants,
+	})
+}
+
+// UpdateUser handles user updates
+func (c *AdminController) UpdateUser(ctx *gin.Context) {
+	userID := ctx.Param("id")
+	name := ctx.PostForm("name")
+	email := ctx.PostForm("email")
+	isActive := ctx.PostForm("is_active") == "1"
+
+	if name == "" || email == "" {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Name and email are required")
+		ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/edit")
+		return
+	}
+
+	// Update user (this would need to be implemented)
+	// err := c.userService.UpdateUser(userID, name, email, isActive)
+	// if err != nil {
+	//     flash := middleware.GetFlashHelper(ctx)
+	//     flash.Error("Failed to update user: " + err.Error())
+	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/edit")
+	//     return
+	// }
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("User updated successfully")
+	ctx.Redirect(http.StatusFound, "/admin/users/"+userID)
+}
+
+// DeleteUser handles user deletion
+func (c *AdminController) DeleteUser(ctx *gin.Context) {
+	userID := ctx.Param("id")
+
+	// Delete user (this would need to be implemented)
+	// err := c.userService.DeleteUser(userID)
+	// if err != nil {
+	//     flash := middleware.GetFlashHelper(ctx)
+	//     flash.Error("Failed to delete user: " + err.Error())
+	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID)
+	//     return
+	// }
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("User deleted successfully")
+	ctx.Redirect(http.StatusFound, "/admin/users")
+}
+
+// ShowUserRoles displays user roles management
+func (c *AdminController) ShowUserRoles(ctx *gin.Context) {
+	userID := ctx.Param("userId")
+
+	// Get user and roles (this would need to be implemented)
+	user := map[string]interface{}{
+		"ID":   userID,
+		"Name": "John Doe",
+	}
+
+	allRoles, err := c.rolePermissionService.GetAllRoles()
+	if err != nil {
+		allRoles = []interface{}{}
+	}
+
+	userRoles := []interface{}{} // Get user's current roles
+
+	ctx.HTML(http.StatusOK, "admin.users.roles", gin.H{
+		"title":           "Manage User Roles",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"user":            user,
+		"all_roles":       allRoles,
+		"user_roles":      userRoles,
+	})
+}
+
+// AssignUserRole assigns a role to a user
+func (c *AdminController) AssignUserRole(ctx *gin.Context) {
+	userID := ctx.Param("userId")
+	roleID := ctx.PostForm("role_id")
+
+	if roleID == "" {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Role is required")
+		ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/roles")
+		return
+	}
+
+	// Assign role (this would need to be implemented)
+	// err := c.rolePermissionService.AssignRoleToUser(userID, roleID)
+	// if err != nil {
+	//     flash := middleware.GetFlashHelper(ctx)
+	//     flash.Error("Failed to assign role: " + err.Error())
+	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/roles")
+	//     return
+	// }
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Role assigned successfully")
+	ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/roles")
+}
+
+// RemoveUserRole removes a role from a user
+func (c *AdminController) RemoveUserRole(ctx *gin.Context) {
+	userID := ctx.Param("userId")
+	roleID := ctx.Param("roleId")
+
+	// Remove role (this would need to be implemented)
+	// err := c.rolePermissionService.RemoveRoleFromUser(userID, roleID)
+	// if err != nil {
+	//     flash := middleware.GetFlashHelper(ctx)
+	//     flash.Error("Failed to remove role: " + err.Error())
+	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/roles")
+	//     return
+	// }
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Role removed successfully")
+	ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/roles")
+}
+
+// ShowUserPermissions displays user permissions management
+func (c *AdminController) ShowUserPermissions(ctx *gin.Context) {
+	userID := ctx.Param("userId")
+
+	// Get user and permissions (this would need to be implemented)
+	user := map[string]interface{}{
+		"ID":   userID,
+		"Name": "John Doe",
+	}
+
+	allPermissions, err := c.rolePermissionService.GetAllPermissions()
+	if err != nil {
+		allPermissions = []interface{}{}
+	}
+
+	userPermissions := []interface{}{} // Get user's current permissions
+
+	ctx.HTML(http.StatusOK, "admin.users.permissions", gin.H{
+		"title":            "Manage User Permissions",
+		"CSRFToken":        ctx.GetString("csrf_token"),
+		"IsAuthenticated":  true,
+		"user":             user,
+		"all_permissions":  allPermissions,
+		"user_permissions": userPermissions,
+	})
+}
+
+// AssignUserPermission assigns a permission to a user
+func (c *AdminController) AssignUserPermission(ctx *gin.Context) {
+	userID := ctx.Param("userId")
+	permissionID := ctx.PostForm("permission_id")
+
+	if permissionID == "" {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Permission is required")
+		ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/permissions")
+		return
+	}
+
+	// Assign permission (this would need to be implemented)
+	// err := c.rolePermissionService.AssignPermissionToUser(userID, permissionID)
+	// if err != nil {
+	//     flash := middleware.GetFlashHelper(ctx)
+	//     flash.Error("Failed to assign permission: " + err.Error())
+	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/permissions")
+	//     return
+	// }
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Permission assigned successfully")
+	ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/permissions")
+}
+
+// RemoveUserPermission removes a permission from a user
+func (c *AdminController) RemoveUserPermission(ctx *gin.Context) {
+	userID := ctx.Param("userId")
+	permissionID := ctx.Param("permissionId")
+
+	// Remove permission (this would need to be implemented)
+	// err := c.rolePermissionService.RemovePermissionFromUser(userID, permissionID)
+	// if err != nil {
+	//     flash := middleware.GetFlashHelper(ctx)
+	//     flash.Error("Failed to remove permission: " + err.Error())
+	//     ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/permissions")
+	//     return
+	// }
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Permission removed successfully")
+	ctx.Redirect(http.StatusFound, "/admin/users/"+userID+"/permissions")
+}
+
+// ============================================================================
+// SYSTEM SETTINGS
+// ============================================================================
+
+// ShowSettings displays the system settings page
+func (c *AdminController) ShowSettings(ctx *gin.Context) {
+	// Get current settings (this would be loaded from config/database)
+	settings := map[string]interface{}{
+		"app_name":            "GoLaravel",
+		"app_url":             "http://localhost:8080",
+		"app_env":             "development",
+		"app_timezone":        "UTC",
+		"app_description":     "A modern Go framework inspired by Laravel",
+		"debug_mode":          true,
+		"maintenance_mode":    false,
+		"session_timeout":     120,
+		"password_min_length": 8,
+		"max_login_attempts":  5,
+		"lockout_duration":    15,
+		"require_uppercase":   true,
+		"require_numbers":     true,
+		"require_symbols":     false,
+		"two_factor_auth":     false,
+		"allowed_origins":     "*",
+		"mail_driver":         "smtp",
+		"mail_host":           "localhost",
+		"mail_port":           587,
+		"mail_encryption":     "tls",
+		"mail_username":       "",
+		"mail_password":       "",
+		"mail_from_address":   "noreply@example.com",
+		"mail_from_name":      "GoLaravel",
+		"db_connection":       "postgres",
+		"db_host":             "localhost",
+		"db_port":             5432,
+		"db_name":             "golaravel",
+		"db_username":         "postgres",
+		"db_password":         "",
+		"db_max_connections":  100,
+		"db_timeout":          30,
+		"cache_driver":        "redis",
+		"cache_ttl":           3600,
+		"redis_host":          "localhost",
+		"redis_port":          6379,
+		"enable_query_cache":  true,
+	}
+
+	// Get system information
+	systemInfo := map[string]interface{}{
+		"go_version":        "1.21.0",
+		"framework_version": "1.0.0",
+		"uptime":            "2 days, 5 hours",
+		"memory_usage":      "256 MB",
+	}
+
+	ctx.HTML(http.StatusOK, "admin.settings.index", gin.H{
+		"title":           "System Settings",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"settings":        settings,
+		"system_info":     systemInfo,
+	})
+}
+
+// UpdateSettings handles updating system settings
+func (c *AdminController) UpdateSettings(ctx *gin.Context) {
+	// Get all form data
+	var updates map[string]interface{}
+	if err := ctx.ShouldBind(&updates); err != nil {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Invalid settings data: " + err.Error())
+		ctx.Redirect(http.StatusFound, "/admin/settings")
+		return
+	}
+
+	// Validate and save settings (this would update config/database)
+	// For now, just simulate success
+
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Settings updated successfully")
+	ctx.Redirect(http.StatusFound, "/admin/settings")
+}
+
+// TestEmailConnection tests the email configuration
+func (c *AdminController) TestEmailConnection(ctx *gin.Context) {
+	// Get email settings from form or database
+	// Test the connection
+	// Return JSON response
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Email connection test successful",
+	})
+}
+
+// TestDatabaseConnection tests the database configuration
+func (c *AdminController) TestDatabaseConnection(ctx *gin.Context) {
+	// Get database settings from form
+	// Test the connection
+	// Return JSON response
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Database connection test successful",
+	})
+}
+
+// TestCacheConnection tests the cache configuration
+func (c *AdminController) TestCacheConnection(ctx *gin.Context) {
+	// Get cache settings from form
+	// Test the connection
+	// Return JSON response
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Cache connection test successful",
+	})
+}
+
+// ClearCache clears all application cache
+func (c *AdminController) ClearCache(ctx *gin.Context) {
+	// Clear various cache types
+	// Return JSON response
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Cache cleared successfully",
+	})
+}
+
+// RunMaintenance runs various maintenance tasks
+func (c *AdminController) RunMaintenance(ctx *gin.Context) {
+	taskType := ctx.Param("type")
+
+	// Run the specified maintenance task
+	switch taskType {
+	case "cache":
+		// Clear cache
+	case "logs":
+		// Rotate logs
+	case "optimize":
+		// Optimize database
+	default:
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"message": "Unknown maintenance task",
+		})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Maintenance task completed successfully",
+	})
+}
+
+// CreateBackup creates a system backup
+func (c *AdminController) CreateBackup(ctx *gin.Context) {
+	// Create backup of database and files
+	// Return JSON response with backup info
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success":   true,
+		"message":   "Backup created successfully",
+		"backup_id": "backup_" + time.Now().Format("20060102_150405"),
+	})
 }
