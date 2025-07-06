@@ -6,16 +6,19 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rusman-plat-d/golaravel/app/http/requests"
 	userResources "github.com/rusman-plat-d/golaravel/app/resources"
+	"github.com/rusman-plat-d/golaravel/app/services"
 	httpInternal "github.com/rusman-plat-d/golaravel/internal/http"
 	"github.com/rusman-plat-d/golaravel/internal/resources"
 )
 
 // UserControllerExample demonstrates Form Request usage
-type UserControllerExample struct{}
+type UserControllerExample struct {
+	userService services.UserServiceInterface
+}
 
 // NewUserControllerExample creates a new user controller example
-func NewUserControllerExample() *UserControllerExample {
-	return &UserControllerExample{}
+func NewUserControllerExample(userService services.UserServiceInterface) *UserControllerExample {
+	return &UserControllerExample{userService: userService}
 }
 
 // CreateUser creates a new user using Form Request validation
@@ -32,20 +35,24 @@ func (c *UserControllerExample) CreateUser(ctx *gin.Context) {
 	// Get validated data
 	userData := request.GetUserData()
 
-	// TODO: Create user in database using validated data
-	// user, err := userService.Create(userData)
-	// if err != nil {
-	//     ctx.JSON(http.StatusInternalServerError, gin.H{
-	//         "message": "Failed to create user",
-	//         "error": err.Error(),
-	//     })
-	//     return
-	// }
+	// Create user in database using validated data
+	user, err := c.userService.Register(&services.RegisterRequest{
+		Name:     userData["name"].(string),
+		Email:    userData["email"].(string),
+		Password: userData["password"].(string),
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"message": "Failed to create user",
+			"error":   err.Error(),
+		})
+		return
+	}
 
-	// For demonstration, return the validated data
+	// Return the created user
 	ctx.JSON(http.StatusCreated, gin.H{
 		"message": "User created successfully",
-		"data":    userData,
+		"data":    user,
 	})
 }
 
@@ -55,13 +62,24 @@ func (c *UserControllerExample) CreateUserWithMiddleware() gin.HandlerFunc {
 		// Get validated data from context (set by middleware)
 		validatedData := httpInternal.GetValidatedData(ctx)
 
-		// TODO: Create user in database
-		// user, err := userService.Create(validatedData)
+		// Create user in database using validated data
+		user, err := c.userService.Register(&services.RegisterRequest{
+			Name:     validatedData["name"].(string),
+			Email:    validatedData["email"].(string),
+			Password: validatedData["password"].(string),
+		})
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{
+				"message": "Failed to create user",
+				"error":   err.Error(),
+			})
+			return
+		}
 
-		// For demonstration, return the validated data
+		// Return the created user
 		ctx.JSON(http.StatusCreated, gin.H{
 			"message": "User created successfully",
-			"data":    validatedData,
+			"data":    user,
 		})
 	})
 }
@@ -82,14 +100,26 @@ func (c *UserControllerExample) UpdateUser(ctx *gin.Context) {
 	// Get validated data
 	userData := request.GetValidated()
 
-	// TODO: Update user in database
-	// user, err := userService.Update(userID, userData)
+	// Update user in database
+	name := userData["name"].(string)
+	email := userData["email"].(string)
 
-	// For demonstration, return the validated data
+	user, err := c.userService.UpdateUser(userID, &services.UpdateUserRequest{
+		Name:  &name,
+		Email: &email,
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"message": "Failed to update user",
+			"error":   err.Error(),
+		})
+		return
+	}
+
+	// Return the updated user
 	ctx.JSON(http.StatusOK, gin.H{
 		"message": "User updated successfully",
-		"user_id": userID,
-		"data":    userData,
+		"data":    user,
 	})
 }
 
@@ -106,28 +136,22 @@ func (c *UserControllerExample) CreateUserWithResource(ctx *gin.Context) {
 	// Get validated data
 	userData := request.GetUserData()
 
-	// TODO: Create user in database
-	// user, err := userService.Create(userData)
-	// if err != nil {
-	//     ctx.JSON(http.StatusInternalServerError, gin.H{
-	//         "message": "Failed to create user",
-	//         "error": err.Error(),
-	//     })
-	//     return
-	// }
-
-	// Create mock user for demonstration
-	mockUser := map[string]interface{}{
-		"id":         "01H5ZZZZZZZZZZZZZZZZZZZZZ",
-		"name":       userData["name"],
-		"email":      userData["email"],
-		"role":       userData["role"],
-		"created_at": "2023-01-01T00:00:00Z",
-		"updated_at": "2023-01-01T00:00:00Z",
+	// Create user in database
+	user, err := c.userService.Register(&services.RegisterRequest{
+		Name:     userData["name"].(string),
+		Email:    userData["email"].(string),
+		Password: userData["password"].(string),
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"message": "Failed to create user",
+			"error":   err.Error(),
+		})
+		return
 	}
 
 	// Return as API resource
-	resource := resources.NewResource(mockUser)
+	resource := resources.NewResource(user)
 	resources.ResourceResponse(ctx, resource, http.StatusCreated)
 }
 

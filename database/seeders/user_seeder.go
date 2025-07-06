@@ -13,18 +13,28 @@ import (
 // UserSeeder seeds initial user data
 type UserSeeder struct {
 	*BaseSeeder
+	factoryManager *factories.FactoryManager
 }
 
 // NewUserSeeder creates a new user seeder
 func NewUserSeeder(log logger.Logger) *UserSeeder {
 	return &UserSeeder{
-		BaseSeeder: NewBaseSeeder("UserSeeder", log),
+		BaseSeeder:     NewBaseSeeder("UserSeeder", log),
+		factoryManager: factories.NewFactoryManager(),
 	}
+}
+
+// SetFactoryManager sets the factory manager
+func (s *UserSeeder) SetFactoryManager(fm *factories.FactoryManager) {
+	s.factoryManager = fm
 }
 
 // Run executes the user seeder
 func (s *UserSeeder) Run(db *gorm.DB) error {
 	s.LogInfo("Starting user seeding...")
+
+	// Set database connection for factory manager
+	s.factoryManager.SetDB(db)
 
 	// Check if admin user already exists
 	var adminUser models.User
@@ -32,8 +42,8 @@ func (s *UserSeeder) Run(db *gorm.DB) error {
 	if err == nil {
 		s.LogInfo("Admin user already exists, skipping creation")
 	} else if errors.Is(err, gorm.ErrRecordNotFound) {
-		// Create admin user
-		admin, err := factories.MakeUser(map[string]interface{}{
+		// Create admin user using factory
+		admin, err := s.factoryManager.Make("User", map[string]interface{}{
 			"Name":            "Administrator",
 			"Email":           "admin@example.com",
 			"Password":        "admin123", // Will be hashed by model
@@ -45,12 +55,19 @@ func (s *UserSeeder) Run(db *gorm.DB) error {
 			return err
 		}
 
-		if err := db.Create(admin).Error; err != nil {
+		// Convert to User model
+		adminModel, ok := admin.(*models.User)
+		if !ok {
+			s.LogError("Failed to convert admin user to model")
+			return errors.New("failed to convert admin user to model")
+		}
+
+		if err := db.Create(adminModel).Error; err != nil {
 			s.LogError("Failed to save admin user", logger.ErrorField(err))
 			return err
 		}
 
-		s.LogInfo("Admin user created successfully", logger.String("email", admin.Email))
+		s.LogInfo("Admin user created successfully", logger.String("email", adminModel.Email))
 	} else {
 		s.LogError("Failed to check for existing admin user", logger.ErrorField(err))
 		return err
@@ -63,8 +80,14 @@ func (s *UserSeeder) Run(db *gorm.DB) error {
 	if userCount > 0 {
 		s.LogInfo("Test users already exist, skipping creation", logger.Int64("count", userCount))
 	} else {
-		// Create test users
-		testUsers, err := factories.MakeUsers(10, map[string]interface{}{
+		// Create test users using factory with count
+		userFactory, exists := s.factoryManager.Get("User")
+		if !exists {
+			s.LogError("User factory not found")
+			return errors.New("user factory not found")
+		}
+
+		testUsersInterface, err := userFactory.Count(10).Make(map[string]interface{}{
 			"IsActive":        true,
 			"IsEmailVerified": true,
 		})
@@ -73,7 +96,20 @@ func (s *UserSeeder) Run(db *gorm.DB) error {
 			return err
 		}
 
-		for _, user := range testUsers {
+		// Convert to slice of User models
+		testUsers, ok := testUsersInterface.([]interface{})
+		if !ok {
+			s.LogError("Failed to convert test users to slice")
+			return errors.New("failed to convert test users to slice")
+		}
+
+		for _, userInterface := range testUsers {
+			user, ok := userInterface.(*models.User)
+			if !ok {
+				s.LogError("Failed to convert test user to model")
+				return errors.New("failed to convert test user to model")
+			}
+
 			if err := db.Create(user).Error; err != nil {
 				s.LogError("Failed to save test user", logger.ErrorField(err), logger.String("email", user.Email))
 				return err
@@ -119,18 +155,25 @@ func (s *UserSeeder) Run(db *gorm.DB) error {
 			return err
 		}
 
-		user, err := factories.MakeUser(userData)
+		user, err := s.factoryManager.Make("User", userData)
 		if err != nil {
 			s.LogError("Failed to create special user", logger.ErrorField(err))
 			return err
 		}
 
-		if err := db.Create(user).Error; err != nil {
+		// Convert to User model
+		userModel, ok := user.(*models.User)
+		if !ok {
+			s.LogError("Failed to convert special user to model")
+			return errors.New("failed to convert special user to model")
+		}
+
+		if err := db.Create(userModel).Error; err != nil {
 			s.LogError("Failed to save special user", logger.ErrorField(err))
 			return err
 		}
 
-		s.LogInfo("Special user created", logger.String("email", user.Email), logger.String("type", userData["Name"].(string)))
+		s.LogInfo("Special user created", logger.String("email", userModel.Email), logger.String("type", userData["Name"].(string)))
 	}
 
 	s.LogInfo("User seeding completed successfully")

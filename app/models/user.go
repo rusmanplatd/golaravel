@@ -315,3 +315,57 @@ func (u *User) LoadActivityLogs() ([]ActivityLog, error) {
 	err := u.Load("activity_logs", &logs)
 	return logs, err
 }
+
+// UserProfile represents a user's profile information
+type UserProfile struct {
+	BaseModel
+	UserID      string `json:"user_id" gorm:"type:char(26);uniqueIndex;not null"`
+	DisplayName string `json:"display_name" gorm:"not null"`
+	Bio         string `json:"bio" gorm:"type:text"`
+	Avatar      string `json:"avatar"`
+	Timezone    string `json:"timezone" gorm:"default:'UTC'"`
+	Language    string `json:"language" gorm:"default:'en'"`
+	Theme       string `json:"theme" gorm:"default:'light'"`
+
+	// Relationships
+	User User `json:"user" gorm:"foreignKey:UserID"`
+}
+
+// TableName returns the table name for the UserProfile model
+func (UserProfile) TableName() string {
+	return "user_profiles"
+}
+
+// UserPreferences represents user notification and app preferences
+type UserPreferences struct {
+	BaseModel
+	UserID             string `json:"user_id" gorm:"type:char(26);uniqueIndex;not null"`
+	EmailNotifications bool   `json:"email_notifications" gorm:"default:true"`
+	PushNotifications  bool   `json:"push_notifications" gorm:"default:true"`
+	MarketingEmails    bool   `json:"marketing_emails" gorm:"default:false"`
+	SecurityAlerts     bool   `json:"security_alerts" gorm:"default:true"`
+	WeeklyDigest       bool   `json:"weekly_digest" gorm:"default:true"`
+	TwoFactorEnabled   bool   `json:"two_factor_enabled" gorm:"default:false"`
+
+	// Relationships
+	User User `json:"user" gorm:"foreignKey:UserID"`
+}
+
+// TableName returns the table name for the UserPreferences model
+func (UserPreferences) TableName() string {
+	return "user_preferences"
+}
+
+// UserBackup represents a backup of user data
+type UserBackup struct {
+	BaseModel
+	UserID     string                 `json:"user_id" gorm:"type:char(26);index;not null"`
+	UserData   map[string]interface{} `json:"user_data" gorm:"type:jsonb"`
+	BackupType string                 `json:"backup_type" gorm:"not null"`
+	Reason     string                 `json:"reason"`
+}
+
+// TableName returns the table name for the UserBackup model
+func (UserBackup) TableName() string {
+	return "user_backups"
+}

@@ -3,6 +3,7 @@ package oauth
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
@@ -391,7 +392,12 @@ func (s *OAuthService) ExchangeAuthorizationCode(code, clientID, clientSecret, c
 		return nil, nil, errors.New("authorization code does not belong to client")
 	}
 
-	// TODO: Validate PKCE code verifier if present
+	// Validate PKCE code verifier if present
+	if authCode.Challenge != "" {
+		if err := s.validatePKCECodeVerifier(authCode.Challenge, authCode.ChallengeMethod, codeVerifier); err != nil {
+			return nil, nil, fmt.Errorf("PKCE validation failed: %w", err)
+		}
+	}
 
 	// Create access token
 	scopes := strings.Fields(authCode.Scopes)
@@ -412,6 +418,88 @@ func (s *OAuthService) ExchangeAuthorizationCode(code, clientID, clientSecret, c
 	}
 
 	return accessToken, refreshToken, nil
+}
+
+// validatePKCECodeVerifier validates the PKCE code verifier against the challenge
+func (s *OAuthService) validatePKCECodeVerifier(challenge, challengeMethod, codeVerifier string) error {
+	if codeVerifier == "" {
+		return errors.New("code verifier is required when challenge is present")
+	}
+
+	switch challengeMethod {
+	case "plain":
+		// For plain method, the verifier should match the challenge exactly
+		if codeVerifier != challenge {
+			return errors.New("code verifier does not match challenge")
+		}
+	case "S256", "":
+		// For S256 method (or default), hash the verifier and compare with challenge
+		hasher := sha256.New()
+		hasher.Write([]byte(codeVerifier))
+		hashedVerifier := base64.URLEncoding.WithPadding(base64.NoPadding).EncodeToString(hasher.Sum(nil))
+
+		if hashedVerifier != challenge {
+			return errors.New("code verifier does not match challenge")
+		}
+	default:
+		return fmt.Errorf("unsupported challenge method: %s", challengeMethod)
+	}
+
+	return nil
+}
+
+// GeneratePKCEChallenge generates a PKCE code challenge and verifier pair
+func (s *OAuthService) GeneratePKCEChallenge(method string) (verifier, challenge string, err error) {
+	// Generate code verifier (43-128 characters, URL-safe)
+	verifierBytes := make([]byte, 32) // 32 bytes = 43 characters when base64url encoded
+	if _, err := rand.Read(verifierBytes); err != nil {
+		return "", "", fmt.Errorf("failed to generate code verifier: %w", err)
+	}
+	verifier = base64.URLEncoding.WithPadding(base64.NoPadding).EncodeToString(verifierBytes)
+
+	switch method {
+	case "plain":
+		// For plain method, challenge is the same as verifier
+		challenge = verifier
+	case "S256", "":
+		// For S256 method (default), hash the verifier
+		hasher := sha256.New()
+		hasher.Write([]byte(verifier))
+		challenge = base64.URLEncoding.WithPadding(base64.NoPadding).EncodeToString(hasher.Sum(nil))
+	default:
+		return "", "", fmt.Errorf("unsupported challenge method: %s", method)
+	}
+
+	return verifier, challenge, nil
+}
+
+// ValidatePKCEChallenge validates a PKCE challenge
+func (s *OAuthService) ValidatePKCEChallenge(challenge, method string) error {
+	if challenge == "" {
+		return errors.New("challenge cannot be empty")
+	}
+
+	// Validate challenge length (43-128 characters for base64url)
+	if len(challenge) < 43 || len(challenge) > 128 {
+		return errors.New("challenge must be between 43 and 128 characters")
+	}
+
+	// Validate challenge method
+	switch method {
+	case "plain", "S256", "":
+		// Valid methods
+	default:
+		return fmt.Errorf("unsupported challenge method: %s", method)
+	}
+
+	// Validate that challenge is valid base64url (for S256)
+	if method == "S256" || method == "" {
+		if _, err := base64.URLEncoding.WithPadding(base64.NoPadding).DecodeString(challenge); err != nil {
+			return errors.New("challenge must be valid base64url encoded")
+		}
+	}
+
+	return nil
 }
 
 // RefreshAccessToken refreshes an access token using a refresh token

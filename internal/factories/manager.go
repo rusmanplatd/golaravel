@@ -2,7 +2,9 @@ package factories
 
 import (
 	"fmt"
+	"reflect"
 
+	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/database/factories"
 	"github.com/rusman-plat-d/golaravel/internal/database"
 	"gorm.io/gorm"
@@ -35,11 +37,29 @@ func NewFactoryService(db *database.Database) *FactoryService {
 
 // registerDefaultFactories registers all available factories
 func (s *FactoryService) registerDefaultFactories() {
-	// Register User factory
-	userFactory := factories.NewUserFactory()
-	if s.db != nil {
-		userFactory.SetDB(s.db.Default())
-	}
+	// Register User factory - use a simple factory that implements the interface
+	userFactory := factories.NewBaseFactory(
+		reflect.TypeOf(models.User{}),
+		map[string]interface{}{
+			"Name":     factories.FakeName(),
+			"Email":    factories.FakeEmail(),
+			"Password": "password123",
+			"IsActive": true,
+		},
+	)
+	userFactory.SetDB(s.GetDB())
+
+	// Define states
+	userFactory.DefineState("admin", map[string]interface{}{
+		"Name":     "Admin User",
+		"Email":    "admin@example.com",
+		"IsActive": true,
+	})
+
+	userFactory.DefineState("inactive", map[string]interface{}{
+		"IsActive": false,
+	})
+
 	s.manager.Register("User", userFactory)
 
 	// Register Tenant factory
