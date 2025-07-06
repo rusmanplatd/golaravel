@@ -5,6 +5,8 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+
+	"github.com/rusman-plat-d/golaravel/internal/database"
 )
 
 // User represents a user in the system
@@ -27,6 +29,104 @@ type User struct {
 // TableName returns the table name for the User model
 func (User) TableName() string {
 	return "users"
+}
+
+// InitializeRelationships sets up the model relationships
+func (u *User) InitializeRelationships() {
+	if u.GetRelationshipManager() == nil {
+		return
+	}
+
+	rm := u.GetRelationshipManager()
+
+	// Define many-to-many relationships
+	rm.BelongsToMany("roles", &Role{}, "user_roles", "user_id", "role_id")
+	rm.BelongsToMany("tenants", &Tenant{}, "user_tenants", "user_id", "tenant_id")
+
+	// Define has-many relationships
+	rm.HasMany("access_tokens", &OAuthAccessToken{}, "user_id")
+	rm.HasMany("activity_logs", &ActivityLog{}, "causer_id")
+
+	// Define morph relationships for activity logs
+	rm.MorphMany("activities", &ActivityLog{}, "subject_type", "subject_id")
+}
+
+// InitializeScopes sets up the model scopes
+func (u *User) InitializeScopes() {
+	if u.GetScopeManager() == nil {
+		return
+	}
+
+	sm := u.GetScopeManager()
+
+	// Add local scopes
+	sm.AddLocalScope("active", database.ActiveScope)
+	sm.AddLocalScope("inactive", database.InactiveScope)
+	sm.AddLocalScope("verified", database.VerifiedScope)
+	sm.AddLocalScope("unverified", database.UnverifiedScope)
+
+	// Add custom scopes
+	sm.AddLocalScope("recent", database.RecentScope(30))
+	sm.AddLocalScope("byEmail", func(query *database.QueryBuilder) *database.QueryBuilder {
+		return query.OrderBy("email")
+	})
+	sm.AddLocalScope("withRoles", func(query *database.QueryBuilder) *database.QueryBuilder {
+		return query.With("roles")
+	})
+	sm.AddLocalScope("withTenants", func(query *database.QueryBuilder) *database.QueryBuilder {
+		return query.With("tenants")
+	})
+}
+
+// NewUserQuery creates a new query builder for users with common scopes
+func NewUserQuery(db *gorm.DB) *database.QueryBuilder {
+	user := &User{}
+	user.InitializeEloquent(db)
+	user.InitializeRelationships()
+	user.InitializeScopes()
+
+	return user.NewQuery()
+}
+
+// ActiveUsers scope for active users
+func ActiveUsers(query *database.QueryBuilder) *database.QueryBuilder {
+	return query.Where("is_active", true)
+}
+
+// VerifiedUsers scope for verified users
+func VerifiedUsers(query *database.QueryBuilder) *database.QueryBuilder {
+	return query.WhereNotNull("email_verified_at")
+}
+
+// RecentUsers scope for recently created users
+func RecentUsers(days int) func(*database.QueryBuilder) *database.QueryBuilder {
+	return func(query *database.QueryBuilder) *database.QueryBuilder {
+		return query.Where("created_at", ">=", time.Now().AddDate(0, 0, -days))
+	}
+}
+
+// WithRoles scope to include roles
+func WithRoles(query *database.QueryBuilder) *database.QueryBuilder {
+	return query.With("roles")
+}
+
+// WithTenants scope to include tenants
+func WithTenants(query *database.QueryBuilder) *database.QueryBuilder {
+	return query.With("tenants")
+}
+
+// SearchByName scope for searching by name
+func SearchByName(term string) func(*database.QueryBuilder) *database.QueryBuilder {
+	return func(query *database.QueryBuilder) *database.QueryBuilder {
+		return query.WhereLike("name", "%"+term+"%")
+	}
+}
+
+// SearchByEmail scope for searching by email
+func SearchByEmail(term string) func(*database.QueryBuilder) *database.QueryBuilder {
+	return func(query *database.QueryBuilder) *database.QueryBuilder {
+		return query.WhereLike("email", "%"+term+"%")
+	}
 }
 
 // BeforeCreate hook to hash password before creating user
@@ -170,4 +270,38 @@ func (u *User) IsAdminOfTenant(tenantID string) bool {
 func (u *User) IsMemberOfTenant(tenantID string) bool {
 	role := u.GetTenantRole(tenantID)
 	return role == "owner" || role == "admin" || role == "member"
+}
+
+// LoadRoles loads the user's roles
+func (u *User) LoadRoles() error {
+	var roles []Role
+	err := u.Load("roles", &roles)
+	if err == nil {
+		u.Roles = roles
+	}
+	return err
+}
+
+// LoadTenants loads the user's tenants
+func (u *User) LoadTenants() error {
+	var tenants []Tenant
+	err := u.Load("tenants", &tenants)
+	if err == nil {
+		u.Tenants = tenants
+	}
+	return err
+}
+
+// LoadAccessTokens loads the user's access tokens
+func (u *User) LoadAccessTokens() ([]OAuthAccessToken, error) {
+	var tokens []OAuthAccessToken
+	err := u.Load("access_tokens", &tokens)
+	return tokens, err
+}
+
+// LoadActivityLogs loads the user's activity logs
+func (u *User) LoadActivityLogs() ([]ActivityLog, error) {
+	var logs []ActivityLog
+	err := u.Load("activity_logs", &logs)
+	return logs, err
 }
