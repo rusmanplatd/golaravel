@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -49,7 +50,7 @@ func (f *FakeQueue) Push(ctx context.Context, job Job) error {
 
 	f.jobs[queueName] = append(f.jobs[queueName], job)
 	f.stats.Pending++
-	f.stats.Total++
+	f.stats.TotalJobs++
 
 	return nil
 }
@@ -336,12 +337,12 @@ type TestJob struct {
 func NewTestJob(name, queue string, payload map[string]interface{}) *TestJob {
 	return &TestJob{
 		BaseJob: &BaseJob{
-			ID:          GenerateJobID(),
-			Name:        name,
-			Queue:       queue,
-			Payload:     payload,
-			CreatedAt:   time.Now(),
-			MaxAttempts: 3,
+			ID:         ulid.Make().String(),
+			Name:       name,
+			Queue:      queue,
+			Payload:    payload,
+			CreatedAt:  time.Now(),
+			MaxRetries: 3,
 		},
 		TestData: make(map[string]interface{}),
 	}
@@ -459,14 +460,16 @@ func (a *JobAssertions) AssertJobProperty(job Job, property string, expectedValu
 	case "attempts":
 		actualValue = job.GetAttempts()
 	case "max_attempts":
-		actualValue = job.GetMaxAttempts()
+		actualValue = job.GetMaxRetries()
 	case "delay":
 		actualValue = job.GetDelay()
 	case "created_at":
 		actualValue = job.GetCreatedAt()
 	default:
 		payload := job.GetPayload()
-		actualValue = payload[property]
+		if payloadMap, ok := payload.(map[string]interface{}); ok {
+			actualValue = payloadMap[property]
+		}
 	}
 
 	assert.Equal(a.t, expectedValue, actualValue, "Job property '%s' mismatch", property)
@@ -568,14 +571,14 @@ func (h *JobTestHelper) CreateTestJob(name, queue string) *TestJob {
 
 // CreateTestBatch creates a test batch with multiple jobs
 func (h *JobTestHelper) CreateTestBatch(name string, jobCount int) *JobBatch {
-	batch := NewJobBatch(name)
+	builder := NewBatchBuilder().Name(name)
 
 	for i := 0; i < jobCount; i++ {
 		job := h.CreateTestJob(fmt.Sprintf("test_job_%d", i), "test_queue")
-		batch.Add(job)
+		builder.Add(job)
 	}
 
-	return batch
+	return builder.Build()
 }
 
 // ProcessJob simulates processing a job
@@ -729,13 +732,14 @@ func (s *QueueTestSuite) TestJobFailure() {
 
 // TestBatchProcessing tests batch processing functionality
 func (s *QueueTestSuite) TestBatchProcessing() {
-	batch := s.helper.CreateTestBatch("test_batch", 5)
 	queue := s.helper.GetQueue("test_queue")
 	handler := s.helper.GetHandler("test_handler")
 
-	// Push all jobs in batch
+	// Create and push multiple jobs
 	ctx := context.Background()
-	for _, job := range batch.Jobs {
+	jobCount := 5
+	for i := 0; i < jobCount; i++ {
+		job := s.helper.CreateTestJob(fmt.Sprintf("batch_job_%d", i), "test_queue")
 		err := queue.Push(ctx, job)
 		assert.NoError(s.t, err)
 	}
@@ -749,7 +753,7 @@ func (s *QueueTestSuite) TestBatchProcessing() {
 
 	// Verify all jobs were processed
 	s.assertions.AssertQueueSize(queue, "test_queue", 0)
-	assert.Len(s.t, handler.GetHandledJobs(), 5)
+	assert.Len(s.t, handler.GetHandledJobs(), jobCount)
 	handler.AssertExpectations(s.t)
 }
 

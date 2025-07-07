@@ -191,8 +191,6 @@ func (m *RetryMiddleware) Handle(ctx context.Context, job Job, next JobHandler) 
 		baseDelay = job.GetRetryDelay()
 	}
 
-	attempts := getJobAttempts(job)
-
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		err := next.Handle(ctx, job)
 		if err == nil {
@@ -232,8 +230,34 @@ type MetricsMiddleware struct {
 	Collector MetricsCollector
 }
 
-// MetricsCollector interface for collecting metrics
+// MetricsCollector interface for collecting queue metrics
 type MetricsCollector interface {
+	// Job metrics
+	IncrementJobsQueued(queueName, jobType string)
+	IncrementJobsProcessed(queueName, jobType string)
+	IncrementJobsFailed(queueName, jobType string)
+	IncrementJobsRetried(queueName, jobType string)
+
+	// Timing metrics
+	RecordJobDuration(queueName, jobType string, duration time.Duration)
+	RecordJobWaitTime(queueName, jobType string, duration time.Duration)
+	RecordQueueProcessingTime(queueName string, duration time.Duration)
+
+	// Queue size metrics
+	SetQueueSize(queueName string, size int64)
+	SetActiveWorkers(queueName string, count int64)
+	SetFailedJobs(queueName string, count int64)
+
+	// Throughput metrics
+	RecordThroughput(queueName string, jobsPerSecond float64)
+
+	// Error metrics
+	IncrementErrors(queueName, errorType string)
+
+	// Custom metrics
+	RecordCustomMetric(name string, value float64, labels map[string]string)
+
+	// Legacy methods for backward compatibility
 	IncrementCounter(name string, tags map[string]string)
 	RecordDuration(name string, duration time.Duration, tags map[string]string)
 	RecordGauge(name string, value float64, tags map[string]string)
@@ -319,6 +343,19 @@ type RateLimitMiddleware struct {
 type RateLimiter interface {
 	Allow(ctx context.Context, key string) (bool, error)
 	Wait(ctx context.Context, key string) error
+	Reset(ctx context.Context, key string) error
+	GetInfo(ctx context.Context, key string) (*RateLimitInfo, error)
+}
+
+// RateLimitInfo provides information about rate limit status
+type RateLimitInfo struct {
+	Key        string        `json:"key"`
+	Limit      int           `json:"limit"`
+	Remaining  int           `json:"remaining"`
+	ResetTime  time.Time     `json:"reset_time"`
+	RetryAfter time.Duration `json:"retry_after"`
+	WindowSize time.Duration `json:"window_size"`
+	Algorithm  string        `json:"algorithm"`
 }
 
 // Handle implements JobMiddleware

@@ -438,8 +438,6 @@ func runNotificationRetry(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to initialize notification system: %w", err)
 	}
 
-	ctx := context.Background()
-
 	if id != "" {
 		// Retry specific notification
 		printInfo(fmt.Sprintf("Retrying notification: %s", id))
@@ -535,7 +533,7 @@ func initializeNotificationSystem(app *framework.Application) error {
 func getDatabase(app *framework.Application) (*gorm.DB, error) {
 	// Get database connection from container
 	// This is a simplified version - in practice, you'd get it from the container
-	db, err := app.Container.Get("database")
+	db, err := app.GetContainer().Make("database")
 	if err != nil {
 		return nil, fmt.Errorf("failed to get database from container: %w", err)
 	}

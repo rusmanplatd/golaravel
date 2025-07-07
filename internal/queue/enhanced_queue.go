@@ -36,20 +36,10 @@ const (
 // EnhancedJob represents an enhanced job interface
 type EnhancedJob interface {
 	Job
-	GetID() string
-	GetPriority() JobPriority
-	GetTags() []string
-	GetTimeout() time.Duration
-	GetCreatedAt() time.Time
-	GetUpdatedAt() time.Time
-	GetStatus() JobStatus
-	SetStatus(status JobStatus)
-	GetAttempts() int
-	IncrementAttempts()
 	CanRetry() bool
 	GetNextRetryAt() time.Time
-	GetMetadata() map[string]interface{}
-	SetMetadata(key string, value interface{})
+	GetEnhancedStatus() JobStatus
+	SetEnhancedStatus(status JobStatus)
 }
 
 // EnhancedBaseJob provides an enhanced base implementation
@@ -71,8 +61,8 @@ func (j *EnhancedBaseJob) GetID() string {
 }
 
 // GetPriority returns the job priority
-func (j *EnhancedBaseJob) GetPriority() JobPriority {
-	return j.Priority
+func (j *EnhancedBaseJob) GetPriority() int {
+	return int(j.Priority)
 }
 
 // GetTags returns the job tags
@@ -98,13 +88,24 @@ func (j *EnhancedBaseJob) GetUpdatedAt() time.Time {
 	return j.UpdatedAt
 }
 
-// GetStatus returns the job status
-func (j *EnhancedBaseJob) GetStatus() JobStatus {
+// GetStatus returns the job status (from Job interface)
+func (j *EnhancedBaseJob) GetStatus() string {
+	return string(j.Status)
+}
+
+// SetStatus sets the job status (from Job interface)
+func (j *EnhancedBaseJob) SetStatus(status string) {
+	j.Status = JobStatus(status)
+	j.UpdatedAt = time.Now()
+}
+
+// GetEnhancedStatus returns the job status as JobStatus
+func (j *EnhancedBaseJob) GetEnhancedStatus() JobStatus {
 	return j.Status
 }
 
-// SetStatus sets the job status
-func (j *EnhancedBaseJob) SetStatus(status JobStatus) {
+// SetEnhancedStatus sets the job status as JobStatus
+func (j *EnhancedBaseJob) SetEnhancedStatus(status JobStatus) {
 	j.Status = status
 	j.UpdatedAt = time.Now()
 }

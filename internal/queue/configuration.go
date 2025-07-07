@@ -322,8 +322,8 @@ func (m *ConfigurationManager) loadEnvironmentVariables() {
 	}
 
 	if metrics := os.Getenv("QUEUE_MONITORING_METRICS"); metrics != "" {
-		if m, err := strconv.ParseBool(metrics); err == nil {
-			m.viper.Set("monitoring.metrics", m)
+		if metricsEnabled, err := strconv.ParseBool(metrics); err == nil {
+			m.viper.Set("monitoring.metrics", metricsEnabled)
 		}
 	}
 

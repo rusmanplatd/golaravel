@@ -12,33 +12,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// MetricsCollector defines the interface for collecting queue metrics
-type MetricsCollector interface {
-	// Job metrics
-	IncrementJobsQueued(queueName, jobType string)
-	IncrementJobsProcessed(queueName, jobType string)
-	IncrementJobsFailed(queueName, jobType string)
-	IncrementJobsRetried(queueName, jobType string)
-
-	// Timing metrics
-	RecordJobDuration(queueName, jobType string, duration time.Duration)
-	RecordJobWaitTime(queueName, jobType string, duration time.Duration)
-	RecordQueueProcessingTime(queueName string, duration time.Duration)
-
-	// Queue size metrics
-	SetQueueSize(queueName string, size int64)
-	SetActiveWorkers(queueName string, count int64)
-	SetFailedJobs(queueName string, count int64)
-
-	// Throughput metrics
-	RecordThroughput(queueName string, jobsPerSecond float64)
-
-	// Error metrics
-	IncrementErrors(queueName, errorType string)
-
-	// Custom metrics
-	RecordCustomMetric(name string, value float64, labels map[string]string)
-}
+// Note: MetricsCollector interface is defined in job_middleware.go
+// This file contains specific metrics implementations
 
 // QueueMetrics represents comprehensive queue metrics
 type QueueMetrics struct {
@@ -604,6 +579,68 @@ func (i *InMemoryMetricsCollector) IncrementErrors(queueName, errorType string) 
 
 func (i *InMemoryMetricsCollector) RecordCustomMetric(name string, value float64, labels map[string]string) {
 	// Custom metrics could be stored in a separate map if needed
+}
+
+// IncrementCounter increments a counter metric
+func (i *InMemoryMetricsCollector) IncrementCounter(name string, tags map[string]string) {
+	// For simplicity, we'll just increment the appropriate counter based on the name
+	// In a real implementation, you might want to store custom counters
+	if len(tags) > 0 {
+		if queueName, exists := tags["queue"]; exists {
+			jobType := tags["job_type"]
+			switch name {
+			case "job.started":
+				i.IncrementJobsQueued(queueName, jobType)
+			case "job.completed":
+				i.IncrementJobsProcessed(queueName, jobType)
+			case "job.failed":
+				i.IncrementJobsFailed(queueName, jobType)
+			}
+		}
+	}
+}
+
+// RecordDuration records a duration metric
+func (i *InMemoryMetricsCollector) RecordDuration(name string, duration time.Duration, tags map[string]string) {
+	// For simplicity, we'll just record the duration for the appropriate metric
+	if len(tags) > 0 {
+		if queueName, exists := tags["queue"]; exists {
+			jobType := tags["job_type"]
+			switch name {
+			case "job.duration":
+				i.RecordJobDuration(queueName, jobType, duration)
+			case "job_events.duration":
+				i.RecordJobDuration(queueName, jobType, duration)
+			case "job_events.timeout_duration":
+				i.RecordJobDuration(queueName, jobType, duration)
+			case "batch_events.duration":
+				i.RecordJobDuration(queueName, jobType, duration)
+			}
+		}
+	}
+}
+
+// RecordGauge records a gauge metric
+func (i *InMemoryMetricsCollector) RecordGauge(name string, value float64, tags map[string]string) {
+	// For simplicity, we'll just record the gauge for the appropriate metric
+	if len(tags) > 0 {
+		if queueName, exists := tags["queue"]; exists {
+			switch name {
+			case "job_events.retry_attempts":
+				// Could store retry attempts in a separate field if needed
+				_ = queueName // Use the variable to avoid unused warning
+			case "batch_events.total_jobs":
+				// Could store batch metrics in a separate field if needed
+				_ = queueName
+			case "batch_events.processed_jobs":
+				// Could store batch metrics in a separate field if needed
+				_ = queueName
+			case "batch_events.failed_jobs":
+				// Could store batch metrics in a separate field if needed
+				_ = queueName
+			}
+		}
+	}
 }
 
 func (i *InMemoryMetricsCollector) GetMetrics(queueName string) *QueueMetrics {

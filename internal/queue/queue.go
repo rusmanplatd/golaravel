@@ -5,32 +5,117 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/oklog/ulid/v2"
+	"gorm.io/gorm"
 )
 
-// Job represents a job that can be queued
+// Job represents a job that can be queued - unified interface
 type Job interface {
+	// Core job methods
 	Handle(ctx context.Context) error
 	Failed(ctx context.Context, err error) error
+
+	// Job identification and metadata
+	GetID() string
 	GetName() string
-	GetPayload() interface{}
 	GetQueue() string
+	GetPayload() interface{}
+
+	// Timing and delays
 	GetDelay() time.Duration
+	GetTimeout() time.Duration
+	GetCreatedAt() time.Time
+	GetUpdatedAt() time.Time
+
+	// Retry logic
 	GetMaxRetries() int
 	GetRetryDelay() time.Duration
+	GetAttempts() int
+	IncrementAttempts()
 	ShouldRetry(attempt int, err error) bool
+
+	// Status and priority
+	GetStatus() string
+	SetStatus(status string)
+	GetPriority() int
+
+	// Additional metadata
+	GetTags() []string
+	GetMetadata() map[string]interface{}
+	SetMetadata(key string, value interface{})
 }
 
-// BaseJob provides a base implementation for jobs
+// BaseJob provides a base implementation for jobs with Laravel-style patterns
 type BaseJob struct {
-	Name        string        `json:"name"`
-	Payload     interface{}   `json:"payload"`
-	Queue       string        `json:"queue"`
-	Delay       time.Duration `json:"delay"`
-	MaxRetries  int           `json:"max_retries"`
-	RetryDelay  time.Duration `json:"retry_delay"`
-	Attempts    int           `json:"attempts"`
-	FailedAt    *time.Time    `json:"failed_at,omitempty"`
-	ProcessedAt *time.Time    `json:"processed_at,omitempty"`
+	ID       string                 `json:"id" gorm:"primaryKey;type:char(26)"`
+	Name     string                 `json:"name" gorm:"index"`
+	Queue    string                 `json:"queue" gorm:"index"`
+	Payload  interface{}            `json:"payload" gorm:"type:jsonb"`
+	Status   string                 `json:"status" gorm:"index"`
+	Priority int                    `json:"priority" gorm:"index;default:0"`
+	Tags     []string               `json:"tags" gorm:"type:jsonb"`
+	Metadata map[string]interface{} `json:"metadata" gorm:"type:jsonb"`
+
+	// Timing fields
+	Delay   time.Duration `json:"delay"`
+	Timeout time.Duration `json:"timeout"`
+
+	// Retry fields
+	MaxRetries int           `json:"max_retries" gorm:"default:3"`
+	RetryDelay time.Duration `json:"retry_delay"`
+	Attempts   int           `json:"attempts" gorm:"default:0"`
+
+	// Audit fields (Laravel-style)
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	FailedAt    *time.Time `json:"failed_at,omitempty"`
+	ProcessedAt *time.Time `json:"processed_at,omitempty"`
+}
+
+// BeforeCreate hook for GORM to generate ULID
+func (j *BaseJob) BeforeCreate(tx *gorm.DB) error {
+	if j.ID == "" {
+		j.ID = ulid.Make().String()
+	}
+	if j.CreatedAt.IsZero() {
+		j.CreatedAt = time.Now()
+	}
+	if j.UpdatedAt.IsZero() {
+		j.UpdatedAt = time.Now()
+	}
+	if j.Status == "" {
+		j.Status = "pending"
+	}
+	if j.Queue == "" {
+		j.Queue = "default"
+	}
+	if j.MaxRetries == 0 {
+		j.MaxRetries = 3
+	}
+	if j.RetryDelay == 0 {
+		j.RetryDelay = time.Minute
+	}
+	if j.Timeout == 0 {
+		j.Timeout = 30 * time.Second
+	}
+	if j.Metadata == nil {
+		j.Metadata = make(map[string]interface{})
+	}
+	return nil
+}
+
+// BeforeUpdate hook for GORM to update timestamp
+func (j *BaseJob) BeforeUpdate(tx *gorm.DB) error {
+	j.UpdatedAt = time.Now()
+	return nil
+}
+
+// Implement Job interface methods
+
+// GetID returns the job ID
+func (j *BaseJob) GetID() string {
+	return j.ID
 }
 
 // GetName returns the job name
@@ -56,6 +141,24 @@ func (j *BaseJob) GetDelay() time.Duration {
 	return j.Delay
 }
 
+// GetTimeout returns the job timeout
+func (j *BaseJob) GetTimeout() time.Duration {
+	if j.Timeout == 0 {
+		return 30 * time.Second
+	}
+	return j.Timeout
+}
+
+// GetCreatedAt returns the creation timestamp
+func (j *BaseJob) GetCreatedAt() time.Time {
+	return j.CreatedAt
+}
+
+// GetUpdatedAt returns the last update timestamp
+func (j *BaseJob) GetUpdatedAt() time.Time {
+	return j.UpdatedAt
+}
+
 // GetMaxRetries returns the maximum number of retries
 func (j *BaseJob) GetMaxRetries() int {
 	if j.MaxRetries == 0 {
@@ -72,9 +175,64 @@ func (j *BaseJob) GetRetryDelay() time.Duration {
 	return j.RetryDelay
 }
 
+// GetAttempts returns the number of attempts
+func (j *BaseJob) GetAttempts() int {
+	return j.Attempts
+}
+
+// IncrementAttempts increments the attempt counter
+func (j *BaseJob) IncrementAttempts() {
+	j.Attempts++
+	j.UpdatedAt = time.Now()
+}
+
 // ShouldRetry determines if the job should be retried
 func (j *BaseJob) ShouldRetry(attempt int, err error) bool {
 	return attempt < j.GetMaxRetries()
+}
+
+// GetStatus returns the job status
+func (j *BaseJob) GetStatus() string {
+	if j.Status == "" {
+		return "pending"
+	}
+	return j.Status
+}
+
+// SetStatus sets the job status
+func (j *BaseJob) SetStatus(status string) {
+	j.Status = status
+	j.UpdatedAt = time.Now()
+}
+
+// GetPriority returns the job priority
+func (j *BaseJob) GetPriority() int {
+	return j.Priority
+}
+
+// GetTags returns the job tags
+func (j *BaseJob) GetTags() []string {
+	if j.Tags == nil {
+		return []string{}
+	}
+	return j.Tags
+}
+
+// GetMetadata returns the job metadata
+func (j *BaseJob) GetMetadata() map[string]interface{} {
+	if j.Metadata == nil {
+		j.Metadata = make(map[string]interface{})
+	}
+	return j.Metadata
+}
+
+// SetMetadata sets a metadata key-value pair
+func (j *BaseJob) SetMetadata(key string, value interface{}) {
+	if j.Metadata == nil {
+		j.Metadata = make(map[string]interface{})
+	}
+	j.Metadata[key] = value
+	j.UpdatedAt = time.Now()
 }
 
 // Handle is a default implementation that should be overridden
@@ -86,6 +244,8 @@ func (j *BaseJob) Handle(ctx context.Context) error {
 func (j *BaseJob) Failed(ctx context.Context, err error) error {
 	now := time.Now()
 	j.FailedAt = &now
+	j.Status = "failed"
+	j.UpdatedAt = now
 	return nil
 }
 
@@ -534,119 +694,5 @@ func (r *JobRegistry) Deserialize(data []byte) (Job, error) {
 	return job, nil
 }
 
-// Scheduler schedules jobs to run at specific times
-type Scheduler struct {
-	queue    Queue
-	jobs     map[string]*ScheduledJob
-	stopChan chan struct{}
-	doneChan chan struct{}
-}
-
-// ScheduledJob represents a scheduled job
-type ScheduledJob struct {
-	Job         Job
-	Cron        string
-	NextRun     time.Time
-	LastRun     *time.Time
-	IsRecurring bool
-}
-
-// NewScheduler creates a new scheduler
-func NewScheduler(queue Queue) *Scheduler {
-	return &Scheduler{
-		queue:    queue,
-		jobs:     make(map[string]*ScheduledJob),
-		stopChan: make(chan struct{}),
-		doneChan: make(chan struct{}),
-	}
-}
-
-// Schedule schedules a job to run at a specific time
-func (s *Scheduler) Schedule(name string, job Job, runAt time.Time) {
-	s.jobs[name] = &ScheduledJob{
-		Job:         job,
-		NextRun:     runAt,
-		IsRecurring: false,
-	}
-}
-
-// ScheduleRecurring schedules a job to run repeatedly
-func (s *Scheduler) ScheduleRecurring(name string, job Job, cron string) error {
-	// Simple cron parsing - in a real implementation, use a cron library
-	nextRun := time.Now().Add(time.Hour) // Placeholder
-
-	s.jobs[name] = &ScheduledJob{
-		Job:         job,
-		Cron:        cron,
-		NextRun:     nextRun,
-		IsRecurring: true,
-	}
-
-	return nil
-}
-
-// Start starts the scheduler
-func (s *Scheduler) Start(ctx context.Context) error {
-	defer close(s.doneChan)
-
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-s.stopChan:
-			return nil
-		case <-ticker.C:
-			s.runDueJobs(ctx)
-		}
-	}
-}
-
-// Stop stops the scheduler
-func (s *Scheduler) Stop() {
-	close(s.stopChan)
-	<-s.doneChan
-}
-
-// runDueJobs runs jobs that are due
-func (s *Scheduler) runDueJobs(ctx context.Context) {
-	now := time.Now()
-
-	for name, scheduledJob := range s.jobs {
-		if now.After(scheduledJob.NextRun) {
-			// Run the job
-			if err := s.queue.Push(ctx, scheduledJob.Job); err != nil {
-				// Log error
-				continue
-			}
-
-			// Update last run
-			scheduledJob.LastRun = &now
-
-			// Schedule next run if recurring
-			if scheduledJob.IsRecurring {
-				// Simple recurring logic - in a real implementation, use proper cron parsing
-				scheduledJob.NextRun = now.Add(time.Hour)
-			} else {
-				// Remove one-time job
-				delete(s.jobs, name)
-			}
-		}
-	}
-}
-
-// Remove removes a scheduled job
-func (s *Scheduler) Remove(name string) {
-	delete(s.jobs, name)
-}
-
-// GetJobs returns all scheduled jobs
-func (s *Scheduler) GetJobs() map[string]*ScheduledJob {
-	jobs := make(map[string]*ScheduledJob)
-	for name, job := range s.jobs {
-		jobs[name] = job
-	}
-	return jobs
-}
+// Note: Scheduler functionality has been moved to job_scheduler.go
+// This is a placeholder for backward compatibility

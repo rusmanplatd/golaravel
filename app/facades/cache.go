@@ -396,16 +396,6 @@ func CacheGetOrSetWithContext(ctx context.Context, key string, value interface{}
 	return Cache.getCache().GetOrSet(ctx, key, value, ttl)
 }
 
-// CacheLock creates a cache lock
-func CacheLock(key string, ttl time.Duration) (cache.Lock, error) {
-	return Cache.getCache().Lock(context.Background(), key, ttl)
-}
-
-// CacheLockWithContext creates a cache lock with context
-func CacheLockWithContext(ctx context.Context, key string, ttl time.Duration) (cache.Lock, error) {
-	return Cache.getCache().Lock(ctx, key, ttl)
-}
-
 // Cache Statistics and Management
 
 // CacheGetStats returns cache statistics
@@ -416,18 +406,6 @@ func CacheGetStats() map[string]interface{} {
 // CacheGetPrefix returns the cache prefix
 func CacheGetPrefix() string {
 	return Cache.getCache().GetPrefix()
-}
-
-// Remember with callback function variations
-
-// CacheRemember gets or sets a value using a callback
-func CacheRemember(key string, ttl time.Duration, callback func() (interface{}, error)) (interface{}, error) {
-	return Cache.getCache().Remember(context.Background(), key, ttl, callback)
-}
-
-// CacheRememberWithContext gets or sets a value using a callback with context
-func CacheRememberWithContext(ctx context.Context, key string, ttl time.Duration, callback func() (interface{}, error)) (interface{}, error) {
-	return Cache.getCache().Remember(ctx, key, ttl, callback)
 }
 
 // Convenience methods for common operations

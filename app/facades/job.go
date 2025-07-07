@@ -113,8 +113,8 @@ func JobBulk(jobs []queue.Job, queueName ...string) error {
 }
 
 // JobChain creates a job chain (sequential execution)
-func JobChain(jobs ...queue.Job) *JobChain {
-	return &JobChain{
+func JobChain(jobs ...queue.Job) *SimpleChain {
+	return &SimpleChain{
 		jobs:  jobs,
 		queue: "default",
 	}
@@ -155,9 +155,9 @@ func (c *SimpleChain) Dispatch() error {
 
 	// Create a chain job that executes jobs sequentially
 	chainJob := &ChainJob{
-		jobs:  c.jobs,
-		queue: c.queue,
+		jobs: c.jobs,
 	}
+	chainJob.BaseJob.Queue = c.queue
 
 	if c.delay > 0 {
 		return JobDispatchAfterOn(c.queue, c.delay, chainJob)

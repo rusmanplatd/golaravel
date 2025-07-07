@@ -22,8 +22,12 @@ type SendNotificationJob struct {
 	Attempts         int                    `json:"attempts"`
 	MaxAttempts      int                    `json:"max_attempts"`
 	CreatedAt        time.Time              `json:"created_at"`
+	UpdatedAt        time.Time              `json:"updated_at"`
 	ScheduledAt      time.Time              `json:"scheduled_at"`
 	LastError        string                 `json:"last_error"`
+	Status           string                 `json:"status"`
+	Priority         int                    `json:"priority"`
+	Tags             []string               `json:"tags"`
 	Metadata         map[string]interface{} `json:"metadata"`
 }
 
@@ -221,6 +225,76 @@ func (j *SendNotificationJob) Deserialize(data []byte) error {
 	return json.Unmarshal(data, j)
 }
 
+// GetAttempts returns the number of attempts
+func (j *SendNotificationJob) GetAttempts() int {
+	return j.Attempts
+}
+
+// IncrementAttempts increments the attempt counter
+func (j *SendNotificationJob) IncrementAttempts() {
+	j.Attempts++
+	j.UpdatedAt = time.Now()
+}
+
+// GetTimeout returns the job timeout
+func (j *SendNotificationJob) GetTimeout() time.Duration {
+	return 30 * time.Second // Default timeout
+}
+
+// GetCreatedAt returns the creation timestamp
+func (j *SendNotificationJob) GetCreatedAt() time.Time {
+	return j.CreatedAt
+}
+
+// GetUpdatedAt returns the last update timestamp
+func (j *SendNotificationJob) GetUpdatedAt() time.Time {
+	return j.UpdatedAt
+}
+
+// GetStatus returns the job status
+func (j *SendNotificationJob) GetStatus() string {
+	if j.Status == "" {
+		return "pending"
+	}
+	return j.Status
+}
+
+// SetStatus sets the job status
+func (j *SendNotificationJob) SetStatus(status string) {
+	j.Status = status
+	j.UpdatedAt = time.Now()
+}
+
+// GetPriority returns the job priority
+func (j *SendNotificationJob) GetPriority() int {
+	return j.Priority
+}
+
+// GetTags returns the job tags
+func (j *SendNotificationJob) GetTags() []string {
+	if j.Tags == nil {
+		return []string{}
+	}
+	return j.Tags
+}
+
+// GetMetadata returns the job metadata
+func (j *SendNotificationJob) GetMetadata() map[string]interface{} {
+	if j.Metadata == nil {
+		j.Metadata = make(map[string]interface{})
+	}
+	return j.Metadata
+}
+
+// SetMetadata sets a metadata key-value pair
+func (j *SendNotificationJob) SetMetadata(key string, value interface{}) {
+	if j.Metadata == nil {
+		j.Metadata = make(map[string]interface{})
+	}
+	j.Metadata[key] = value
+	j.UpdatedAt = time.Now()
+}
+
 // BulkNotificationJob represents a job to send notifications to multiple recipients
 type BulkNotificationJob struct {
 	ID               string                   `json:"id"`
@@ -230,7 +304,11 @@ type BulkNotificationJob struct {
 	Attempts         int                      `json:"attempts"`
 	MaxAttempts      int                      `json:"max_attempts"`
 	CreatedAt        time.Time                `json:"created_at"`
+	UpdatedAt        time.Time                `json:"updated_at"`
 	ScheduledAt      time.Time                `json:"scheduled_at"`
+	Status           string                   `json:"status"`
+	Priority         int                      `json:"priority"`
+	Tags             []string                 `json:"tags"`
 	Results          []BulkNotificationResult `json:"results"`
 	Metadata         map[string]interface{}   `json:"metadata"`
 }
@@ -419,6 +497,76 @@ func (j *BulkNotificationJob) Serialize() ([]byte, error) {
 // Deserialize creates a job from JSON
 func (j *BulkNotificationJob) Deserialize(data []byte) error {
 	return json.Unmarshal(data, j)
+}
+
+// GetAttempts returns the number of attempts
+func (j *BulkNotificationJob) GetAttempts() int {
+	return j.Attempts
+}
+
+// IncrementAttempts increments the attempt counter
+func (j *BulkNotificationJob) IncrementAttempts() {
+	j.Attempts++
+	j.UpdatedAt = time.Now()
+}
+
+// GetTimeout returns the job timeout
+func (j *BulkNotificationJob) GetTimeout() time.Duration {
+	return 60 * time.Second // Default timeout for bulk jobs
+}
+
+// GetCreatedAt returns the creation timestamp
+func (j *BulkNotificationJob) GetCreatedAt() time.Time {
+	return j.CreatedAt
+}
+
+// GetUpdatedAt returns the last update timestamp
+func (j *BulkNotificationJob) GetUpdatedAt() time.Time {
+	return j.UpdatedAt
+}
+
+// GetStatus returns the job status
+func (j *BulkNotificationJob) GetStatus() string {
+	if j.Status == "" {
+		return "pending"
+	}
+	return j.Status
+}
+
+// SetStatus sets the job status
+func (j *BulkNotificationJob) SetStatus(status string) {
+	j.Status = status
+	j.UpdatedAt = time.Now()
+}
+
+// GetPriority returns the job priority
+func (j *BulkNotificationJob) GetPriority() int {
+	return j.Priority
+}
+
+// GetTags returns the job tags
+func (j *BulkNotificationJob) GetTags() []string {
+	if j.Tags == nil {
+		return []string{}
+	}
+	return j.Tags
+}
+
+// GetMetadata returns the job metadata
+func (j *BulkNotificationJob) GetMetadata() map[string]interface{} {
+	if j.Metadata == nil {
+		j.Metadata = make(map[string]interface{})
+	}
+	return j.Metadata
+}
+
+// SetMetadata sets a metadata key-value pair
+func (j *BulkNotificationJob) SetMetadata(key string, value interface{}) {
+	if j.Metadata == nil {
+		j.Metadata = make(map[string]interface{})
+	}
+	j.Metadata[key] = value
+	j.UpdatedAt = time.Now()
 }
 
 // BaseRecipient provides a basic implementation of the Recipient interface

@@ -552,12 +552,26 @@ func (bj *BatchedJob) Failed(ctx context.Context, err error) error {
 }
 
 // Implement other Job interface methods by delegating to OriginalJob
-func (bj *BatchedJob) GetName() string              { return bj.OriginalJob.GetName() }
-func (bj *BatchedJob) GetPayload() interface{}      { return bj.OriginalJob.GetPayload() }
-func (bj *BatchedJob) GetQueue() string             { return bj.OriginalJob.GetQueue() }
-func (bj *BatchedJob) GetDelay() time.Duration      { return bj.OriginalJob.GetDelay() }
-func (bj *BatchedJob) GetMaxRetries() int           { return bj.OriginalJob.GetMaxRetries() }
-func (bj *BatchedJob) GetRetryDelay() time.Duration { return bj.OriginalJob.GetRetryDelay() }
+func (bj *BatchedJob) GetID() string                       { return bj.JobID }
+func (bj *BatchedJob) GetName() string                     { return bj.OriginalJob.GetName() }
+func (bj *BatchedJob) GetPayload() interface{}             { return bj.OriginalJob.GetPayload() }
+func (bj *BatchedJob) GetQueue() string                    { return bj.OriginalJob.GetQueue() }
+func (bj *BatchedJob) GetDelay() time.Duration             { return bj.OriginalJob.GetDelay() }
+func (bj *BatchedJob) GetTimeout() time.Duration           { return bj.OriginalJob.GetTimeout() }
+func (bj *BatchedJob) GetCreatedAt() time.Time             { return bj.OriginalJob.GetCreatedAt() }
+func (bj *BatchedJob) GetUpdatedAt() time.Time             { return bj.OriginalJob.GetUpdatedAt() }
+func (bj *BatchedJob) GetMaxRetries() int                  { return bj.OriginalJob.GetMaxRetries() }
+func (bj *BatchedJob) GetRetryDelay() time.Duration        { return bj.OriginalJob.GetRetryDelay() }
+func (bj *BatchedJob) GetAttempts() int                    { return bj.OriginalJob.GetAttempts() }
+func (bj *BatchedJob) IncrementAttempts()                  { bj.OriginalJob.IncrementAttempts() }
+func (bj *BatchedJob) GetStatus() string                   { return bj.OriginalJob.GetStatus() }
+func (bj *BatchedJob) SetStatus(status string)             { bj.OriginalJob.SetStatus(status) }
+func (bj *BatchedJob) GetPriority() int                    { return bj.OriginalJob.GetPriority() }
+func (bj *BatchedJob) GetTags() []string                   { return bj.OriginalJob.GetTags() }
+func (bj *BatchedJob) GetMetadata() map[string]interface{} { return bj.OriginalJob.GetMetadata() }
+func (bj *BatchedJob) SetMetadata(key string, value interface{}) {
+	bj.OriginalJob.SetMetadata(key, value)
+}
 func (bj *BatchedJob) ShouldRetry(attempt int, err error) bool {
 	return bj.OriginalJob.ShouldRetry(attempt, err)
 }

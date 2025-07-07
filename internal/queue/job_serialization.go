@@ -41,18 +41,18 @@ const (
 
 // SerializableJob represents a serializable job with metadata
 type SerializableJob struct {
-	Type        string                 `json:"type" msgpack:"type"`
-	Version     string                 `json:"version" msgpack:"version"`
-	ID          string                 `json:"id" msgpack:"id"`
-	Name        string                 `json:"name" msgpack:"name"`
-	Queue       string                 `json:"queue" msgpack:"queue"`
-	Payload     map[string]interface{} `json:"payload" msgpack:"payload"`
-	Attempts    int                    `json:"attempts" msgpack:"attempts"`
-	MaxAttempts int                    `json:"max_attempts" msgpack:"max_attempts"`
-	Delay       int64                  `json:"delay" msgpack:"delay"` // Duration in nanoseconds
-	CreatedAt   time.Time              `json:"created_at" msgpack:"created_at"`
-	Metadata    map[string]interface{} `json:"metadata" msgpack:"metadata"`
-	Compressed  bool                   `json:"compressed" msgpack:"compressed"`
+	Type       string                 `json:"type" msgpack:"type"`
+	Version    string                 `json:"version" msgpack:"version"`
+	ID         string                 `json:"id" msgpack:"id"`
+	Name       string                 `json:"name" msgpack:"name"`
+	Queue      string                 `json:"queue" msgpack:"queue"`
+	Payload    map[string]interface{} `json:"payload" msgpack:"payload"`
+	Attempts   int                    `json:"attempts" msgpack:"attempts"`
+	MaxRetries int                    `json:"max_retries" msgpack:"max_retries"`
+	Delay      int64                  `json:"delay" msgpack:"delay"` // Duration in nanoseconds
+	CreatedAt  time.Time              `json:"created_at" msgpack:"created_at"`
+	Metadata   map[string]interface{} `json:"metadata" msgpack:"metadata"`
+	Compressed bool                   `json:"compressed" msgpack:"compressed"`
 }
 
 // JSONJobSerializer implements JSON serialization
@@ -86,25 +86,41 @@ func (s *JSONJobSerializer) RegisterType(name string, jobType reflect.Type) {
 
 // Serialize serializes a job to JSON
 func (s *JSONJobSerializer) Serialize(job Job) ([]byte, error) {
+	// Convert payload to map[string]interface{}
+	var payload map[string]interface{}
+	if p := job.GetPayload(); p != nil {
+		if m, ok := p.(map[string]interface{}); ok {
+			payload = m
+		} else {
+			// Convert to map via JSON marshaling/unmarshaling
+			data, _ := json.Marshal(p)
+			json.Unmarshal(data, &payload)
+		}
+	}
+	if payload == nil {
+		payload = make(map[string]interface{})
+	}
+
 	// Create serializable job
 	serializableJob := SerializableJob{
-		Type:        reflect.TypeOf(job).String(),
-		Version:     s.config.Version,
-		ID:          job.GetID(),
-		Name:        job.GetName(),
-		Queue:       job.GetQueue(),
-		Payload:     job.GetPayload(),
-		Attempts:    job.GetAttempts(),
-		MaxAttempts: job.GetMaxAttempts(),
-		Delay:       int64(job.GetDelay()),
-		CreatedAt:   job.GetCreatedAt(),
-		Metadata:    make(map[string]interface{}),
-		Compressed:  s.config.Compression,
+		Type:       reflect.TypeOf(job).String(),
+		Version:    s.config.Version,
+		ID:         job.GetID(),
+		Name:       job.GetName(),
+		Queue:      job.GetQueue(),
+		Payload:    payload,
+		Attempts:   job.GetAttempts(),
+		MaxRetries: job.GetMaxRetries(),
+		Delay:      int64(job.GetDelay()),
+		CreatedAt:  job.GetCreatedAt(),
+		Metadata:   make(map[string]interface{}),
+		Compressed: s.config.Compression,
 	}
 
 	// Add custom metadata if job implements MetadataProvider
-	if provider, ok := job.(MetadataProvider); ok {
-		serializableJob.Metadata = provider.GetMetadata()
+	// Set metadata
+	for k, v := range serializableJob.Metadata {
+		job.SetMetadata(k, v)
 	}
 
 	// Serialize to JSON
@@ -143,19 +159,19 @@ func (s *JSONJobSerializer) Deserialize(data []byte, jobType reflect.Type) (Job,
 
 	// Create job instance
 	job := &BaseJob{
-		ID:          serializableJob.ID,
-		Name:        serializableJob.Name,
-		Queue:       serializableJob.Queue,
-		Payload:     serializableJob.Payload,
-		Attempts:    serializableJob.Attempts,
-		MaxAttempts: serializableJob.MaxAttempts,
-		Delay:       time.Duration(serializableJob.Delay),
-		CreatedAt:   serializableJob.CreatedAt,
+		ID:         serializableJob.ID,
+		Name:       serializableJob.Name,
+		Queue:      serializableJob.Queue,
+		Payload:    serializableJob.Payload,
+		Attempts:   serializableJob.Attempts,
+		MaxRetries: serializableJob.MaxRetries,
+		Delay:      time.Duration(serializableJob.Delay),
+		CreatedAt:  serializableJob.CreatedAt,
 	}
 
-	// Set metadata if job implements MetadataProvider
-	if provider, ok := job.(MetadataProvider); ok {
-		provider.SetMetadata(serializableJob.Metadata)
+	// Set metadata
+	for k, v := range serializableJob.Metadata {
+		job.SetMetadata(k, v)
 	}
 
 	return job, nil
@@ -229,25 +245,41 @@ func (s *MsgPackJobSerializer) RegisterType(name string, jobType reflect.Type) {
 
 // Serialize serializes a job to MessagePack
 func (s *MsgPackJobSerializer) Serialize(job Job) ([]byte, error) {
+	// Convert payload to map[string]interface{}
+	var payload map[string]interface{}
+	if p := job.GetPayload(); p != nil {
+		if m, ok := p.(map[string]interface{}); ok {
+			payload = m
+		} else {
+			// Convert to map via JSON marshaling/unmarshaling
+			data, _ := json.Marshal(p)
+			json.Unmarshal(data, &payload)
+		}
+	}
+	if payload == nil {
+		payload = make(map[string]interface{})
+	}
+
 	// Create serializable job
 	serializableJob := SerializableJob{
-		Type:        reflect.TypeOf(job).String(),
-		Version:     s.config.Version,
-		ID:          job.GetID(),
-		Name:        job.GetName(),
-		Queue:       job.GetQueue(),
-		Payload:     job.GetPayload(),
-		Attempts:    job.GetAttempts(),
-		MaxAttempts: job.GetMaxAttempts(),
-		Delay:       int64(job.GetDelay()),
-		CreatedAt:   job.GetCreatedAt(),
-		Metadata:    make(map[string]interface{}),
-		Compressed:  s.config.Compression,
+		Type:       reflect.TypeOf(job).String(),
+		Version:    s.config.Version,
+		ID:         job.GetID(),
+		Name:       job.GetName(),
+		Queue:      job.GetQueue(),
+		Payload:    payload,
+		Attempts:   job.GetAttempts(),
+		MaxRetries: job.GetMaxRetries(),
+		Delay:      int64(job.GetDelay()),
+		CreatedAt:  job.GetCreatedAt(),
+		Metadata:   make(map[string]interface{}),
+		Compressed: s.config.Compression,
 	}
 
 	// Add custom metadata if job implements MetadataProvider
-	if provider, ok := job.(MetadataProvider); ok {
-		serializableJob.Metadata = provider.GetMetadata()
+	// Set metadata
+	for k, v := range serializableJob.Metadata {
+		job.SetMetadata(k, v)
 	}
 
 	// Serialize to MessagePack
@@ -286,19 +318,20 @@ func (s *MsgPackJobSerializer) Deserialize(data []byte, jobType reflect.Type) (J
 
 	// Create job instance
 	job := &BaseJob{
-		ID:          serializableJob.ID,
-		Name:        serializableJob.Name,
-		Queue:       serializableJob.Queue,
-		Payload:     serializableJob.Payload,
-		Attempts:    serializableJob.Attempts,
-		MaxAttempts: serializableJob.MaxAttempts,
-		Delay:       time.Duration(serializableJob.Delay),
-		CreatedAt:   serializableJob.CreatedAt,
+		ID:         serializableJob.ID,
+		Name:       serializableJob.Name,
+		Queue:      serializableJob.Queue,
+		Payload:    serializableJob.Payload,
+		Attempts:   serializableJob.Attempts,
+		MaxRetries: serializableJob.MaxRetries,
+		Delay:      time.Duration(serializableJob.Delay),
+		CreatedAt:  serializableJob.CreatedAt,
 	}
 
 	// Set metadata if job implements MetadataProvider
-	if provider, ok := job.(MetadataProvider); ok {
-		provider.SetMetadata(serializableJob.Metadata)
+	// Set metadata
+	for k, v := range serializableJob.Metadata {
+		job.SetMetadata(k, v)
 	}
 
 	return job, nil
@@ -375,25 +408,41 @@ func (s *GobJobSerializer) RegisterType(name string, jobType reflect.Type) {
 
 // Serialize serializes a job to Gob
 func (s *GobJobSerializer) Serialize(job Job) ([]byte, error) {
+	// Convert payload to map[string]interface{}
+	var payload map[string]interface{}
+	if p := job.GetPayload(); p != nil {
+		if m, ok := p.(map[string]interface{}); ok {
+			payload = m
+		} else {
+			// Convert to map via JSON marshaling/unmarshaling
+			data, _ := json.Marshal(p)
+			json.Unmarshal(data, &payload)
+		}
+	}
+	if payload == nil {
+		payload = make(map[string]interface{})
+	}
+
 	// Create serializable job
 	serializableJob := SerializableJob{
-		Type:        reflect.TypeOf(job).String(),
-		Version:     s.config.Version,
-		ID:          job.GetID(),
-		Name:        job.GetName(),
-		Queue:       job.GetQueue(),
-		Payload:     job.GetPayload(),
-		Attempts:    job.GetAttempts(),
-		MaxAttempts: job.GetMaxAttempts(),
-		Delay:       int64(job.GetDelay()),
-		CreatedAt:   job.GetCreatedAt(),
-		Metadata:    make(map[string]interface{}),
-		Compressed:  s.config.Compression,
+		Type:       reflect.TypeOf(job).String(),
+		Version:    s.config.Version,
+		ID:         job.GetID(),
+		Name:       job.GetName(),
+		Queue:      job.GetQueue(),
+		Payload:    payload,
+		Attempts:   job.GetAttempts(),
+		MaxRetries: job.GetMaxRetries(),
+		Delay:      int64(job.GetDelay()),
+		CreatedAt:  job.GetCreatedAt(),
+		Metadata:   make(map[string]interface{}),
+		Compressed: s.config.Compression,
 	}
 
 	// Add custom metadata if job implements MetadataProvider
-	if provider, ok := job.(MetadataProvider); ok {
-		serializableJob.Metadata = provider.GetMetadata()
+	// Set metadata
+	for k, v := range serializableJob.Metadata {
+		job.SetMetadata(k, v)
 	}
 
 	// Serialize to Gob
@@ -437,19 +486,20 @@ func (s *GobJobSerializer) Deserialize(data []byte, jobType reflect.Type) (Job, 
 
 	// Create job instance
 	job := &BaseJob{
-		ID:          serializableJob.ID,
-		Name:        serializableJob.Name,
-		Queue:       serializableJob.Queue,
-		Payload:     serializableJob.Payload,
-		Attempts:    serializableJob.Attempts,
-		MaxAttempts: serializableJob.MaxAttempts,
-		Delay:       time.Duration(serializableJob.Delay),
-		CreatedAt:   serializableJob.CreatedAt,
+		ID:         serializableJob.ID,
+		Name:       serializableJob.Name,
+		Queue:      serializableJob.Queue,
+		Payload:    serializableJob.Payload,
+		Attempts:   serializableJob.Attempts,
+		MaxRetries: serializableJob.MaxRetries,
+		Delay:      time.Duration(serializableJob.Delay),
+		CreatedAt:  serializableJob.CreatedAt,
 	}
 
 	// Set metadata if job implements MetadataProvider
-	if provider, ok := job.(MetadataProvider); ok {
-		provider.SetMetadata(serializableJob.Metadata)
+	// Set metadata
+	for k, v := range serializableJob.Metadata {
+		job.SetMetadata(k, v)
 	}
 
 	return job, nil
@@ -663,8 +713,8 @@ func (s *SerializedJob) GetQueue() string {
 	return s.Queue
 }
 
-// GetPayload returns the serialized payload
-func (s *SerializedJob) GetPayload() map[string]interface{} {
+// GetPayload returns the serialized payload as interface{}
+func (s *SerializedJob) GetPayload() interface{} {
 	return map[string]interface{}{
 		"serialized_data": s.SerializedData,
 		"format":          s.Format,
@@ -677,7 +727,7 @@ func (s *SerializedJob) GetAttempts() int {
 }
 
 // GetMaxAttempts returns 0 for serialized jobs
-func (s *SerializedJob) GetMaxAttempts() int {
+func (s *SerializedJob) GetMaxRetries() int {
 	return 0
 }
 
@@ -689,6 +739,72 @@ func (s *SerializedJob) GetDelay() time.Duration {
 // GetCreatedAt returns the creation time
 func (s *SerializedJob) GetCreatedAt() time.Time {
 	return s.CreatedAt
+}
+
+// Handle implements Job interface - no-op for serialized jobs
+func (s *SerializedJob) Handle(ctx context.Context) error {
+	return nil
+}
+
+// Failed implements Job interface - no-op for serialized jobs
+func (s *SerializedJob) Failed(ctx context.Context, err error) error {
+	// No-op for serialized jobs
+	return nil
+}
+
+// GetTimeout returns 0 for serialized jobs
+func (s *SerializedJob) GetTimeout() time.Duration {
+	return 0
+}
+
+// GetUpdatedAt returns the creation time (no separate updated time for serialized jobs)
+func (s *SerializedJob) GetUpdatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// IncrementAttempts is a no-op for serialized jobs
+func (s *SerializedJob) IncrementAttempts() {
+	// No-op for serialized jobs
+}
+
+// GetRetryDelay returns 0 for serialized jobs
+func (s *SerializedJob) GetRetryDelay() time.Duration {
+	return 0
+}
+
+// ShouldRetry returns false for serialized jobs
+func (s *SerializedJob) ShouldRetry(attempt int, err error) bool {
+	return false
+}
+
+// GetStatus returns empty string for serialized jobs
+func (s *SerializedJob) GetStatus() string {
+	return ""
+}
+
+// SetStatus is a no-op for serialized jobs
+func (s *SerializedJob) SetStatus(status string) {
+	// No-op for serialized jobs
+}
+
+// GetPriority returns 0 for serialized jobs
+func (s *SerializedJob) GetPriority() int {
+	return 0
+}
+
+// GetTags returns empty slice for serialized jobs
+func (s *SerializedJob) GetTags() []string {
+	return []string{}
+}
+
+// GetMetadata returns empty map for serialized jobs
+func (s *SerializedJob) GetMetadata() map[string]interface{} {
+	return make(map[string]interface{})
+}
+
+// SetMetadata is a no-op for serialized jobs
+func (s *SerializedJob) SetMetadata(key string, value interface{}) {
+	// No-op for serialized jobs
 }
 
 // JobSerializationBuilder provides a fluent interface for building serialized jobs

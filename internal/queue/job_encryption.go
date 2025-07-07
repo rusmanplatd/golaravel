@@ -54,7 +54,7 @@ func (e EncryptedJob) GetQueue() string {
 }
 
 // GetPayload returns the encrypted payload
-func (e EncryptedJob) GetPayload() map[string]interface{} {
+func (e EncryptedJob) GetPayload() interface{} {
 	return map[string]interface{}{
 		"encrypted_data": e.EncryptedData,
 		"algorithm":      e.Algorithm,
@@ -68,8 +68,8 @@ func (e EncryptedJob) GetAttempts() int {
 	return 0
 }
 
-// GetMaxAttempts returns 0 for encrypted jobs
-func (e EncryptedJob) GetMaxAttempts() int {
+// GetMaxRetries returns 0 for encrypted jobs
+func (e EncryptedJob) GetMaxRetries() int {
 	return 0
 }
 
@@ -78,9 +78,81 @@ func (e EncryptedJob) GetDelay() time.Duration {
 	return 0
 }
 
+// GetTimeout returns 0 for encrypted jobs
+func (e EncryptedJob) GetTimeout() time.Duration {
+	return 0
+}
+
 // GetCreatedAt returns the creation time
 func (e EncryptedJob) GetCreatedAt() time.Time {
 	return e.CreatedAt
+}
+
+// GetUpdatedAt returns the creation time for encrypted jobs
+func (e EncryptedJob) GetUpdatedAt() time.Time {
+	return e.CreatedAt
+}
+
+// GetRetryDelay returns 0 for encrypted jobs
+func (e EncryptedJob) GetRetryDelay() time.Duration {
+	return 0
+}
+
+// IncrementAttempts does nothing for encrypted jobs
+func (e EncryptedJob) IncrementAttempts() {
+	// No-op for encrypted jobs
+}
+
+// ShouldRetry returns false for encrypted jobs
+func (e EncryptedJob) ShouldRetry(attempt int, err error) bool {
+	return false
+}
+
+// GetStatus returns "encrypted" for encrypted jobs
+func (e EncryptedJob) GetStatus() string {
+	return "encrypted"
+}
+
+// SetStatus does nothing for encrypted jobs
+func (e EncryptedJob) SetStatus(status string) {
+	// No-op for encrypted jobs
+}
+
+// GetPriority returns 0 for encrypted jobs
+func (e EncryptedJob) GetPriority() int {
+	return 0
+}
+
+// GetTags returns empty slice for encrypted jobs
+func (e EncryptedJob) GetTags() []string {
+	return []string{}
+}
+
+// GetMetadata returns metadata for encrypted jobs
+func (e EncryptedJob) GetMetadata() map[string]interface{} {
+	result := make(map[string]interface{})
+	for k, v := range e.Metadata {
+		result[k] = v
+	}
+	return result
+}
+
+// SetMetadata sets metadata for encrypted jobs
+func (e EncryptedJob) SetMetadata(key string, value interface{}) {
+	if e.Metadata == nil {
+		e.Metadata = make(map[string]string)
+	}
+	e.Metadata[key] = fmt.Sprintf("%v", value)
+}
+
+// Handle returns error for encrypted jobs (should be decrypted first)
+func (e EncryptedJob) Handle(ctx context.Context) error {
+	return fmt.Errorf("encrypted job must be decrypted before handling")
+}
+
+// Failed returns error for encrypted jobs (should be decrypted first)
+func (e EncryptedJob) Failed(ctx context.Context, err error) error {
+	return fmt.Errorf("encrypted job must be decrypted before handling failure")
 }
 
 // JobEncryptionConfig represents encryption configuration
@@ -209,7 +281,7 @@ func (e *AESJobEncryption) EncryptJob(job Job) (EncryptedJob, error) {
 		"queue":        job.GetQueue(),
 		"payload":      job.GetPayload(),
 		"attempts":     job.GetAttempts(),
-		"max_attempts": job.GetMaxAttempts(),
+		"max_attempts": job.GetMaxRetries(),
 		"delay":        job.GetDelay(),
 		"created_at":   job.GetCreatedAt(),
 	}
@@ -262,13 +334,13 @@ func (e *AESJobEncryption) DecryptJob(encryptedJob EncryptedJob) (Job, error) {
 
 	// Create job from decrypted data
 	job := &BaseJob{
-		ID:          jobData["id"].(string),
-		Name:        jobData["name"].(string),
-		Queue:       jobData["queue"].(string),
-		Payload:     jobData["payload"].(map[string]interface{}),
-		Attempts:    int(jobData["attempts"].(float64)),
-		MaxAttempts: int(jobData["max_attempts"].(float64)),
-		CreatedAt:   time.Now(), // Parse from jobData["created_at"]
+		ID:         jobData["id"].(string),
+		Name:       jobData["name"].(string),
+		Queue:      jobData["queue"].(string),
+		Payload:    jobData["payload"].(map[string]interface{}),
+		Attempts:   int(jobData["attempts"].(float64)),
+		MaxRetries: int(jobData["max_attempts"].(float64)),
+		CreatedAt:  time.Now(), // Parse from jobData["created_at"]
 	}
 
 	// Parse delay if present
@@ -365,7 +437,7 @@ func (e *ChaCha20Poly1305JobEncryption) EncryptJob(job Job) (EncryptedJob, error
 		"queue":        job.GetQueue(),
 		"payload":      job.GetPayload(),
 		"attempts":     job.GetAttempts(),
-		"max_attempts": job.GetMaxAttempts(),
+		"max_attempts": job.GetMaxRetries(),
 		"delay":        job.GetDelay(),
 		"created_at":   job.GetCreatedAt(),
 	}
@@ -418,13 +490,13 @@ func (e *ChaCha20Poly1305JobEncryption) DecryptJob(encryptedJob EncryptedJob) (J
 
 	// Create job from decrypted data
 	job := &BaseJob{
-		ID:          jobData["id"].(string),
-		Name:        jobData["name"].(string),
-		Queue:       jobData["queue"].(string),
-		Payload:     jobData["payload"].(map[string]interface{}),
-		Attempts:    int(jobData["attempts"].(float64)),
-		MaxAttempts: int(jobData["max_attempts"].(float64)),
-		CreatedAt:   time.Now(), // Parse from jobData["created_at"]
+		ID:         jobData["id"].(string),
+		Name:       jobData["name"].(string),
+		Queue:      jobData["queue"].(string),
+		Payload:    jobData["payload"].(map[string]interface{}),
+		Attempts:   int(jobData["attempts"].(float64)),
+		MaxRetries: int(jobData["max_attempts"].(float64)),
+		CreatedAt:  time.Now(), // Parse from jobData["created_at"]
 	}
 
 	// Parse delay if present

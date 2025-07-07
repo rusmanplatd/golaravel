@@ -422,16 +422,97 @@ func (nm *NotificationManager) GetChannelNames() []string {
 
 // NotificationJob represents a queued notification job
 type NotificationJob struct {
-	NotificationID string                `json:"notification_id"`
-	RecipientID    string                `json:"recipient_id"`
-	ChannelName    string                `json:"channel_name"`
-	Notification   channels.Notification `json:"notification"`
-	Recipient      channels.Recipient    `json:"recipient"`
-	Attempts       int                   `json:"attempts"`
-	MaxAttempts    int                   `json:"max_attempts"`
-	CreatedAt      time.Time             `json:"created_at"`
-	ScheduledAt    time.Time             `json:"scheduled_at"`
-	LastError      string                `json:"last_error"`
+	ID             string                 `json:"id"`
+	NotificationID string                 `json:"notification_id"`
+	RecipientID    string                 `json:"recipient_id"`
+	ChannelName    string                 `json:"channel_name"`
+	Notification   channels.Notification  `json:"notification"`
+	Recipient      channels.Recipient     `json:"recipient"`
+	Attempts       int                    `json:"attempts"`
+	MaxAttempts    int                    `json:"max_attempts"`
+	CreatedAt      time.Time              `json:"created_at"`
+	UpdatedAt      time.Time              `json:"updated_at"`
+	ScheduledAt    time.Time              `json:"scheduled_at"`
+	LastError      string                 `json:"last_error"`
+	Status         string                 `json:"status"`
+	Priority       int                    `json:"priority"`
+	Tags           []string               `json:"tags"`
+	Metadata       map[string]interface{} `json:"metadata"`
+}
+
+// GetID returns the job ID
+func (job *NotificationJob) GetID() string {
+	return job.ID
+}
+
+// GetAttempts returns the number of attempts
+func (job *NotificationJob) GetAttempts() int {
+	return job.Attempts
+}
+
+// IncrementAttempts increments the attempt counter
+func (job *NotificationJob) IncrementAttempts() {
+	job.Attempts++
+	job.UpdatedAt = time.Now()
+}
+
+// GetTimeout returns the job timeout
+func (job *NotificationJob) GetTimeout() time.Duration {
+	return 30 * time.Second // Default timeout
+}
+
+// GetCreatedAt returns the creation timestamp
+func (job *NotificationJob) GetCreatedAt() time.Time {
+	return job.CreatedAt
+}
+
+// GetUpdatedAt returns the last update timestamp
+func (job *NotificationJob) GetUpdatedAt() time.Time {
+	return job.UpdatedAt
+}
+
+// GetStatus returns the job status
+func (job *NotificationJob) GetStatus() string {
+	if job.Status == "" {
+		return "pending"
+	}
+	return job.Status
+}
+
+// SetStatus sets the job status
+func (job *NotificationJob) SetStatus(status string) {
+	job.Status = status
+	job.UpdatedAt = time.Now()
+}
+
+// GetPriority returns the job priority
+func (job *NotificationJob) GetPriority() int {
+	return job.Priority
+}
+
+// GetTags returns the job tags
+func (job *NotificationJob) GetTags() []string {
+	if job.Tags == nil {
+		return []string{}
+	}
+	return job.Tags
+}
+
+// GetMetadata returns the job metadata
+func (job *NotificationJob) GetMetadata() map[string]interface{} {
+	if job.Metadata == nil {
+		job.Metadata = make(map[string]interface{})
+	}
+	return job.Metadata
+}
+
+// SetMetadata sets a metadata key-value pair
+func (job *NotificationJob) SetMetadata(key string, value interface{}) {
+	if job.Metadata == nil {
+		job.Metadata = make(map[string]interface{})
+	}
+	job.Metadata[key] = value
+	job.UpdatedAt = time.Now()
 }
 
 // GetName returns the job name

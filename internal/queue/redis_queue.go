@@ -84,7 +84,7 @@ func (q *RedisQueue) PushAfter(ctx context.Context, delay time.Duration, job Job
 	delayedKey := q.getDelayedKey(job.GetQueue())
 	availableAt := time.Now().Add(delay)
 
-	if err := q.client.ZAdd(ctx, delayedKey, &redis.Z{
+	if err := q.client.ZAdd(ctx, delayedKey, redis.Z{
 		Score:  float64(availableAt.Unix()),
 		Member: jobData,
 	}).Err(); err != nil {
@@ -577,7 +577,6 @@ func NewRedisClient(config RedisQueueConfig) *redis.Client {
 		DB:           config.DB,
 		PoolSize:     config.PoolSize,
 		MinIdleConns: config.MinIdleConns,
-		MaxConnAge:   config.MaxConnAge,
-		IdleTimeout:  config.IdleTimeout,
+		// MaxConnAge and IdleTimeout are not supported in this version of go-redis
 	})
 }

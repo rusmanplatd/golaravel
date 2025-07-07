@@ -49,7 +49,7 @@ type ChainStep struct {
 	ID           string                 `json:"id"`
 	Name         string                 `json:"name"`
 	Type         StepType               `json:"type"`
-	Jobs         []*Job                 `json:"jobs,omitempty"`
+	Jobs         []Job                  `json:"jobs,omitempty"`
 	Condition    *StepCondition         `json:"condition,omitempty"`
 	OnSuccess    *StepAction            `json:"on_success,omitempty"`
 	OnFailure    *StepAction            `json:"on_failure,omitempty"`
@@ -64,7 +64,7 @@ type ChainStep struct {
 	Dependencies []string               `json:"dependencies,omitempty"`
 
 	// Parallel execution
-	ParallelJobs []*Job `json:"parallel_jobs,omitempty"`
+	ParallelJobs []Job `json:"parallel_jobs,omitempty"`
 
 	// Conditional execution
 	ConditionalBranches []*ConditionalBranch `json:"conditional_branches,omitempty"`
@@ -145,7 +145,7 @@ const (
 // ConditionalBranch represents a conditional branch in a step
 type ConditionalBranch struct {
 	Condition *StepCondition `json:"condition"`
-	Jobs      []*Job         `json:"jobs"`
+	Jobs      []Job          `json:"jobs"`
 	NextStep  string         `json:"next_step,omitempty"`
 }
 
@@ -439,7 +439,7 @@ func (e *JobChainExecutor) executeParallelStep(ctx context.Context, chain *JobCh
 
 	for _, job := range jobs {
 		wg.Add(1)
-		go func(j *Job) {
+		go func(j Job) {
 			defer wg.Done()
 
 			// Acquire semaphore
@@ -447,7 +447,7 @@ func (e *JobChainExecutor) executeParallelStep(ctx context.Context, chain *JobCh
 			defer func() { <-semaphore }()
 
 			if err := e.executeJob(ctx, chain, j); err != nil {
-				errCh <- fmt.Errorf("parallel job %s failed: %w", j.ID, err)
+				errCh <- fmt.Errorf("parallel job %s failed: %w", j.GetID(), err)
 			}
 		}(job)
 	}
@@ -534,23 +534,26 @@ func (e *JobChainExecutor) executeCallbackStep(ctx context.Context, chain *JobCh
 	return nil
 }
 
-func (e *JobChainExecutor) executeJob(ctx context.Context, chain *JobChain, job *Job) error {
+func (e *JobChainExecutor) executeJob(ctx context.Context, chain *JobChain, job Job) error {
 	// Get appropriate queue
-	queue := e.queueManager.Get(job.Queue)
+	queue := e.queueManager.Get(job.GetQueue())
 	if queue == nil {
-		return fmt.Errorf("queue not found: %s", job.Queue)
+		return fmt.Errorf("queue not found: %s", job.GetQueue())
 	}
 
 	// Execute job synchronously
 	// In a real implementation, you might want to push to queue and wait for completion
 	// For now, we'll simulate job execution
 
-	// Add job context from chain
-	if job.Context == nil {
-		job.Context = make(map[string]interface{})
+	// Add job context from chain - use metadata instead of Context field
+	metadata := job.GetMetadata()
+	if metadata == nil {
+		metadata = make(map[string]interface{})
 	}
-	job.Context["chain_id"] = chain.ID
-	job.Context["shared_context"] = chain.sharedContext
+	metadata["chain_id"] = chain.ID
+	metadata["shared_context"] = chain.sharedContext
+	job.SetMetadata("chain_id", chain.ID)
+	job.SetMetadata("shared_context", chain.sharedContext)
 
 	// Push job to queue
 	if err := queue.Push(ctx, job); err != nil {
@@ -895,7 +898,7 @@ func (b *JobChainBuilder) WithMetadata(metadata map[string]interface{}) *JobChai
 }
 
 // AddSequentialStep adds a sequential step
-func (b *JobChainBuilder) AddSequentialStep(name string, jobs ...*Job) *JobChainBuilder {
+func (b *JobChainBuilder) AddSequentialStep(name string, jobs ...Job) *JobChainBuilder {
 	step := &ChainStep{
 		ID:       ulid.Make().String(),
 		Name:     name,
@@ -910,7 +913,7 @@ func (b *JobChainBuilder) AddSequentialStep(name string, jobs ...*Job) *JobChain
 }
 
 // AddParallelStep adds a parallel step
-func (b *JobChainBuilder) AddParallelStep(name string, jobs ...*Job) *JobChainBuilder {
+func (b *JobChainBuilder) AddParallelStep(name string, jobs ...Job) *JobChainBuilder {
 	step := &ChainStep{
 		ID:           ulid.Make().String(),
 		Name:         name,
@@ -968,7 +971,7 @@ type ConditionalBranchBuilder struct {
 func NewConditionalBranchBuilder() *ConditionalBranchBuilder {
 	return &ConditionalBranchBuilder{
 		branch: &ConditionalBranch{
-			Jobs: make([]*Job, 0),
+			Jobs: make([]Job, 0),
 		},
 	}
 }
@@ -980,7 +983,7 @@ func (b *ConditionalBranchBuilder) WithCondition(condition *StepCondition) *Cond
 }
 
 // WithJobs sets the branch jobs
-func (b *ConditionalBranchBuilder) WithJobs(jobs ...*Job) *ConditionalBranchBuilder {
+func (b *ConditionalBranchBuilder) WithJobs(jobs ...Job) *ConditionalBranchBuilder {
 	b.branch.Jobs = jobs
 	return b
 }

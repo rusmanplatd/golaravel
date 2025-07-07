@@ -9,24 +9,10 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// RateLimiter interface for rate limiting
-type RateLimiter interface {
-	Allow(ctx context.Context, key string) (bool, error)
-	Wait(ctx context.Context, key string) error
-	Reset(ctx context.Context, key string) error
-	GetInfo(ctx context.Context, key string) (*RateLimitInfo, error)
-}
+// Note: RateLimiter interface is defined in job_middleware.go
+// This file contains specific rate limiter implementations
 
-// RateLimitInfo provides information about rate limit status
-type RateLimitInfo struct {
-	Key        string        `json:"key"`
-	Limit      int           `json:"limit"`
-	Remaining  int           `json:"remaining"`
-	ResetTime  time.Time     `json:"reset_time"`
-	RetryAfter time.Duration `json:"retry_after"`
-	WindowSize time.Duration `json:"window_size"`
-	Algorithm  string        `json:"algorithm"`
-}
+// Note: RateLimitInfo is defined in job_middleware.go
 
 // RateLimitConfig represents rate limit configuration
 type RateLimitConfig struct {
@@ -425,10 +411,10 @@ func (r *RedisRateLimiter) allowSlidingWindow(ctx context.Context, key string) (
 	pipe.ZRemRangeByScore(ctx, key, "-inf", fmt.Sprintf("%.0f", float64(cutoff.UnixNano())))
 
 	// Count current entries
-	count := pipe.ZCard(ctx, key)
+	pipe.ZCard(ctx, key)
 
 	// Add current request if under limit
-	pipe.ZAdd(ctx, key, &redis.Z{
+	pipe.ZAdd(ctx, key, redis.Z{
 		Score:  float64(now.UnixNano()),
 		Member: now.UnixNano(),
 	})

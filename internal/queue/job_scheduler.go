@@ -546,27 +546,24 @@ func (s *JobScheduler) executeScheduledJob(jobID string) {
 	}
 
 	// Create job instance
-	job := &Job{
-		ID:          ulid.Make().String(),
-		Type:        jobCopy.JobType,
-		Queue:       jobCopy.QueueName,
-		Payload:     jobCopy.Payload,
-		Attempts:    0,
-		MaxAttempts: s.config.MaxRetries + 1,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-		Context: map[string]interface{}{
-			"scheduled_job_id": jobID,
-			"scheduled_run":    true,
-		},
+	job := &BaseJob{
+		ID:         ulid.Make().String(),
+		Name:       jobCopy.JobType,
+		Queue:      jobCopy.QueueName,
+		Payload:    jobCopy.Payload,
+		Attempts:   0,
+		MaxRetries: s.config.MaxRetries + 1,
+		CreatedAt:  now,
+		UpdatedAt:  now,
 	}
+
+	// Set metadata
+	job.SetMetadata("scheduled_job_id", jobID)
+	job.SetMetadata("scheduled_run", true)
 
 	// Add metadata
 	if jobCopy.Metadata != nil {
-		if job.Context == nil {
-			job.Context = make(map[string]interface{})
-		}
-		job.Context["scheduled_job_metadata"] = jobCopy.Metadata
+		job.SetMetadata("scheduled_job_metadata", jobCopy.Metadata)
 	}
 
 	// Get queue
