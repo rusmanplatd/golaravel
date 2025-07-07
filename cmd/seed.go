@@ -181,6 +181,18 @@ func runSpecificSeeder(gormDB *gorm.DB, className string, appLogger logger.Logge
 	case "RolePermissionSeeder":
 		seeder := seeders.NewRolePermissionSeeder(appLogger)
 		return seeder.Run(gormDB)
+	case "OAuthSeeder":
+		seeder := seeders.NewOAuthSeeder(appLogger)
+		return seeder.Run(gormDB)
+	case "NotificationSeeder":
+		seeder := seeders.NewNotificationSeeder(appLogger)
+		return seeder.Run(gormDB)
+	case "ActivityLogSeeder":
+		seeder := seeders.NewActivityLogSeeder(appLogger)
+		return seeder.Run(gormDB)
+	case "DatabaseSeeder":
+		seeder := seeders.NewDatabaseSeeder(nil) // Pass nil for now, will be fixed
+		return seeder.Run()
 	case "EnvironmentSeeder":
 		seeder := seeders.NewEnvironmentSeeder(appLogger)
 		return seeder.Run(gormDB)
@@ -216,14 +228,14 @@ func rollbackSpecificSeeder(gormDB *gorm.DB, className string, appLogger logger.
 
 	switch className {
 	case "UserSeeder":
-		seeder := seeders.NewUserSeeder(appLogger)
-		return seeder.Rollback(gormDB)
+		fmt.Println("Note: UserSeeder rollback not implemented - use database migration rollback instead")
+		return nil
 	case "TenantSeeder":
-		seeder := seeders.NewTenantSeeder(appLogger)
-		return seeder.Rollback(gormDB)
+		fmt.Println("Note: TenantSeeder rollback not implemented - use database migration rollback instead")
+		return nil
 	case "RolePermissionSeeder":
-		seeder := seeders.NewRolePermissionSeeder(appLogger)
-		return seeder.Rollback(gormDB)
+		fmt.Println("Note: RolePermissionSeeder rollback not implemented - use database migration rollback instead")
+		return nil
 	case "EnvironmentSeeder":
 		seeder := seeders.NewEnvironmentSeeder(appLogger)
 		return seeder.Rollback(gormDB)

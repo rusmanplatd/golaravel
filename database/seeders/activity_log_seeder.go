@@ -1,367 +1,251 @@
 package seeders
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/oklog/ulid/v2"
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
-// ActivityLogSeeder seeds sample activity log data
+// ActivityLogSeeder handles seeding of activity logs
 type ActivityLogSeeder struct {
-	*BaseSeeder
+	logger logger.Logger
 }
 
 // NewActivityLogSeeder creates a new activity log seeder
-func NewActivityLogSeeder(log logger.Logger) *ActivityLogSeeder {
+func NewActivityLogSeeder(logger logger.Logger) *ActivityLogSeeder {
 	return &ActivityLogSeeder{
-		BaseSeeder: NewBaseSeeder("ActivityLogSeeder", log),
+		logger: logger,
 	}
 }
 
 // Run executes the activity log seeder
-func (s *ActivityLogSeeder) Run(db *gorm.DB) error {
-	s.LogInfo("Starting activity log seeding...")
+func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
+	als.logger.Info("Starting activity log seeding...")
 
-	// Check if activity logs already exist
-	var logCount int64
-	db.Model(&models.ActivityLog{}).Count(&logCount)
-	if logCount > 0 {
-		s.LogInfo("Activity logs already exist, skipping creation", logger.Int64("count", logCount))
-		return nil
-	}
-
-	// Get sample users for activity logs
-	var users []models.User
-	if err := db.Limit(5).Find(&users).Error; err != nil {
-		s.LogWarning("No users found, skipping activity log creation")
-		return nil
-	}
-
-	if len(users) == 0 {
-		s.LogWarning("No users found, skipping activity log creation")
-		return nil
-	}
-
-	// Get admin user for created_by field
+	// Get admin user for activity logs
 	var adminUser models.User
 	if err := db.Where("email = ?", "admin@example.com").First(&adminUser).Error; err != nil {
-		adminUser = users[0] // Use first user as fallback
+		als.logger.Info("Admin user not found, skipping activity log seeding")
+		return nil
+	}
+
+	// Get default tenant
+	var defaultTenant models.Tenant
+	if err := db.Where("slug = ?", "default").First(&defaultTenant).Error; err != nil {
+		als.logger.Info("Default tenant not found, skipping activity log seeding")
+		return nil
 	}
 
 	// Create sample activity logs
-	if err := s.seedUserActivityLogs(db, users, adminUser); err != nil {
-		return err
-	}
-
-	if err := s.seedSystemActivityLogs(db, adminUser); err != nil {
-		return err
-	}
-
-	if err := s.seedAuthActivityLogs(db, users, adminUser); err != nil {
-		return err
-	}
-
-	s.LogInfo("Activity log seeding completed successfully")
-	return nil
-}
-
-// Rollback removes seeded activity logs
-func (s *ActivityLogSeeder) Rollback(db *gorm.DB) error {
-	s.LogInfo("Rolling back activity log seeder...")
-
-	// Remove activity logs created by this seeder
-	logNames := []string{
-		"user_management",
-		"system_events",
-		"authentication",
-		"data_changes",
-		"security_events",
-	}
-
-	for _, logName := range logNames {
-		if err := db.Where("log_name = ?", logName).Delete(&models.ActivityLog{}).Error; err != nil {
-			s.LogError("Failed to remove activity logs", logger.ErrorField(err), logger.String("log_name", logName))
-		}
-	}
-
-	s.LogInfo("Activity log seeder rollback completed")
-	return nil
-}
-
-// GetDependencies returns dependencies for this seeder
-func (s *ActivityLogSeeder) GetDependencies() []string {
-	return []string{"UserSeeder", "TenantSeeder", "RolePermissionSeeder"}
-}
-
-// seedUserActivityLogs creates user-related activity logs
-func (s *ActivityLogSeeder) seedUserActivityLogs(db *gorm.DB, users []models.User, adminUser models.User) error {
-	userActivities := []map[string]interface{}{
+	activities := []models.ActivityLog{
 		{
-			"LogName":     "user_management",
-			"Description": "User profile updated",
-			"SubjectType": "User",
-			"SubjectID":   users[0].ID,
-			"CauserType":  "User",
-			"CauserID":    users[0].ID,
-			"Event":       "updated",
-			"Properties": map[string]interface{}{
-				"old": map[string]interface{}{
-					"name": "Old Name",
-				},
-				"new": map[string]interface{}{
-					"name": users[0].Name,
-				},
-				"ip_address": "192.168.1.100",
-				"user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+			LogName:     "system_events",
+			Description: "System started successfully",
+			SubjectType: "System",
+			SubjectID:   "application",
+			CauserType:  "System",
+			CauserID:    "",
+			Event:       "system_start",
+			Properties: models.JSON{
+				"version":     "1.0.0",
+				"environment": "development",
+				"start_time":  time.Now().Format(time.RFC3339),
+				"pid":         12345,
+				"hostname":    "localhost",
 			},
 		},
 		{
-			"LogName":     "user_management",
-			"Description": "User password changed",
-			"SubjectType": "User",
-			"SubjectID":   users[1].ID,
-			"CauserType":  "User",
-			"CauserID":    users[1].ID,
-			"Event":       "password_changed",
-			"Properties": map[string]interface{}{
-				"ip_address": "192.168.1.101",
-				"user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-				"method":     "self_service",
-			},
-		},
-		{
-			"LogName":     "user_management",
-			"Description": "User role assigned",
-			"SubjectType": "User",
-			"SubjectID":   users[2].ID,
-			"CauserType":  "User",
-			"CauserID":    adminUser.ID,
-			"Event":       "role_assigned",
-			"Properties": map[string]interface{}{
-				"role_name":  "manager",
-				"reason":     "Promotion to management position",
-				"ip_address": "192.168.1.102",
-			},
-		},
-		{
-			"LogName":     "data_changes",
-			"Description": "User avatar uploaded",
-			"SubjectType": "User",
-			"SubjectID":   users[0].ID,
-			"CauserType":  "User",
-			"CauserID":    users[0].ID,
-			"Event":       "avatar_uploaded",
-			"Properties": map[string]interface{}{
-				"file_name": "avatar.jpg",
-				"file_size": 245760,
-				"mime_type": "image/jpeg",
-			},
-		},
-	}
-
-	for _, activityData := range userActivities {
-		activity := &models.ActivityLog{
-			LogName:     activityData["LogName"].(string),
-			Description: activityData["Description"].(string),
-			SubjectType: activityData["SubjectType"].(string),
-			SubjectID:   activityData["SubjectID"].(string),
-			CauserType:  activityData["CauserType"].(string),
-			CauserID:    activityData["CauserID"].(string),
-			Event:       activityData["Event"].(string),
-			Properties:  activityData["Properties"].(map[string]interface{}),
-		}
-		activity.CreatedBy = adminUser.ID
-		activity.UpdatedBy = adminUser.ID
-
-		if err := db.Create(activity).Error; err != nil {
-			s.LogError("Failed to create user activity log", logger.ErrorField(err))
-			return err
-		}
-
-		s.LogInfo("User activity log created", logger.String("description", activity.Description))
-	}
-
-	return nil
-}
-
-// seedSystemActivityLogs creates system-related activity logs
-func (s *ActivityLogSeeder) seedSystemActivityLogs(db *gorm.DB, adminUser models.User) error {
-	systemActivities := []map[string]interface{}{
-		{
-			"LogName":     "system_events",
-			"Description": "System maintenance started",
-			"SubjectType": "System",
-			"SubjectID":   "maintenance",
-			"CauserType":  "User",
-			"CauserID":    adminUser.ID,
-			"Event":       "maintenance_started",
-			"Properties": map[string]interface{}{
-				"maintenance_type":   "database_optimization",
-				"estimated_duration": "30 minutes",
-				"affected_services":  []string{"api", "web", "background_jobs"},
-			},
-		},
-		{
-			"LogName":     "system_events",
-			"Description": "System configuration updated",
-			"SubjectType": "System",
-			"SubjectID":   "config",
-			"CauserType":  "User",
-			"CauserID":    adminUser.ID,
-			"Event":       "config_updated",
-			"Properties": map[string]interface{}{
-				"config_key": "app.max_upload_size",
-				"old_value":  "10MB",
-				"new_value":  "50MB",
-				"reason":     "Increased file upload limits for user requests",
-			},
-		},
-		{
-			"LogName":     "system_events",
-			"Description": "Database backup completed",
-			"SubjectType": "System",
-			"SubjectID":   "backup",
-			"CauserType":  "System",
-			"CauserID":    "scheduler",
-			"Event":       "backup_completed",
-			"Properties": map[string]interface{}{
-				"backup_type": "full",
-				"backup_size": "2.5GB",
-				"duration":    "15 minutes",
-				"location":    "s3://backups/daily/2024-01-15.sql.gz",
-			},
-		},
-	}
-
-	for _, activityData := range systemActivities {
-		activity := &models.ActivityLog{
-			LogName:     activityData["LogName"].(string),
-			Description: activityData["Description"].(string),
-			SubjectType: activityData["SubjectType"].(string),
-			SubjectID:   activityData["SubjectID"].(string),
-			CauserType:  activityData["CauserType"].(string),
-			Event:       activityData["Event"].(string),
-			Properties:  activityData["Properties"].(map[string]interface{}),
-		}
-
-		// Handle special case for system causer
-		if activityData["CauserID"] == "scheduler" {
-			activity.CauserID = ""
-		} else {
-			activity.CauserID = activityData["CauserID"].(string)
-		}
-
-		activity.CreatedBy = adminUser.ID
-		activity.UpdatedBy = adminUser.ID
-
-		if err := db.Create(activity).Error; err != nil {
-			s.LogError("Failed to create system activity log", logger.ErrorField(err))
-			return err
-		}
-
-		s.LogInfo("System activity log created", logger.String("description", activity.Description))
-	}
-
-	return nil
-}
-
-// seedAuthActivityLogs creates authentication-related activity logs
-func (s *ActivityLogSeeder) seedAuthActivityLogs(db *gorm.DB, users []models.User, adminUser models.User) error {
-	authActivities := []map[string]interface{}{
-		{
-			"LogName":     "authentication",
-			"Description": "User login successful",
-			"SubjectType": "User",
-			"SubjectID":   users[0].ID,
-			"CauserType":  "User",
-			"CauserID":    users[0].ID,
-			"Event":       "login",
-			"Properties": map[string]interface{}{
-				"ip_address": "192.168.1.100",
-				"user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-				"location":   "New York, NY, US",
+			LogName:     "user_management",
+			Description: "Admin user logged in",
+			SubjectType: "User",
+			SubjectID:   adminUser.ID,
+			CauserType:  "User",
+			CauserID:    adminUser.ID,
+			Event:       "login",
+			Properties: models.JSON{
+				"ip_address": "127.0.0.1",
+				"user_agent": "Mozilla/5.0 (GoLaravel/1.0.0)",
 				"method":     "password",
+				"session_id": ulid.Make().String(),
+				"timestamp":  time.Now().Format(time.RFC3339),
 			},
 		},
 		{
-			"LogName":     "authentication",
-			"Description": "Failed login attempt",
-			"SubjectType": "User",
-			"SubjectID":   users[1].ID,
-			"CauserType":  "User",
-			"CauserID":    users[1].ID,
-			"Event":       "login_failed",
-			"Properties": map[string]interface{}{
-				"ip_address": "192.168.1.200",
-				"user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-				"reason":     "invalid_password",
-				"attempts":   3,
+			LogName:     "user_management",
+			Description: "User profile updated",
+			SubjectType: "User",
+			SubjectID:   adminUser.ID,
+			CauserType:  "User",
+			CauserID:    adminUser.ID,
+			Event:       "updated",
+			Properties: models.JSON{
+				"old": map[string]interface{}{
+					"name":       "Administrator",
+					"updated_at": time.Now().Add(-1 * time.Hour).Format(time.RFC3339),
+				},
+				"attributes": map[string]interface{}{
+					"name":       "System Administrator",
+					"updated_at": time.Now().Format(time.RFC3339),
+				},
+				"changes": map[string]interface{}{
+					"name": map[string]interface{}{
+						"old": "Administrator",
+						"new": "System Administrator",
+					},
+				},
 			},
 		},
 		{
-			"LogName":     "security_events",
-			"Description": "Account locked due to suspicious activity",
-			"SubjectType": "User",
-			"SubjectID":   users[2].ID,
-			"CauserType":  "System",
-			"CauserID":    "",
-			"Event":       "account_locked",
-			"Properties": map[string]interface{}{
-				"reason":        "multiple_failed_attempts",
-				"failed_count":  5,
-				"ip_addresses":  []string{"192.168.1.200", "10.0.0.50", "172.16.0.10"},
-				"lock_duration": "30 minutes",
+			LogName:     "tenant_management",
+			Description: "Default tenant created",
+			SubjectType: "Tenant",
+			SubjectID:   defaultTenant.ID,
+			CauserType:  "System",
+			CauserID:    "",
+			Event:       "created",
+			Properties: models.JSON{
+				"attributes": map[string]interface{}{
+					"name":       defaultTenant.Name,
+					"slug":       defaultTenant.Slug,
+					"domain":     defaultTenant.Domain,
+					"is_active":  defaultTenant.IsActive,
+					"created_at": time.Now().Format(time.RFC3339),
+				},
+				"tenant_plan": "basic",
+				"setup_step":  "initial_creation",
 			},
 		},
 		{
-			"LogName":     "authentication",
-			"Description": "User logout",
-			"SubjectType": "User",
-			"SubjectID":   users[0].ID,
-			"CauserType":  "User",
-			"CauserID":    users[0].ID,
-			"Event":       "logout",
-			"Properties": map[string]interface{}{
-				"session_duration": "2 hours 15 minutes",
-				"ip_address":       "192.168.1.100",
-				"logout_type":      "manual",
+			LogName:     "authentication",
+			Description: "OAuth client created",
+			SubjectType: "OAuthClient",
+			SubjectID:   ulid.Make().String(),
+			CauserType:  "System",
+			CauserID:    "",
+			Event:       "created",
+			Properties: models.JSON{
+				"client_name": "GoLaravel Web App",
+				"client_type": "web_application",
+				"scopes":      []string{"read", "write"},
+				"created_at":  time.Now().Format(time.RFC3339),
+			},
+		},
+		{
+			LogName:     "data_changes",
+			Description: "Database seeding completed",
+			SubjectType: "System",
+			SubjectID:   "database",
+			CauserType:  "System",
+			CauserID:    "",
+			Event:       "seeding_completed",
+			Properties: models.JSON{
+				"tables_seeded": []string{
+					"users", "roles", "permissions", "tenants",
+					"oauth_clients", "notifications", "activity_logs",
+				},
+				"duration":      "45 seconds",
+				"records_count": 150,
+				"seeders_run": []string{
+					"RolePermissionSeeder", "TenantSeeder", "UserSeeder",
+					"OAuthSeeder", "NotificationSeeder", "ActivityLogSeeder",
+				},
+			},
+		},
+		{
+			LogName:     "security_events",
+			Description: "Failed login attempt",
+			SubjectType: "User",
+			SubjectID:   adminUser.ID,
+			CauserType:  "User",
+			CauserID:    adminUser.ID,
+			Event:       "login_failed",
+			Properties: models.JSON{
+				"ip_address":     "192.168.1.100",
+				"user_agent":     "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+				"failure_reason": "invalid_password",
+				"attempt_count":  1,
+				"timestamp":      time.Now().Add(-2 * time.Hour).Format(time.RFC3339),
+			},
+		},
+		{
+			LogName:     "api_usage",
+			Description: "API endpoint accessed",
+			SubjectType: "APIEndpoint",
+			SubjectID:   "/api/v1/users",
+			CauserType:  "User",
+			CauserID:    adminUser.ID,
+			Event:       "api_request",
+			Properties: models.JSON{
+				"method":        "GET",
+				"endpoint":      "/api/v1/users",
+				"status_code":   200,
+				"response_time": "120ms",
+				"ip_address":    "127.0.0.1",
+				"user_agent":    "PostmanRuntime/7.28.0",
+				"request_id":    ulid.Make().String(),
+			},
+		},
+		{
+			LogName:     "notifications",
+			Description: "Welcome notification sent",
+			SubjectType: "Notification",
+			SubjectID:   ulid.Make().String(),
+			CauserType:  "System",
+			CauserID:    "",
+			Event:       "notification_sent",
+			Properties: models.JSON{
+				"recipient":         adminUser.Email,
+				"notification_type": "welcome",
+				"channel":           "email",
+				"template":          "welcome_email",
+				"delivery_status":   "sent",
+				"sent_at":           time.Now().Format(time.RFC3339),
+			},
+		},
+		{
+			LogName:     "file_operations",
+			Description: "File uploaded",
+			SubjectType: "File",
+			SubjectID:   ulid.Make().String(),
+			CauserType:  "User",
+			CauserID:    adminUser.ID,
+			Event:       "file_uploaded",
+			Properties: models.JSON{
+				"filename":     "avatar.jpg",
+				"file_size":    "245KB",
+				"mime_type":    "image/jpeg",
+				"storage_path": "/uploads/avatars/",
+				"uploaded_at":  time.Now().Format(time.RFC3339),
 			},
 		},
 	}
 
-	for _, activityData := range authActivities {
-		activity := &models.ActivityLog{
-			LogName:     activityData["LogName"].(string),
-			Description: activityData["Description"].(string),
-			SubjectType: activityData["SubjectType"].(string),
-			SubjectID:   activityData["SubjectID"].(string),
-			CauserType:  activityData["CauserType"].(string),
-			Event:       activityData["Event"].(string),
-			Properties:  activityData["Properties"].(map[string]interface{}),
+	for _, activity := range activities {
+		var existingActivity models.ActivityLog
+		err := db.Where("description = ? AND subject_id = ?", activity.Description, activity.SubjectID).First(&existingActivity).Error
+		if err == nil {
+			continue // Activity already exists
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("failed to check for existing activity log: %w", err)
 		}
 
-		// Handle empty causer ID for system events
-		if activityData["CauserID"] != "" {
-			activity.CauserID = activityData["CauserID"].(string)
-		}
-
+		activity.ID = ulid.Make().String()
 		activity.CreatedBy = adminUser.ID
 		activity.UpdatedBy = adminUser.ID
 
-		// Vary the creation times to make it more realistic
-		createdAt := time.Now().Add(-time.Duration(len(authActivities)) * time.Hour)
-		activity.CreatedAt = createdAt
-
-		if err := db.Create(activity).Error; err != nil {
-			s.LogError("Failed to create auth activity log", logger.ErrorField(err))
-			return err
+		if err := db.Create(&activity).Error; err != nil {
+			return fmt.Errorf("failed to create activity log: %w", err)
 		}
 
-		s.LogInfo("Auth activity log created", logger.String("description", activity.Description))
+		als.logger.Info("Activity log created successfully", logger.String("description", activity.Description))
 	}
 
+	als.logger.Info("Activity log seeding completed successfully")
 	return nil
 }

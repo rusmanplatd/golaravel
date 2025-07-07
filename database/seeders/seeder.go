@@ -7,7 +7,6 @@ import (
 
 	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
-	"gorm.io/gorm"
 )
 
 // Seeder interface defines the contract for all seeders
@@ -240,84 +239,4 @@ func (sm *SeederManager) getExecutionOrder() ([]string, error) {
 	}
 
 	return order, nil
-}
-
-// DatabaseSeeder is the main seeder that orchestrates all other seeders
-type DatabaseSeeder struct {
-	db *database.Database
-}
-
-// NewDatabaseSeeder creates a new database seeder
-func NewDatabaseSeeder(db *database.Database) *DatabaseSeeder {
-	return &DatabaseSeeder{
-		db: db,
-	}
-}
-
-// Run executes all seeders
-func (ds *DatabaseSeeder) Run() error {
-	log.Println("Starting DatabaseSeeder...")
-
-	// Get the GORM database instance
-	gormDB := ds.db.Default()
-	if gormDB == nil {
-		return fmt.Errorf("failed to get database connection")
-	}
-
-	// Create logger for seeders
-	appLogger, err := logger.NewLogger(&logger.Config{
-		Level:       logger.InfoLevel,
-		Environment: "development",
-		Channels:    make(map[string]logger.ChannelConfig),
-	})
-	if err != nil {
-		return fmt.Errorf("failed to create logger: %w", err)
-	}
-
-	// Run seeders in dependency order
-	seeders := []struct {
-		name   string
-		seeder interface{ Run(*gorm.DB) error }
-	}{
-		{"RolePermissionSeeder", NewRolePermissionSeeder(appLogger)},
-		{"TenantSeeder", NewTenantSeeder(appLogger)},
-		{"UserSeeder", NewUserSeeder(appLogger)},
-		{"OAuthSeeder", NewOAuthSeeder(appLogger)},
-		{"NotificationSeeder", NewNotificationSeeder(appLogger)},
-		{"ActivityLogSeeder", NewActivityLogSeeder(appLogger)},
-	}
-
-	for _, s := range seeders {
-		log.Printf("Running seeder: %s", s.name)
-		if err := s.seeder.Run(gormDB); err != nil {
-			return fmt.Errorf("seeder %s failed: %w", s.name, err)
-		}
-		log.Printf("Completed seeder: %s", s.name)
-	}
-
-	log.Println("DatabaseSeeder completed successfully")
-	return nil
-}
-
-// Rollback rolls back all seeders
-func (ds *DatabaseSeeder) Rollback() error {
-	manager := NewSeederManager(ds.db)
-
-	// Register the same seeders as in Run()
-	// Example:
-	// manager.Register(NewUserSeeder(ds.db))
-	// manager.Register(NewRoleSeeder(ds.db))
-	// manager.Register(NewTenantSeeder(ds.db))
-
-	return manager.Rollback()
-}
-
-// GetName returns the seeder name
-func (ds *DatabaseSeeder) GetName() string {
-	return "DatabaseSeeder"
-}
-
-// GetDependencies returns no dependencies for the main seeder
-func (ds *DatabaseSeeder) GetDependencies() []string {
-	return []string{}
 }

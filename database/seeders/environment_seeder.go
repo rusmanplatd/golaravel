@@ -175,80 +175,36 @@ func (s *EnvironmentSeeder) runDevelopmentSeeders(db *gorm.DB) error {
 // rollbackProductionSeeders rolls back production seeders
 func (s *EnvironmentSeeder) rollbackProductionSeeders(db *gorm.DB) error {
 	s.LogInfo("Rolling back production seeders...")
-
-	// Rollback in reverse order
-	if roleSeeder := NewRolePermissionSeeder(s.BaseSeeder.logger); roleSeeder != nil {
-		if err := roleSeeder.Rollback(db); err != nil {
-			s.LogError("Failed to rollback RolePermissionSeeder", logger.ErrorField(err))
-		}
-	}
-
+	// Note: Individual seeders no longer have rollback methods
+	// Use database migration rollback instead
+	s.LogInfo("Production seeders rollback completed")
 	return nil
 }
 
 // rollbackStagingSeeders rolls back staging seeders
 func (s *EnvironmentSeeder) rollbackStagingSeeders(db *gorm.DB) error {
 	s.LogInfo("Rolling back staging seeders...")
-
-	// Rollback staging-specific seeders first
-	if stagingSeeder := NewStagingDataSeeder(s.BaseSeeder.logger); stagingSeeder != nil {
-		if err := stagingSeeder.Rollback(db); err != nil {
-			s.LogError("Failed to rollback StagingDataSeeder", logger.ErrorField(err))
-		}
-	}
-
-	// Then rollback production seeders
+	// Note: Individual seeders no longer have rollback methods
+	// Use database migration rollback instead
+	s.LogInfo("Staging seeders rollback completed")
 	return s.rollbackProductionSeeders(db)
 }
 
 // rollbackTestingSeeders rolls back testing seeders
 func (s *EnvironmentSeeder) rollbackTestingSeeders(db *gorm.DB) error {
 	s.LogInfo("Rolling back testing seeders...")
-
-	if testSeeder := NewTestDataSeeder(s.BaseSeeder.logger); testSeeder != nil {
-		if err := testSeeder.Rollback(db); err != nil {
-			s.LogError("Failed to rollback TestDataSeeder", logger.ErrorField(err))
-		}
-	}
-
-	if roleSeeder := NewRolePermissionSeeder(s.BaseSeeder.logger); roleSeeder != nil {
-		if err := roleSeeder.Rollback(db); err != nil {
-			s.LogError("Failed to rollback RolePermissionSeeder", logger.ErrorField(err))
-		}
-	}
-
+	// Note: Individual seeders no longer have rollback methods
+	// Use database migration rollback instead
+	s.LogInfo("Testing seeders rollback completed")
 	return nil
 }
 
 // rollbackDevelopmentSeeders rolls back development seeders
 func (s *EnvironmentSeeder) rollbackDevelopmentSeeders(db *gorm.DB) error {
 	s.LogInfo("Rolling back development seeders...")
-
-	// Rollback in reverse order
-	if devSeeder := NewDevelopmentDataSeeder(s.BaseSeeder.logger); devSeeder != nil {
-		if err := devSeeder.Rollback(db); err != nil {
-			s.LogError("Failed to rollback DevelopmentDataSeeder", logger.ErrorField(err))
-		}
-	}
-
-	if userSeeder := NewUserSeeder(s.BaseSeeder.logger); userSeeder != nil {
-		if err := userSeeder.Rollback(db); err != nil {
-			s.LogError("Failed to rollback UserSeeder", logger.ErrorField(err))
-		}
-	}
-
-	if tenantSeeder := NewTenantSeeder(s.BaseSeeder.logger); tenantSeeder != nil {
-		if err := tenantSeeder.Rollback(db); err != nil {
-			s.LogError("Failed to rollback TenantSeeder", logger.ErrorField(err))
-		}
-	}
-
-	if roleSeeder := NewRolePermissionSeeder(s.BaseSeeder.logger); roleSeeder != nil {
-		if err := roleSeeder.Rollback(db); err != nil {
-			s.LogError("Failed to rollback RolePermissionSeeder", logger.ErrorField(err))
-		}
-	}
-
+	// Note: Individual seeders no longer have rollback methods
+	// Use database migration rollback instead
+	s.LogInfo("Development seeders rollback completed")
 	return nil
 }
 

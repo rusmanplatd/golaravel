@@ -162,28 +162,28 @@ func (os *OAuthSeeder) createSampleTokens(db *gorm.DB, clients []models.OAuthCli
 	// Create sample access tokens
 	tokens := []models.OAuthAccessToken{
 		{
-			UserID:    adminUser.ID,
+			UserID:    &adminUser.ID,
 			ClientID:  personalClient.ID,
-			Name:      "Admin Personal Token",
-			Scopes:    "read write",
+			Name:      stringPtr("Admin Personal Token"),
+			Scopes:    stringPtr("read write"),
 			Revoked:   false,
-			ExpiresAt: time.Now().Add(365 * 24 * time.Hour), // 1 year
+			ExpiresAt: timePtr(time.Now().Add(365 * 24 * time.Hour)), // 1 year
 		},
 		{
-			UserID:    adminUser.ID,
+			UserID:    &adminUser.ID,
 			ClientID:  personalClient.ID,
-			Name:      "API Testing Token",
-			Scopes:    "read",
+			Name:      stringPtr("API Testing Token"),
+			Scopes:    stringPtr("read"),
 			Revoked:   false,
-			ExpiresAt: time.Now().Add(30 * 24 * time.Hour), // 30 days
+			ExpiresAt: timePtr(time.Now().Add(30 * 24 * time.Hour)), // 30 days
 		},
 		{
-			UserID:    adminUser.ID,
+			UserID:    &adminUser.ID,
 			ClientID:  personalClient.ID,
-			Name:      "Mobile App Token",
-			Scopes:    "read write",
+			Name:      stringPtr("Mobile App Token"),
+			Scopes:    stringPtr("read write"),
 			Revoked:   false,
-			ExpiresAt: time.Now().Add(90 * 24 * time.Hour), // 90 days
+			ExpiresAt: timePtr(time.Now().Add(90 * 24 * time.Hour)), // 90 days
 		},
 	}
 
@@ -208,7 +208,7 @@ func (os *OAuthSeeder) createSampleTokens(db *gorm.DB, clients []models.OAuthCli
 		refreshToken := models.OAuthRefreshToken{
 			AccessTokenID: token.ID,
 			Revoked:       false,
-			ExpiresAt:     time.Now().Add(2 * 365 * 24 * time.Hour), // 2 years
+			ExpiresAt:     timePtr(time.Now().Add(2 * 365 * 24 * time.Hour)), // 2 years
 		}
 		refreshToken.ID = ulid.Make().String()
 		refreshToken.CreatedBy = adminUser.ID
@@ -218,8 +218,17 @@ func (os *OAuthSeeder) createSampleTokens(db *gorm.DB, clients []models.OAuthCli
 			return fmt.Errorf("failed to create refresh token for %s: %w", token.Name, err)
 		}
 
-		os.logger.Info("OAuth token created successfully", logger.String("name", token.Name))
+		os.logger.Info("OAuth token created successfully", logger.String("name", *token.Name))
 	}
 
 	return nil
+}
+
+// Helper functions for pointer conversions
+func stringPtr(s string) *string {
+	return &s
+}
+
+func timePtr(t time.Time) *time.Time {
+	return &t
 }
