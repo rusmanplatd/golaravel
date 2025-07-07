@@ -20,18 +20,18 @@ CREATE TABLE notification_templates (
     deleted_at TIMESTAMP,
     deleted_by CHAR(26),
     
-    -- Indexes
-    INDEX idx_notification_templates_name (name),
-    INDEX idx_notification_templates_type (type),
-    INDEX idx_notification_templates_channel (channel),
-    INDEX idx_notification_templates_is_active (is_active),
-    INDEX idx_notification_templates_deleted_at (deleted_at),
-    
     -- Foreign key constraints
     FOREIGN KEY (created_by) REFERENCES users(id),
     FOREIGN KEY (updated_by) REFERENCES users(id),
     FOREIGN KEY (deleted_by) REFERENCES users(id)
 );
+
+-- Create indexes
+CREATE INDEX idx_notification_templates_name ON notification_templates (name);
+CREATE INDEX idx_notification_templates_type ON notification_templates (type);
+CREATE INDEX idx_notification_templates_channel ON notification_templates (channel);
+CREATE INDEX idx_notification_templates_is_active ON notification_templates (is_active);
+CREATE INDEX idx_notification_templates_deleted_at ON notification_templates (deleted_at);
 
 -- Check constraints
 ALTER TABLE notification_templates ADD CONSTRAINT chk_notification_templates_type 

@@ -25,28 +25,28 @@ CREATE TABLE notifications (
     deleted_at TIMESTAMP,
     deleted_by CHAR(26),
     
-    -- Indexes
-    INDEX idx_notifications_user_id (user_id),
-    INDEX idx_notifications_status (status),
-    INDEX idx_notifications_type (type),
-    INDEX idx_notifications_channel (channel),
-    INDEX idx_notifications_created_at (created_at),
-    INDEX idx_notifications_priority (priority),
-    INDEX idx_notifications_expires_at (expires_at),
-    INDEX idx_notifications_related (related_type, related_id),
-    INDEX idx_notifications_deleted_at (deleted_at),
-    
-    -- Composite indexes for common queries
-    INDEX idx_notifications_user_status (user_id, status),
-    INDEX idx_notifications_user_channel (user_id, channel),
-    INDEX idx_notifications_user_created (user_id, created_at DESC),
-    
     -- Foreign key constraints
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (created_by) REFERENCES users(id),
     FOREIGN KEY (updated_by) REFERENCES users(id),
     FOREIGN KEY (deleted_by) REFERENCES users(id)
 );
+
+-- Create indexes
+CREATE INDEX idx_notifications_user_id ON notifications (user_id);
+CREATE INDEX idx_notifications_status ON notifications (status);
+CREATE INDEX idx_notifications_type ON notifications (type);
+CREATE INDEX idx_notifications_channel ON notifications (channel);
+CREATE INDEX idx_notifications_created_at ON notifications (created_at);
+CREATE INDEX idx_notifications_priority ON notifications (priority);
+CREATE INDEX idx_notifications_expires_at ON notifications (expires_at);
+CREATE INDEX idx_notifications_related ON notifications (related_type, related_id);
+CREATE INDEX idx_notifications_deleted_at ON notifications (deleted_at);
+
+-- Composite indexes for common queries
+CREATE INDEX idx_notifications_user_status ON notifications (user_id, status);
+CREATE INDEX idx_notifications_user_channel ON notifications (user_id, channel);
+CREATE INDEX idx_notifications_user_created ON notifications (user_id, created_at DESC);
 
 -- Check constraints
 ALTER TABLE notifications ADD CONSTRAINT chk_notifications_type 

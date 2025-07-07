@@ -19,23 +19,26 @@ CREATE TABLE notification_deliveries (
     deleted_at TIMESTAMP,
     deleted_by CHAR(26),
     
-    -- Indexes
-    INDEX idx_notification_deliveries_notification_id (notification_id),
-    INDEX idx_notification_deliveries_channel (channel),
-    INDEX idx_notification_deliveries_status (status),
-    INDEX idx_notification_deliveries_next_attempt_at (next_attempt_at),
-    INDEX idx_notification_deliveries_deleted_at (deleted_at),
-    
-    -- Composite indexes for common queries
-    INDEX idx_notification_deliveries_notification_channel (notification_id, channel),
-    INDEX idx_notification_deliveries_status_next_attempt (status, next_attempt_at),
-    
     -- Foreign key constraints
-    FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE,
+    -- Note: notification_id FK will be added after notifications table is created
     FOREIGN KEY (created_by) REFERENCES users(id),
     FOREIGN KEY (updated_by) REFERENCES users(id),
     FOREIGN KEY (deleted_by) REFERENCES users(id)
 );
+
+-- Create indexes
+CREATE INDEX idx_notification_deliveries_notification_id ON notification_deliveries (notification_id);
+CREATE INDEX idx_notification_deliveries_channel ON notification_deliveries (channel);
+CREATE INDEX idx_notification_deliveries_status ON notification_deliveries (status);
+CREATE INDEX idx_notification_deliveries_next_attempt_at ON notification_deliveries (next_attempt_at);
+CREATE INDEX idx_notification_deliveries_deleted_at ON notification_deliveries (deleted_at);
+
+-- Composite indexes for common queries
+CREATE INDEX idx_notification_deliveries_notification_channel ON notification_deliveries (notification_id, channel);
+CREATE INDEX idx_notification_deliveries_status_next_attempt ON notification_deliveries (status, next_attempt_at);
+
+-- Note: Foreign key constraint for notification_id will be added in a separate migration
+-- to avoid transaction dependency issues
 
 -- Check constraints
 ALTER TABLE notification_deliveries ADD CONSTRAINT chk_notification_deliveries_status 

@@ -20,20 +20,20 @@ CREATE TABLE notification_preferences (
     deleted_at TIMESTAMP,
     deleted_by CHAR(26),
     
-    -- Unique constraint for user-channel combination
-    UNIQUE KEY uk_notification_preferences_user_channel (user_id, channel),
-    
-    -- Indexes
-    INDEX idx_notification_preferences_user_id (user_id),
-    INDEX idx_notification_preferences_channel (channel),
-    INDEX idx_notification_preferences_deleted_at (deleted_at),
-    
     -- Foreign key constraints
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (created_by) REFERENCES users(id),
     FOREIGN KEY (updated_by) REFERENCES users(id),
     FOREIGN KEY (deleted_by) REFERENCES users(id)
 );
+
+-- Create unique constraint
+ALTER TABLE notification_preferences ADD CONSTRAINT uk_notification_preferences_user_channel UNIQUE (user_id, channel);
+
+-- Create indexes
+CREATE INDEX idx_notification_preferences_user_id ON notification_preferences (user_id);
+CREATE INDEX idx_notification_preferences_channel ON notification_preferences (channel);
+CREATE INDEX idx_notification_preferences_deleted_at ON notification_preferences (deleted_at);
 
 -- Check constraints
 ALTER TABLE notification_preferences ADD CONSTRAINT chk_notification_preferences_digest_frequency 
