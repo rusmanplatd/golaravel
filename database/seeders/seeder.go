@@ -274,13 +274,17 @@ func (ds *DatabaseSeeder) Run() error {
 		return fmt.Errorf("failed to create logger: %w", err)
 	}
 
-	// Run seeders in order (handling dependencies manually)
+	// Run seeders in dependency order
 	seeders := []struct {
 		name   string
 		seeder interface{ Run(*gorm.DB) error }
 	}{
+		{"RolePermissionSeeder", NewRolePermissionSeeder(appLogger)},
 		{"TenantSeeder", NewTenantSeeder(appLogger)},
 		{"UserSeeder", NewUserSeeder(appLogger)},
+		{"OAuthSeeder", NewOAuthSeeder(appLogger)},
+		{"NotificationSeeder", NewNotificationSeeder(appLogger)},
+		{"ActivityLogSeeder", NewActivityLogSeeder(appLogger)},
 	}
 
 	for _, s := range seeders {

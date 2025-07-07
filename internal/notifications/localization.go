@@ -139,8 +139,9 @@ func (n *LocalizedNotification) GetMessage() string {
 }
 
 // ToMail converts to localized mail message
-func (n *LocalizedNotification) ToMail(recipient channels.Recipient) (*channels.MailMessage, error) {
-	locale := n.GetLocale(recipient)
+func (n *LocalizedNotification) ToMail() (*channels.MailMessage, error) {
+	// Use default locale when no recipient context is available
+	locale := n.defaultLocale
 	title, message, data, err := n.GetLocalizedContent(locale)
 	if err != nil {
 		return nil, err
@@ -157,8 +158,9 @@ func (n *LocalizedNotification) ToMail(recipient channels.Recipient) (*channels.
 }
 
 // ToSlack converts to localized Slack message
-func (n *LocalizedNotification) ToSlack(recipient channels.Recipient) (*channels.SlackMessage, error) {
-	locale := n.GetLocale(recipient)
+func (n *LocalizedNotification) ToSlack() (*channels.SlackMessage, error) {
+	// Use default locale when no recipient context is available
+	locale := n.defaultLocale
 	title, message, _, err := n.GetLocalizedContent(locale)
 	if err != nil {
 		return nil, err
@@ -170,8 +172,9 @@ func (n *LocalizedNotification) ToSlack(recipient channels.Recipient) (*channels
 }
 
 // ToSMS converts to localized SMS message
-func (n *LocalizedNotification) ToSMS(recipient channels.Recipient) (*channels.SMSMessage, error) {
-	locale := n.GetLocale(recipient)
+func (n *LocalizedNotification) ToSMS() (*channels.SMSMessage, error) {
+	// Use default locale when no recipient context is available
+	locale := n.defaultLocale
 	title, message, _, err := n.GetLocalizedContent(locale)
 	if err != nil {
 		return nil, err
@@ -183,8 +186,9 @@ func (n *LocalizedNotification) ToSMS(recipient channels.Recipient) (*channels.S
 }
 
 // ToPush converts to localized push message
-func (n *LocalizedNotification) ToPush(recipient channels.Recipient) (*channels.PushMessage, error) {
-	locale := n.GetLocale(recipient)
+func (n *LocalizedNotification) ToPush() (*channels.PushMessage, error) {
+	// Use default locale when no recipient context is available
+	locale := n.defaultLocale
 	title, message, data, err := n.GetLocalizedContent(locale)
 	if err != nil {
 		return nil, err
@@ -197,9 +201,32 @@ func (n *LocalizedNotification) ToPush(recipient channels.Recipient) (*channels.
 	}, nil
 }
 
+// ToWebhook converts to localized webhook message
+func (n *LocalizedNotification) ToWebhook() (*channels.WebhookMessage, error) {
+	// Use default locale when no recipient context is available
+	locale := n.defaultLocale
+	title, message, data, err := n.GetLocalizedContent(locale)
+	if err != nil {
+		return nil, err
+	}
+
+	return &channels.WebhookMessage{
+		Method: "POST",
+		Body: map[string]interface{}{
+			"id":      n.GetID(),
+			"type":    n.GetType(),
+			"title":   title,
+			"message": message,
+			"data":    data,
+			"locale":  locale,
+		},
+	}, nil
+}
+
 // ToDatabase converts to localized database data
-func (n *LocalizedNotification) ToDatabase(recipient channels.Recipient) (map[string]interface{}, error) {
-	locale := n.GetLocale(recipient)
+func (n *LocalizedNotification) ToDatabase() (map[string]interface{}, error) {
+	// Use default locale when no recipient context is available
+	locale := n.defaultLocale
 	title, message, data, err := n.GetLocalizedContent(locale)
 	if err != nil {
 		return nil, err

@@ -2,303 +2,216 @@ package seeders
 
 import (
 	"errors"
+	"fmt"
 
 	"gorm.io/gorm"
 
+	"github.com/oklog/ulid/v2"
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
-// RolePermissionSeeder seeds roles and permissions
+// RolePermissionSeeder handles seeding of roles and permissions
 type RolePermissionSeeder struct {
-	*BaseSeeder
+	logger logger.Logger
 }
 
 // NewRolePermissionSeeder creates a new role permission seeder
-func NewRolePermissionSeeder(log logger.Logger) *RolePermissionSeeder {
+func NewRolePermissionSeeder(logger logger.Logger) *RolePermissionSeeder {
 	return &RolePermissionSeeder{
-		BaseSeeder: NewBaseSeeder("RolePermissionSeeder", log),
+		logger: logger,
 	}
 }
 
 // Run executes the role permission seeder
-func (s *RolePermissionSeeder) Run(db *gorm.DB) error {
-	s.LogInfo("Starting role and permission seeding...")
+func (rps *RolePermissionSeeder) Run(db *gorm.DB) error {
+	rps.logger.Info("Starting role and permission seeding...")
 
-	// Create permissions first
-	permissions := s.getDefaultPermissions()
-	for _, permData := range permissions {
+	// Seed permissions first
+	if err := rps.seedPermissions(db); err != nil {
+		return fmt.Errorf("failed to seed permissions: %w", err)
+	}
+
+	// Seed roles
+	if err := rps.seedRoles(db); err != nil {
+		return fmt.Errorf("failed to seed roles: %w", err)
+	}
+
+	// Assign permissions to roles
+	if err := rps.assignPermissionsToRoles(db); err != nil {
+		return fmt.Errorf("failed to assign permissions to roles: %w", err)
+	}
+
+	rps.logger.Info("Role and permission seeding completed successfully")
+	return nil
+}
+
+// seedPermissions creates default permissions
+func (rps *RolePermissionSeeder) seedPermissions(db *gorm.DB) error {
+	permissions := []models.Permission{
+		{Name: "users.view", GuardName: "web", Description: "View users"},
+		{Name: "users.create", GuardName: "web", Description: "Create users"},
+		{Name: "users.edit", GuardName: "web", Description: "Edit users"},
+		{Name: "users.delete", GuardName: "web", Description: "Delete users"},
+		{Name: "roles.view", GuardName: "web", Description: "View roles"},
+		{Name: "roles.create", GuardName: "web", Description: "Create roles"},
+		{Name: "roles.edit", GuardName: "web", Description: "Edit roles"},
+		{Name: "roles.delete", GuardName: "web", Description: "Delete roles"},
+		{Name: "permissions.view", GuardName: "web", Description: "View permissions"},
+		{Name: "permissions.create", GuardName: "web", Description: "Create permissions"},
+		{Name: "permissions.edit", GuardName: "web", Description: "Edit permissions"},
+		{Name: "permissions.delete", GuardName: "web", Description: "Delete permissions"},
+		{Name: "tenants.view", GuardName: "web", Description: "View tenants"},
+		{Name: "tenants.create", GuardName: "web", Description: "Create tenants"},
+		{Name: "tenants.edit", GuardName: "web", Description: "Edit tenants"},
+		{Name: "tenants.delete", GuardName: "web", Description: "Delete tenants"},
+		{Name: "system.admin", GuardName: "web", Description: "System administration"},
+		{Name: "api.access", GuardName: "api", Description: "API access"},
+		{Name: "api.read", GuardName: "api", Description: "API read access"},
+		{Name: "api.write", GuardName: "api", Description: "API write access"},
+		{Name: "notifications.view", GuardName: "web", Description: "View notifications"},
+		{Name: "notifications.create", GuardName: "web", Description: "Create notifications"},
+		{Name: "notifications.edit", GuardName: "web", Description: "Edit notifications"},
+		{Name: "notifications.delete", GuardName: "web", Description: "Delete notifications"},
+		{Name: "activity_logs.view", GuardName: "web", Description: "View activity logs"},
+		{Name: "oauth.manage", GuardName: "web", Description: "Manage OAuth clients"},
+	}
+
+	for _, permission := range permissions {
 		var existingPerm models.Permission
-		err := db.Where("name = ? AND guard_name = ?", permData["name"], permData["guard_name"]).First(&existingPerm).Error
-
+		err := db.Where("name = ? AND guard_name = ?", permission.Name, permission.GuardName).First(&existingPerm).Error
 		if err == nil {
-			s.LogInfo("Permission already exists", logger.String("name", permData["name"].(string)))
-			continue
+			continue // Permission already exists
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			s.LogError("Failed to check for existing permission", logger.ErrorField(err))
-			return err
+			return fmt.Errorf("failed to check for existing permission: %w", err)
 		}
 
-		permission := &models.Permission{
-			Name:      permData["name"].(string),
-			GuardName: permData["guard_name"].(string),
-		}
+		permission.ID = ulid.Make().String()
+		permission.CreatedBy = "system"
+		permission.UpdatedBy = "system"
 
-		if err := db.Create(permission).Error; err != nil {
-			s.LogError("Failed to create permission", logger.ErrorField(err), logger.String("name", permission.Name))
-			return err
+		if err := db.Create(&permission).Error; err != nil {
+			return fmt.Errorf("failed to create permission %s: %w", permission.Name, err)
 		}
-
-		s.LogInfo("Permission created", logger.String("name", permission.Name))
 	}
 
-	// Create roles
-	roles := s.getDefaultRoles()
-	for _, roleData := range roles {
+	return nil
+}
+
+// seedRoles creates default roles
+func (rps *RolePermissionSeeder) seedRoles(db *gorm.DB) error {
+	roles := []models.Role{
+		{Name: "super_admin", GuardName: "web", Description: "Super Administrator with all permissions"},
+		{Name: "admin", GuardName: "web", Description: "Administrator with most permissions"},
+		{Name: "manager", GuardName: "web", Description: "Manager with limited admin permissions"},
+		{Name: "user", GuardName: "web", Description: "Regular user"},
+		{Name: "viewer", GuardName: "web", Description: "Read-only access"},
+		{Name: "api_user", GuardName: "api", Description: "API user"},
+	}
+
+	for _, role := range roles {
 		var existingRole models.Role
-		err := db.Where("name = ? AND guard_name = ?", roleData["name"], roleData["guard_name"]).First(&existingRole).Error
-
+		err := db.Where("name = ? AND guard_name = ?", role.Name, role.GuardName).First(&existingRole).Error
 		if err == nil {
-			s.LogInfo("Role already exists", logger.String("name", roleData["name"].(string)))
-			// Update permissions for existing role
-			if err := s.assignPermissionsToRole(db, &existingRole, roleData["permissions"].([]string)); err != nil {
-				s.LogError("Failed to update role permissions", logger.ErrorField(err))
-				return err
-			}
-			continue
+			continue // Role already exists
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			s.LogError("Failed to check for existing role", logger.ErrorField(err))
-			return err
+			return fmt.Errorf("failed to check for existing role: %w", err)
 		}
 
-		role := &models.Role{
-			Name:      roleData["name"].(string),
-			GuardName: roleData["guard_name"].(string),
-		}
+		role.ID = ulid.Make().String()
+		role.CreatedBy = "system"
+		role.UpdatedBy = "system"
 
-		if err := db.Create(role).Error; err != nil {
-			s.LogError("Failed to create role", logger.ErrorField(err), logger.String("name", role.Name))
-			return err
-		}
-
-		s.LogInfo("Role created", logger.String("name", role.Name))
-
-		// Assign permissions to role
-		if err := s.assignPermissionsToRole(db, role, roleData["permissions"].([]string)); err != nil {
-			s.LogError("Failed to assign permissions to role", logger.ErrorField(err))
-			return err
+		if err := db.Create(&role).Error; err != nil {
+			return fmt.Errorf("failed to create role %s: %w", role.Name, err)
 		}
 	}
 
-	s.LogInfo("Role and permission seeding completed successfully")
 	return nil
 }
 
-// Rollback removes seeded roles and permissions
-func (s *RolePermissionSeeder) Rollback(db *gorm.DB) error {
-	s.LogInfo("Rolling back role and permission seeder...")
-
-	// Remove role-permission associations
-	if err := db.Exec("DELETE FROM role_permissions").Error; err != nil {
-		s.LogError("Failed to remove role-permission associations", logger.ErrorField(err))
-		return err
+// assignPermissionsToRoles assigns permissions to roles
+func (rps *RolePermissionSeeder) assignPermissionsToRoles(db *gorm.DB) error {
+	rolePermissions := map[string][]string{
+		"super_admin": {"*"}, // All permissions
+		"admin": {
+			"users.view", "users.create", "users.edit", "users.delete",
+			"roles.view", "roles.create", "roles.edit",
+			"permissions.view",
+			"tenants.view", "tenants.create", "tenants.edit",
+			"notifications.view", "notifications.create", "notifications.edit", "notifications.delete",
+			"activity_logs.view",
+			"oauth.manage",
+		},
+		"manager": {
+			"users.view", "users.create", "users.edit",
+			"roles.view",
+			"permissions.view",
+			"tenants.view",
+			"notifications.view", "notifications.create", "notifications.edit",
+			"activity_logs.view",
+		},
+		"user": {
+			"users.view",
+			"notifications.view",
+		},
+		"viewer": {
+			"users.view", "roles.view", "permissions.view", "tenants.view",
+			"notifications.view", "activity_logs.view",
+		},
+		"api_user": {
+			"api.access", "api.read", "api.write",
+		},
 	}
 
-	// Remove roles
-	roles := s.getDefaultRoles()
-	for _, roleData := range roles {
-		if err := db.Where("name = ?", roleData["name"]).Delete(&models.Role{}).Error; err != nil {
-			s.LogError("Failed to remove role", logger.ErrorField(err), logger.String("name", roleData["name"].(string)))
+	for roleName, permissionNames := range rolePermissions {
+		var role models.Role
+		if err := db.Where("name = ?", roleName).First(&role).Error; err != nil {
+			continue // Role not found, skip
+		}
+
+		for _, permName := range permissionNames {
+			if permName == "*" {
+				// Assign all permissions
+				var allPermissions []models.Permission
+				if err := db.Find(&allPermissions).Error; err != nil {
+					return fmt.Errorf("failed to fetch all permissions: %w", err)
+				}
+
+				for _, perm := range allPermissions {
+					if err := rps.assignPermissionToRole(db, role.ID, perm.ID); err != nil {
+						return fmt.Errorf("failed to assign permission %s to role %s: %w", perm.Name, role.Name, err)
+					}
+				}
+			} else {
+				var permission models.Permission
+				if err := db.Where("name = ?", permName).First(&permission).Error; err != nil {
+					continue // Permission not found, skip
+				}
+
+				if err := rps.assignPermissionToRole(db, role.ID, permission.ID); err != nil {
+					return fmt.Errorf("failed to assign permission %s to role %s: %w", permission.Name, role.Name, err)
+				}
+			}
 		}
 	}
 
-	// Remove permissions
-	permissions := s.getDefaultPermissions()
-	for _, permData := range permissions {
-		if err := db.Where("name = ?", permData["name"]).Delete(&models.Permission{}).Error; err != nil {
-			s.LogError("Failed to remove permission", logger.ErrorField(err), logger.String("name", permData["name"].(string)))
-		}
-	}
-
-	s.LogInfo("Role and permission rollback completed")
 	return nil
 }
 
-// GetDependencies returns dependencies for this seeder
-func (s *RolePermissionSeeder) GetDependencies() []string {
-	return []string{} // No dependencies
-}
-
-// getDefaultPermissions returns the default permissions to create
-func (s *RolePermissionSeeder) getDefaultPermissions() []map[string]interface{} {
-	return []map[string]interface{}{
-		// User management permissions
-		{"name": "users.view", "guard_name": "web"},
-		{"name": "users.create", "guard_name": "web"},
-		{"name": "users.edit", "guard_name": "web"},
-		{"name": "users.delete", "guard_name": "web"},
-		{"name": "users.restore", "guard_name": "web"},
-		{"name": "users.force-delete", "guard_name": "web"},
-
-		// Role management permissions
-		{"name": "roles.view", "guard_name": "web"},
-		{"name": "roles.create", "guard_name": "web"},
-		{"name": "roles.edit", "guard_name": "web"},
-		{"name": "roles.delete", "guard_name": "web"},
-
-		// Permission management permissions
-		{"name": "permissions.view", "guard_name": "web"},
-		{"name": "permissions.create", "guard_name": "web"},
-		{"name": "permissions.edit", "guard_name": "web"},
-		{"name": "permissions.delete", "guard_name": "web"},
-
-		// Tenant management permissions
-		{"name": "tenants.view", "guard_name": "web"},
-		{"name": "tenants.create", "guard_name": "web"},
-		{"name": "tenants.edit", "guard_name": "web"},
-		{"name": "tenants.delete", "guard_name": "web"},
-		{"name": "tenants.switch", "guard_name": "web"},
-
-		// Settings permissions
-		{"name": "settings.view", "guard_name": "web"},
-		{"name": "settings.edit", "guard_name": "web"},
-
-		// Dashboard permissions
-		{"name": "dashboard.view", "guard_name": "web"},
-		{"name": "dashboard.admin", "guard_name": "web"},
-
-		// Activity log permissions
-		{"name": "activity.view", "guard_name": "web"},
-		{"name": "activity.delete", "guard_name": "web"},
-
-		// API permissions
-		{"name": "api.access", "guard_name": "api"},
-		{"name": "api.users.read", "guard_name": "api"},
-		{"name": "api.users.write", "guard_name": "api"},
-		{"name": "api.tenants.read", "guard_name": "api"},
-		{"name": "api.tenants.write", "guard_name": "api"},
-
-		// File management permissions
-		{"name": "files.view", "guard_name": "web"},
-		{"name": "files.upload", "guard_name": "web"},
-		{"name": "files.download", "guard_name": "web"},
-		{"name": "files.delete", "guard_name": "web"},
-
-		// Report permissions
-		{"name": "reports.view", "guard_name": "web"},
-		{"name": "reports.export", "guard_name": "web"},
-
-		// Audit permissions
-		{"name": "audit.view", "guard_name": "web"},
-		{"name": "audit.export", "guard_name": "web"},
-	}
-}
-
-// getDefaultRoles returns the default roles to create with their permissions
-func (s *RolePermissionSeeder) getDefaultRoles() []map[string]interface{} {
-	return []map[string]interface{}{
-		{
-			"name":       "super-admin",
-			"guard_name": "web",
-			"permissions": []string{
-				"users.view", "users.create", "users.edit", "users.delete", "users.restore", "users.force-delete",
-				"roles.view", "roles.create", "roles.edit", "roles.delete",
-				"permissions.view", "permissions.create", "permissions.edit", "permissions.delete",
-				"tenants.view", "tenants.create", "tenants.edit", "tenants.delete", "tenants.switch",
-				"settings.view", "settings.edit",
-				"dashboard.view", "dashboard.admin",
-				"activity.view", "activity.delete",
-				"files.view", "files.upload", "files.download", "files.delete",
-				"reports.view", "reports.export",
-				"audit.view", "audit.export",
-			},
-		},
-		{
-			"name":       "admin",
-			"guard_name": "web",
-			"permissions": []string{
-				"users.view", "users.create", "users.edit", "users.delete",
-				"roles.view", "roles.create", "roles.edit",
-				"tenants.view", "tenants.edit", "tenants.switch",
-				"settings.view", "settings.edit",
-				"dashboard.view", "dashboard.admin",
-				"activity.view",
-				"files.view", "files.upload", "files.download", "files.delete",
-				"reports.view", "reports.export",
-			},
-		},
-		{
-			"name":       "manager",
-			"guard_name": "web",
-			"permissions": []string{
-				"users.view", "users.create", "users.edit",
-				"roles.view",
-				"tenants.view", "tenants.switch",
-				"settings.view",
-				"dashboard.view",
-				"activity.view",
-				"files.view", "files.upload", "files.download",
-				"reports.view",
-			},
-		},
-		{
-			"name":       "user",
-			"guard_name": "web",
-			"permissions": []string{
-				"dashboard.view",
-				"files.view", "files.upload", "files.download",
-			},
-		},
-		{
-			"name":       "viewer",
-			"guard_name": "web",
-			"permissions": []string{
-				"dashboard.view",
-				"files.view",
-			},
-		},
-		{
-			"name":       "api-user",
-			"guard_name": "api",
-			"permissions": []string{
-				"api.access",
-				"api.users.read",
-				"api.tenants.read",
-			},
-		},
-		{
-			"name":       "api-admin",
-			"guard_name": "api",
-			"permissions": []string{
-				"api.access",
-				"api.users.read", "api.users.write",
-				"api.tenants.read", "api.tenants.write",
-			},
-		},
-	}
-}
-
-// assignPermissionsToRole assigns permissions to a role
-func (s *RolePermissionSeeder) assignPermissionsToRole(db *gorm.DB, role *models.Role, permissionNames []string) error {
-	// Clear existing permissions
-	if err := db.Model(role).Association("Permissions").Clear(); err != nil {
-		return err
+// assignPermissionToRole assigns a permission to a role if not already assigned
+func (rps *RolePermissionSeeder) assignPermissionToRole(db *gorm.DB, roleID, permissionID string) error {
+	// Check if association already exists
+	var count int64
+	db.Model(&models.RolePermission{}).Where("role_id = ? AND permission_id = ?", roleID, permissionID).Count(&count)
+	if count > 0 {
+		return nil // Already assigned
 	}
 
-	// Get permissions by names
-	var permissions []models.Permission
-	if err := db.Where("name IN ?", permissionNames).Find(&permissions).Error; err != nil {
-		return err
+	rolePermission := models.RolePermission{
+		RoleID:       roleID,
+		PermissionID: permissionID,
 	}
 
-	// Assign permissions to role
-	if err := db.Model(role).Association("Permissions").Append(permissions); err != nil {
-		return err
-	}
-
-	s.LogInfo("Assigned permissions to role",
-		logger.String("role", role.Name),
-		logger.Int("permission_count", len(permissions)))
-
-	return nil
+	return db.Create(&rolePermission).Error
 }
