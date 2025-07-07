@@ -117,47 +117,12 @@ type FinishOptions struct {
 
 // SpanKind is defined in exporter.go
 
-// SpanStatus represents the status of a span
-type SpanStatus struct {
-	Code    SpanStatusCode
-	Message string
-}
-
-// SpanStatusCode represents the status code of a span
-type SpanStatusCode int
-
-const (
-	SpanStatusCodeUnset SpanStatusCode = iota
-	SpanStatusCodeOk
-	SpanStatusCodeError
-)
-
-// TracingConfig represents tracing configuration
-type TracingConfig struct {
-	Enabled        bool              `json:"enabled" yaml:"enabled"`
-	ServiceName    string            `json:"service_name" yaml:"service_name"`
-	ServiceVersion string            `json:"service_version" yaml:"service_version"`
-	Environment    string            `json:"environment" yaml:"environment"`
-	Sampler        SamplerConfig     `json:"sampler" yaml:"sampler"`
-	Exporter       ExporterConfig    `json:"exporter" yaml:"exporter"`
-	Resource       map[string]string `json:"resource" yaml:"resource"`
-	Propagation    PropagationConfig `json:"propagation" yaml:"propagation"`
-}
-
 // SamplerConfig represents sampler configuration
 type SamplerConfig struct {
-	Type      string  `json:"type" yaml:"type"`
-	Rate      float64 `json:"rate" yaml:"rate"`
-	MaxTraces int     `json:"max_traces" yaml:"max_traces"`
-}
-
-// ExporterConfig represents exporter configuration
-type ExporterConfig struct {
-	Type      string            `json:"type" yaml:"type"`
-	Endpoint  string            `json:"endpoint" yaml:"endpoint"`
-	Headers   map[string]string `json:"headers" yaml:"headers"`
-	Timeout   time.Duration     `json:"timeout" yaml:"timeout"`
-	BatchSize int               `json:"batch_size" yaml:"batch_size"`
+	Type      string         `json:"type" yaml:"type"`
+	Rate      float64        `json:"rate" yaml:"rate"`
+	MaxTraces int            `json:"max_traces" yaml:"max_traces"`
+	Rules     []SamplingRule `json:"rules" yaml:"rules"`
 }
 
 // PropagationConfig represents propagation configuration
@@ -177,34 +142,37 @@ type BasicTracer struct {
 
 // NewBasicTracer creates a new basic tracer
 func NewBasicTracer(config TracingConfig) (*BasicTracer, error) {
-	// Create sampler
-	sampler, err := NewSampler(config.Sampler)
+	// Create sampler with sampling rate
+	samplerConfig := SamplerConfig{
+		Type: "probabilistic",
+		Rate: config.SamplingRate,
+	}
+	sampler, err := NewSampler(samplerConfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create sampler: %w", err)
 	}
 
 	// Create exporter
-	exporter, err := NewSpanExporter(config.Exporter)
+	exporterConfig := ExporterConfig{
+		Type:     "console",
+		Endpoint: config.Endpoint,
+	}
+	exporter, err := NewSpanExporter(exporterConfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create exporter: %w", err)
 	}
 
 	// Create processor
-	processor := NewBatchSpanProcessor(exporter, BatchSpanProcessorOptions{
-		BatchSize:    config.Exporter.BatchSize,
-		BatchTimeout: config.Exporter.Timeout,
-	})
+	processorConfig := BatchSpanProcessorConfig{
+		BatchTimeout: 5 * time.Second,
+		BatchSize:    100,
+		MaxQueueSize: 1000,
+	}
+	processor := NewBatchSpanProcessor(exporter, processorConfig)
 
 	// Set up resource attributes
 	resource := make(map[string]string)
 	resource["service.name"] = config.ServiceName
-	resource["service.version"] = config.ServiceVersion
-	resource["service.environment"] = config.Environment
-
-	// Add custom resource attributes
-	for k, v := range config.Resource {
-		resource[k] = v
-	}
 
 	return &BasicTracer{
 		config:    config,
@@ -582,8 +550,7 @@ func (s *basicSpan) FinishWithOptions(opts FinishOptions) {
 
 	// Only process sampled spans
 	if s.context.sampled {
-		spanData := s.toSpanData()
-		s.tracer.processor.OnEnd(spanData)
+		s.tracer.processor.OnEnd(s)
 	}
 }
 
@@ -602,28 +569,22 @@ func (s *basicSpan) toSpanData() SpanData {
 	logs := make([]LogEntry, len(s.logs))
 	copy(logs, s.logs)
 
+	duration := s.finishTime.Sub(s.startTime)
+
 	return SpanData{
-		SpanContext:   s.context.Clone(),
+		TraceID:       s.context.TraceID(),
+		SpanID:        s.context.SpanID(),
+		ParentSpanID:  s.context.ParentSpanID(),
 		OperationName: s.operationName,
 		StartTime:     s.startTime,
-		FinishTime:    s.finishTime,
+		EndTime:       s.finishTime,
+		Duration:      duration,
 		Tags:          tags,
 		Logs:          logs,
 		Status:        s.status,
 		Kind:          s.kind,
+		Resource:      make(map[string]interface{}),
 	}
-}
-
-// SpanData represents span data for export
-type SpanData struct {
-	SpanContext   SpanContext
-	OperationName string
-	StartTime     time.Time
-	FinishTime    time.Time
-	Tags          map[string]interface{}
-	Logs          []LogEntry
-	Status        SpanStatus
-	Kind          SpanKind
 }
 
 // Propagation formats

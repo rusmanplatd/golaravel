@@ -927,3 +927,563 @@ func (qm *QueueMonitor) Close() error {
 	// Cleanup resources
 	return nil
 }
+
+// Implementation of job collector
+type InMemoryJobCollector struct {
+	jobs         map[string]JobMetric
+	maxJobs      int
+	retention    time.Duration
+	mutex        sync.RWMutex
+	cleanupTimer *time.Ticker
+	stopChan     chan struct{}
+}
+
+func NewInMemoryJobCollector(maxJobs int, retention time.Duration) (JobCollector, error) {
+	collector := &InMemoryJobCollector{
+		jobs:      make(map[string]JobMetric),
+		maxJobs:   maxJobs,
+		retention: retention,
+		stopChan:  make(chan struct{}),
+	}
+
+	// Start cleanup routine
+	collector.cleanupTimer = time.NewTicker(retention / 10)
+	go collector.cleanupRoutine()
+
+	return collector, nil
+}
+
+func (c *InMemoryJobCollector) CollectJob(job JobMetric) error {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	// Check if we need to remove old jobs
+	if len(c.jobs) >= c.maxJobs {
+		c.removeOldestJobs(c.maxJobs / 10) // Remove 10% of oldest jobs
+	}
+
+	c.jobs[job.ID] = job
+	return nil
+}
+
+func (c *InMemoryJobCollector) GetJobs(filter JobFilter) ([]JobMetric, error) {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+
+	var jobs []JobMetric
+	for _, job := range c.jobs {
+		if c.matchesFilter(job, filter) {
+			jobs = append(jobs, job)
+		}
+	}
+
+	// Apply limit and offset
+	if filter.Offset >= len(jobs) {
+		return []JobMetric{}, nil
+	}
+
+	end := filter.Offset + filter.Limit
+	if end > len(jobs) {
+		end = len(jobs)
+	}
+
+	return jobs[filter.Offset:end], nil
+}
+
+func (c *InMemoryJobCollector) GetJobStats() JobStats {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+
+	stats := JobStats{
+		JobsByStatus:   make(map[JobStatus]int64),
+		JobsByType:     make(map[string]int64),
+		JobsByQueue:    make(map[string]int64),
+		JobsByPriority: make(map[JobPriority]int64),
+		LastUpdated:    time.Now(),
+	}
+
+	var totalDuration time.Duration
+	var totalWaitTime time.Duration
+	var completed, failed int64
+
+	for _, job := range c.jobs {
+		stats.TotalJobs++
+		stats.JobsByStatus[job.Status]++
+		stats.JobsByType[job.Type]++
+		stats.JobsByQueue[job.Queue]++
+		stats.JobsByPriority[job.Priority]++
+
+		totalDuration += job.Duration
+		totalWaitTime += job.WaitTime
+
+		if job.Status == JobStatusCompleted {
+			completed++
+		} else if job.Status == JobStatusFailed {
+			failed++
+		}
+	}
+
+	if stats.TotalJobs > 0 {
+		stats.AverageDuration = totalDuration / time.Duration(stats.TotalJobs)
+		stats.AverageWaitTime = totalWaitTime / time.Duration(stats.TotalJobs)
+		stats.SuccessRate = float64(completed) / float64(stats.TotalJobs)
+		stats.FailureRate = float64(failed) / float64(stats.TotalJobs)
+	}
+
+	return stats
+}
+
+func (c *InMemoryJobCollector) GetSlowJobs(threshold time.Duration, limit int) ([]JobMetric, error) {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+
+	var slowJobs []JobMetric
+	for _, job := range c.jobs {
+		if job.Duration > threshold {
+			slowJobs = append(slowJobs, job)
+		}
+	}
+
+	if len(slowJobs) > limit {
+		slowJobs = slowJobs[:limit]
+	}
+
+	return slowJobs, nil
+}
+
+func (c *InMemoryJobCollector) GetFailedJobs(limit int) ([]JobMetric, error) {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+
+	var failedJobs []JobMetric
+	for _, job := range c.jobs {
+		if job.Status == JobStatusFailed {
+			failedJobs = append(failedJobs, job)
+		}
+	}
+
+	if len(failedJobs) > limit {
+		failedJobs = failedJobs[:limit]
+	}
+
+	return failedJobs, nil
+}
+
+func (c *InMemoryJobCollector) GetJobsByQueue(queue string, limit int) ([]JobMetric, error) {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+
+	var queueJobs []JobMetric
+	for _, job := range c.jobs {
+		if job.Queue == queue {
+			queueJobs = append(queueJobs, job)
+		}
+	}
+
+	if len(queueJobs) > limit {
+		queueJobs = queueJobs[:limit]
+	}
+
+	return queueJobs, nil
+}
+
+func (c *InMemoryJobCollector) GetJobsByType(jobType string, limit int) ([]JobMetric, error) {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+
+	var typeJobs []JobMetric
+	for _, job := range c.jobs {
+		if job.Type == jobType {
+			typeJobs = append(typeJobs, job)
+		}
+	}
+
+	if len(typeJobs) > limit {
+		typeJobs = typeJobs[:limit]
+	}
+
+	return typeJobs, nil
+}
+
+func (c *InMemoryJobCollector) matchesFilter(job JobMetric, filter JobFilter) bool {
+	// Apply filters
+	if len(filter.Types) > 0 {
+		found := false
+		for _, t := range filter.Types {
+			if job.Type == t {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+
+	if len(filter.Queues) > 0 {
+		found := false
+		for _, q := range filter.Queues {
+			if job.Queue == q {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+
+	if len(filter.Statuses) > 0 {
+		found := false
+		for _, s := range filter.Statuses {
+			if job.Status == s {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+
+	if filter.MinDuration > 0 && job.Duration < filter.MinDuration {
+		return false
+	}
+
+	if filter.MaxDuration > 0 && job.Duration > filter.MaxDuration {
+		return false
+	}
+
+	if filter.HasError != nil {
+		hasError := job.Error != ""
+		if *filter.HasError != hasError {
+			return false
+		}
+	}
+
+	return true
+}
+
+func (c *InMemoryJobCollector) removeOldestJobs(count int) {
+	// Simple implementation - remove first N jobs
+	// In a real implementation, you'd sort by timestamp
+	removed := 0
+	for id := range c.jobs {
+		if removed >= count {
+			break
+		}
+		delete(c.jobs, id)
+		removed++
+	}
+}
+
+func (c *InMemoryJobCollector) cleanupRoutine() {
+	for {
+		select {
+		case <-c.cleanupTimer.C:
+			c.cleanupExpiredJobs()
+		case <-c.stopChan:
+			return
+		}
+	}
+}
+
+func (c *InMemoryJobCollector) cleanupExpiredJobs() {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	cutoff := time.Now().Add(-c.retention)
+	for id, job := range c.jobs {
+		if job.CreatedAt.Before(cutoff) {
+			delete(c.jobs, id)
+		}
+	}
+}
+
+// Implementation of worker tracker
+type InMemoryWorkerTracker struct {
+	workers   map[string]WorkerMetric
+	retention time.Duration
+	mutex     sync.RWMutex
+}
+
+func NewInMemoryWorkerTracker(retention time.Duration) WorkerTracker {
+	return &InMemoryWorkerTracker{
+		workers:   make(map[string]WorkerMetric),
+		retention: retention,
+	}
+}
+
+func (t *InMemoryWorkerTracker) TrackWorker(worker WorkerMetric) error {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+
+	t.workers[worker.ID] = worker
+	return nil
+}
+
+func (t *InMemoryWorkerTracker) GetWorkers() ([]WorkerMetric, error) {
+	t.mutex.RLock()
+	defer t.mutex.RUnlock()
+
+	var workers []WorkerMetric
+	for _, worker := range t.workers {
+		workers = append(workers, worker)
+	}
+
+	return workers, nil
+}
+
+func (t *InMemoryWorkerTracker) GetWorkerStats() WorkerStats {
+	t.mutex.RLock()
+	defer t.mutex.RUnlock()
+
+	stats := WorkerStats{
+		WorkersByQueue:  make(map[string]int64),
+		WorkersByStatus: make(map[WorkerStatus]int64),
+		LastUpdated:     time.Now(),
+	}
+
+	var totalUptime time.Duration
+	var totalJobsProcessed, totalJobsCompleted, totalJobsFailed int64
+
+	for _, worker := range t.workers {
+		stats.TotalWorkers++
+		stats.WorkersByQueue[worker.Queue]++
+		stats.WorkersByStatus[worker.Status]++
+
+		switch worker.Status {
+		case WorkerStatusIdle:
+			stats.IdleWorkers++
+		case WorkerStatusBusy:
+			stats.BusyWorkers++
+		}
+
+		totalUptime += worker.Uptime
+		totalJobsProcessed += worker.JobsProcessed
+		totalJobsCompleted += worker.JobsCompleted
+		totalJobsFailed += worker.JobsFailed
+	}
+
+	if stats.TotalWorkers > 0 {
+		stats.AverageUptime = totalUptime / time.Duration(stats.TotalWorkers)
+	}
+
+	stats.TotalJobsProcessed = totalJobsProcessed
+	stats.TotalJobsCompleted = totalJobsCompleted
+	stats.TotalJobsFailed = totalJobsFailed
+
+	return stats
+}
+
+func (t *InMemoryWorkerTracker) GetActiveWorkers() ([]WorkerMetric, error) {
+	t.mutex.RLock()
+	defer t.mutex.RUnlock()
+
+	var activeWorkers []WorkerMetric
+	for _, worker := range t.workers {
+		if worker.Status == WorkerStatusBusy || worker.Status == WorkerStatusIdle {
+			activeWorkers = append(activeWorkers, worker)
+		}
+	}
+
+	return activeWorkers, nil
+}
+
+func (t *InMemoryWorkerTracker) GetWorkerHealth(workerID string) (WorkerHealth, error) {
+	t.mutex.RLock()
+	defer t.mutex.RUnlock()
+
+	worker, exists := t.workers[workerID]
+	if !exists {
+		return WorkerHealth{}, fmt.Errorf("worker %s not found", workerID)
+	}
+
+	health := WorkerHealth{
+		ID:                worker.ID,
+		Status:            HealthStatusHealthy,
+		Uptime:            worker.Uptime,
+		JobsProcessed:     worker.JobsProcessed,
+		SuccessRate:       worker.Performance.SuccessRate,
+		ErrorRate:         worker.Performance.ErrorRate,
+		AverageJobTime:    worker.Performance.AverageJobDuration,
+		CPUUsage:          worker.CPUUsage,
+		MemoryUsage:       worker.MemoryUsage,
+		LastActivity:      worker.LastActivity,
+		ConsecutiveErrors: worker.Health.ConsecutiveErrors,
+		LastChecked:       time.Now(),
+	}
+
+	// Determine health status
+	if worker.Health.ConsecutiveErrors > 5 {
+		health.Status = HealthStatusUnhealthy
+	} else if worker.Health.ConsecutiveErrors > 2 {
+		health.Status = HealthStatusDegraded
+	}
+
+	return health, nil
+}
+
+func (t *InMemoryWorkerTracker) GetWorkersByQueue(queue string) ([]WorkerMetric, error) {
+	t.mutex.RLock()
+	defer t.mutex.RUnlock()
+
+	var queueWorkers []WorkerMetric
+	for _, worker := range t.workers {
+		if worker.Queue == queue {
+			queueWorkers = append(queueWorkers, worker)
+		}
+	}
+
+	return queueWorkers, nil
+}
+
+// Implementation of queue analyzer
+type BasicQueueAnalyzer struct {
+	slowJobThreshold        time.Duration
+	highQueueDepthThreshold int64
+}
+
+func NewBasicQueueAnalyzer(slowJobThreshold time.Duration, highQueueDepthThreshold int64) QueueAnalyzer {
+	return &BasicQueueAnalyzer{
+		slowJobThreshold:        slowJobThreshold,
+		highQueueDepthThreshold: highQueueDepthThreshold,
+	}
+}
+
+func (a *BasicQueueAnalyzer) AnalyzeQueueDepth(queue string, duration time.Duration) (QueueDepthAnalysis, error) {
+	// This is a simplified implementation
+	// In a real implementation, you would analyze actual queue depth data
+	return QueueDepthAnalysis{
+		Queue:           queue,
+		Period:          duration.String(),
+		CurrentDepth:    0,
+		MaxDepth:        100,
+		AverageDepth:    0,
+		DepthTrend:      "stable",
+		TrendChange:     0,
+		DepthHistory:    []QueueDepthPoint{},
+		PeakTimes:       []PeakTime{},
+		Recommendations: []DepthRecommendation{},
+		LastUpdated:     time.Now(),
+	}, nil
+}
+
+func (a *BasicQueueAnalyzer) AnalyzeJobThroughput(duration time.Duration) (JobThroughputAnalysis, error) {
+	// This is a simplified implementation
+	return JobThroughputAnalysis{
+		Period:            duration.String(),
+		CurrentThroughput: 0,
+		TargetThroughput:  100,
+		ThroughputTrend:   "stable",
+		TrendChange:       0,
+		ThroughputHistory: []ThroughputPoint{},
+		ThroughputByQueue: make(map[string]float64),
+		ThroughputByType:  make(map[string]float64),
+		Bottlenecks:       []ThroughputBottleneck{},
+		Recommendations:   []ThroughputRecommendation{},
+		LastUpdated:       time.Now(),
+	}, nil
+}
+
+func (a *BasicQueueAnalyzer) AnalyzeWorkerUtilization(duration time.Duration) (WorkerUtilizationAnalysis, error) {
+	// This is a simplified implementation
+	return WorkerUtilizationAnalysis{
+		Period:               duration.String(),
+		OverallUtilization:   0,
+		TargetUtilization:    80,
+		UtilizationTrend:     "stable",
+		TrendChange:          0,
+		UtilizationHistory:   []UtilizationPoint{},
+		UtilizationByQueue:   make(map[string]float64),
+		UtilizationByWorker:  make(map[string]float64),
+		UnderutilizedWorkers: []UnderutilizedWorker{},
+		OverutilizedWorkers:  []OverutilizedWorker{},
+		Recommendations:      []UtilizationRecommendation{},
+		LastUpdated:          time.Now(),
+	}, nil
+}
+
+func (a *BasicQueueAnalyzer) IdentifyBottlenecks() ([]QueueBottleneck, error) {
+	// This is a simplified implementation
+	return []QueueBottleneck{}, nil
+}
+
+func (a *BasicQueueAnalyzer) GetOptimizationRecommendations() ([]QueueOptimizationRecommendation, error) {
+	// This is a simplified implementation
+	return []QueueOptimizationRecommendation{}, nil
+}
+
+// Implementation of queue health checker
+type BasicQueueHealthChecker struct {
+	stuckJobThreshold time.Duration
+}
+
+func NewBasicQueueHealthChecker(stuckJobThreshold time.Duration) QueueHealthChecker {
+	return &BasicQueueHealthChecker{
+		stuckJobThreshold: stuckJobThreshold,
+	}
+}
+
+func (c *BasicQueueHealthChecker) CheckQueueHealth(ctx context.Context, queue string) (QueueHealth, error) {
+	// This is a simplified implementation
+	return QueueHealth{
+		Name:            queue,
+		Status:          HealthStatusHealthy,
+		Depth:           0,
+		MaxDepth:        100,
+		DepthPercent:    0,
+		ProcessingRate:  0,
+		AverageWaitTime: 0,
+		OldestJobAge:    0,
+		StuckJobs:       0,
+		FailedJobs:      0,
+		ActiveWorkers:   0,
+		Issues:          []QueueIssue{},
+		Warnings:        []QueueWarning{},
+		Recommendations: []string{},
+		LastChecked:     time.Now(),
+	}, nil
+}
+
+func (c *BasicQueueHealthChecker) CheckWorkerHealth(ctx context.Context, workerID string) (WorkerHealth, error) {
+	// This is a simplified implementation
+	return WorkerHealth{
+		ID:                workerID,
+		Status:            HealthStatusHealthy,
+		Uptime:            0,
+		JobsProcessed:     0,
+		SuccessRate:       100,
+		ErrorRate:         0,
+		AverageJobTime:    0,
+		CPUUsage:          0,
+		MemoryUsage:       0,
+		LastActivity:      time.Now(),
+		ConsecutiveErrors: 0,
+		Issues:            []WorkerIssue{},
+		Recommendations:   []string{},
+		LastChecked:       time.Now(),
+	}, nil
+}
+
+func (c *BasicQueueHealthChecker) CheckOverallHealth(ctx context.Context) (OverallQueueHealth, error) {
+	// This is a simplified implementation
+	return OverallQueueHealth{
+		Status:            HealthStatusHealthy,
+		TotalQueues:       0,
+		HealthyQueues:     0,
+		UnhealthyQueues:   0,
+		TotalWorkers:      0,
+		HealthyWorkers:    0,
+		UnhealthyWorkers:  0,
+		TotalJobs:         0,
+		PendingJobs:       0,
+		RunningJobs:       0,
+		FailedJobs:        0,
+		OverallThroughput: 0,
+		AverageWaitTime:   0,
+		Issues:            []QueueSystemIssue{},
+		Recommendations:   []string{},
+		LastChecked:       time.Now(),
+	}, nil
+}

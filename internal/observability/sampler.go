@@ -208,6 +208,15 @@ func (s *RateLimitingSampler) GetStats() map[string]interface{} {
 	}
 }
 
+// SamplingRule defines a sampling rule
+type SamplingRule struct {
+	Service   string            `json:"service" yaml:"service"`
+	Operation string            `json:"operation" yaml:"operation"`
+	Tags      map[string]string `json:"tags" yaml:"tags"`
+	Rate      float64           `json:"rate" yaml:"rate"`
+	MaxTraces int               `json:"max_traces" yaml:"max_traces"`
+}
+
 // RuleBasedSampler samples based on rules
 type RuleBasedSampler struct {
 	rules          []SamplingRule

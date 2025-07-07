@@ -103,7 +103,7 @@ func (c *FileController) Upload(ctx *gin.Context) {
 			OriginalName: fileHeader.Filename,
 			Size:         fileHeader.Size,
 			MimeType:     fileHeader.Header.Get("Content-Type"),
-			Path:         fullPath,
+			TempPath:     fullPath,
 			Extension:    strings.TrimPrefix(ext, "."),
 		}
 

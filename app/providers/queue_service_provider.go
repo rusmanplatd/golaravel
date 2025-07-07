@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -124,7 +125,7 @@ func (p *QueueServiceProvider) Register() error {
 			redisClient := queue.NewRedisClient(redisConfig)
 
 			// Test Redis connection
-			if err := redisClient.Ping(redisClient.Context()).Err(); err != nil {
+			if err := redisClient.Ping(context.Background()).Err(); err != nil {
 				log.Error("Failed to connect to Redis for queue, falling back to sync", logger.Any("error", err))
 				syncQueue := queue.NewSyncQueue()
 				manager.Register("sync", syncQueue)

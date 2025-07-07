@@ -427,7 +427,7 @@ func (t *InMemoryConnectionTracker) CheckConnectionHealth() (ConnectionHealth, e
 	// Determine health status
 	switch {
 	case health.UsagePercentage > 90:
-		health.Status = HealthStatusCritical
+		health.Status = HealthStatusUnhealthy
 		health.Issues = append(health.Issues, ConnectionIssue{
 			Type:        "high_usage",
 			Severity:    "critical",
@@ -437,7 +437,7 @@ func (t *InMemoryConnectionTracker) CheckConnectionHealth() (ConnectionHealth, e
 			LastSeen:    time.Now(),
 		})
 	case health.UsagePercentage > 75:
-		health.Status = HealthStatusWarning
+		health.Status = HealthStatusDegraded
 		health.Issues = append(health.Issues, ConnectionIssue{
 			Type:        "high_usage",
 			Severity:    "warning",
@@ -450,7 +450,7 @@ func (t *InMemoryConnectionTracker) CheckConnectionHealth() (ConnectionHealth, e
 
 	if health.ErrorRate > 5 {
 		if health.Status == HealthStatusHealthy {
-			health.Status = HealthStatusWarning
+			health.Status = HealthStatusDegraded
 		}
 		health.Issues = append(health.Issues, ConnectionIssue{
 			Type:        "high_error_rate",

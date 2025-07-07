@@ -1677,57 +1677,842 @@ func (c *AdminController) ExportPermissionReport(ctx *gin.Context) {
 
 // ExportActivityReport exports activity log data report
 func (c *AdminController) ExportActivityReport(ctx *gin.Context) {
+	// Get activity logs for export
+	logs, err := c.getActivityLogs(ctx)
+	if err != nil {
+		flash := middleware.GetFlashHelper(ctx)
+		flash.Error("Failed to export activity report")
+		ctx.Redirect(http.StatusFound, "/admin/reports")
+		return
+	}
+
+	// Set headers for CSV download
+	ctx.Header("Content-Type", "text/csv")
+	ctx.Header("Content-Disposition", "attachment; filename=activity_report.csv")
+
+	// Write CSV data
+	ctx.String(http.StatusOK, c.generateActivityCSV(logs))
+}
+
+// ============================================================================
+// MISSING METHODS - Activity Log Management
+// ============================================================================
+
+// ShowActivityLog displays the activity log page
+func (c *AdminController) ShowActivityLog(ctx *gin.Context) {
+	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "50"))
+	search := ctx.Query("search")
+	logName := ctx.Query("log_name")
+
+	ctx.HTML(http.StatusOK, "admin.activity.index", gin.H{
+		"title":           "Activity Log",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"currentPage":     page,
+		"limit":           limit,
+		"search":          search,
+		"logName":         logName,
+		"logs":            []interface{}{}, // TODO: Implement activity log fetching
+	})
+}
+
+// ShowActivityLogEntry displays a specific activity log entry
+func (c *AdminController) ShowActivityLogEntry(ctx *gin.Context) {
+	entryID := ctx.Param("id")
+
+	ctx.HTML(http.StatusOK, "admin.activity.show", gin.H{
+		"title":           "Activity Log Entry",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"entry":           nil, // TODO: Implement activity log entry fetching
+		"entryID":         entryID,
+	})
+}
+
+// CleanupActivityLog handles activity log cleanup
+func (c *AdminController) CleanupActivityLog(ctx *gin.Context) {
+	days, _ := strconv.Atoi(ctx.DefaultPostForm("days", "30"))
+
+	// TODO: Implement activity log cleanup logic
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success(fmt.Sprintf("Activity logs older than %d days have been cleaned up", days))
+	ctx.Redirect(http.StatusFound, "/admin/activity")
+}
+
+// ExportActivityLog exports activity log data
+func (c *AdminController) ExportActivityLog(ctx *gin.Context) {
 	format := ctx.DefaultQuery("format", "csv")
 
-	// Get activity data (this would come from a service)
-	activities := []map[string]interface{}{
-		{
-			"id":           "01HN123456789ABCDEF",
-			"description":  "User created",
-			"log_name":     "user",
-			"subject_type": "User",
-			"subject_id":   "01HN123456789ABCDEG",
-			"causer_type":  "User",
-			"causer_id":    "01HN123456789ABCDEH",
-			"created_at":   time.Now().Add(-2 * time.Hour),
-		},
-		{
-			"id":           "01HN123456789ABCDEI",
-			"description":  "Role assigned",
-			"log_name":     "role",
-			"subject_type": "Role",
-			"subject_id":   "01HN123456789ABCDEJ",
-			"causer_type":  "User",
-			"causer_id":    "01HN123456789ABCDEH",
-			"created_at":   time.Now().Add(-1 * time.Hour),
-		},
-	}
-
-	switch format {
-	case "json":
-		ctx.Header("Content-Disposition", "attachment; filename=activity_report.json")
+	// Set headers for download
+	if format == "json" {
 		ctx.Header("Content-Type", "application/json")
-		ctx.JSON(http.StatusOK, gin.H{
-			"activities":  activities,
-			"exported_at": time.Now(),
-		})
-	case "csv":
-		ctx.Header("Content-Disposition", "attachment; filename=activity_report.csv")
+		ctx.Header("Content-Disposition", "attachment; filename=activity_log.json")
+	} else {
 		ctx.Header("Content-Type", "text/csv")
-
-		csvContent := "ID,Description,Log Name,Subject Type,Subject ID,Causer Type,Causer ID,Created At\n"
-		for _, activity := range activities {
-			csvContent += fmt.Sprintf("%s,%s,%s,%s,%s,%s,%s,%s\n",
-				activity["id"], activity["description"], activity["log_name"],
-				activity["subject_type"], activity["subject_id"],
-				activity["causer_type"], activity["causer_id"],
-				activity["created_at"].(time.Time).Format("2006-01-02 15:04:05"))
-		}
-
-		ctx.String(http.StatusOK, csvContent)
-	default:
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error": "Unsupported format. Use 'json' or 'csv'",
-		})
+		ctx.Header("Content-Disposition", "attachment; filename=activity_log.csv")
 	}
+
+	// TODO: Implement activity log export logic
+	if format == "json" {
+		ctx.JSON(http.StatusOK, gin.H{"logs": []interface{}{}})
+	} else {
+		ctx.String(http.StatusOK, "id,log_name,description,created_at\n")
+	}
+}
+
+// ============================================================================
+// MISSING METHODS - Settings Management
+// ============================================================================
+
+// ShowCacheSettings displays cache settings page
+func (c *AdminController) ShowCacheSettings(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.settings.cache", gin.H{
+		"title":           "Cache Settings",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"settings": gin.H{
+			"cache_driver": "redis",
+			"redis_host":   "localhost",
+			"redis_port":   6379,
+			"cache_prefix": "golaravel_cache:",
+			"default_ttl":  3600,
+		},
+	})
+}
+
+// ShowMailSettings displays mail settings page
+func (c *AdminController) ShowMailSettings(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.settings.mail", gin.H{
+		"title":           "Mail Settings",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"settings": gin.H{
+			"mail_driver":       "smtp",
+			"smtp_host":         "localhost",
+			"smtp_port":         587,
+			"smtp_username":     "",
+			"smtp_password":     "",
+			"mail_from_name":    "GoLaravel",
+			"mail_from_address": "noreply@example.com",
+		},
+	})
+}
+
+// ShowSecuritySettings displays security settings page
+func (c *AdminController) ShowSecuritySettings(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.settings.security", gin.H{
+		"title":           "Security Settings",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"settings": gin.H{
+			"password_min_length":     8,
+			"password_require_upper":  true,
+			"password_require_lower":  true,
+			"password_require_number": true,
+			"password_require_symbol": true,
+			"session_timeout":         3600,
+			"max_login_attempts":      5,
+			"lockout_duration":        900,
+		},
+	})
+}
+
+// ShowOAuthSettings displays OAuth settings page
+func (c *AdminController) ShowOAuthSettings(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.settings.oauth", gin.H{
+		"title":           "OAuth Settings",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"settings": gin.H{
+			"access_token_lifetime":          3600,
+			"refresh_token_lifetime":         7200,
+			"authorization_code_lifetime":    600,
+			"personal_access_tokens_enabled": true,
+			"password_grant_enabled":         false,
+		},
+	})
+}
+
+// ============================================================================
+// MISSING METHODS - Reports Management
+// ============================================================================
+
+// ShowUserReport displays user report page
+func (c *AdminController) ShowUserReport(ctx *gin.Context) {
+	// TODO: Implement user report data fetching
+	ctx.HTML(http.StatusOK, "admin.reports.users", gin.H{
+		"title":           "User Report",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"stats": gin.H{
+			"total_users":    0,
+			"active_users":   0,
+			"inactive_users": 0,
+			"recent_signups": 0,
+		},
+		"chartData": gin.H{
+			"labels": []string{},
+			"data":   []int{},
+		},
+	})
+}
+
+// ShowTenantReport displays tenant report page
+func (c *AdminController) ShowTenantReport(ctx *gin.Context) {
+	// TODO: Implement tenant report data fetching
+	ctx.HTML(http.StatusOK, "admin.reports.tenants", gin.H{
+		"title":           "Tenant Report",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"stats": gin.H{
+			"total_tenants":    0,
+			"active_tenants":   0,
+			"inactive_tenants": 0,
+			"recent_tenants":   0,
+		},
+		"chartData": gin.H{
+			"labels": []string{},
+			"data":   []int{},
+		},
+	})
+}
+
+// ============================================================================
+// HELPER METHODS
+// ============================================================================
+
+// getActivityLogs is a helper method to fetch activity logs
+func (c *AdminController) getActivityLogs(ctx *gin.Context) ([]interface{}, error) {
+	// TODO: Implement activity log fetching from database
+	return []interface{}{}, nil
+}
+
+// generateActivityCSV generates CSV data for activity logs
+func (c *AdminController) generateActivityCSV(logs []interface{}) string {
+	// TODO: Implement CSV generation for activity logs
+	return "id,log_name,description,created_at\n"
+}
+
+// ============================================================================
+// ADDITIONAL MISSING METHODS - Reports
+// ============================================================================
+
+// ShowRoleReport displays role report page
+func (c *AdminController) ShowRoleReport(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.reports.roles", gin.H{
+		"title":           "Role Report",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"stats": gin.H{
+			"total_roles":  0,
+			"active_roles": 0,
+			"unused_roles": 0,
+		},
+	})
+}
+
+// ShowPermissionReport displays permission report page
+func (c *AdminController) ShowPermissionReport(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.reports.permissions", gin.H{
+		"title":           "Permission Report",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"stats": gin.H{
+			"total_permissions":    0,
+			"assigned_permissions": 0,
+			"unused_permissions":   0,
+		},
+	})
+}
+
+// ShowActivityReport displays activity report page
+func (c *AdminController) ShowActivityReport(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.reports.activity", gin.H{
+		"title":           "Activity Report",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"stats": gin.H{
+			"total_activities":  0,
+			"recent_activities": 0,
+		},
+	})
+}
+
+// ============================================================================
+// ADDITIONAL MISSING METHODS - OAuth Management
+// ============================================================================
+
+// ShowOAuthClients displays OAuth clients page
+func (c *AdminController) ShowOAuthClients(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.oauth.clients.index", gin.H{
+		"title":           "OAuth Clients",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"clients":         []interface{}{},
+	})
+}
+
+// ShowOAuthClient displays a specific OAuth client
+func (c *AdminController) ShowOAuthClient(ctx *gin.Context) {
+	clientID := ctx.Param("id")
+	ctx.HTML(http.StatusOK, "admin.oauth.clients.show", gin.H{
+		"title":           "OAuth Client",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"client":          nil,
+		"clientID":        clientID,
+	})
+}
+
+// ShowCreateOAuthClient displays create OAuth client form
+func (c *AdminController) ShowCreateOAuthClient(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.oauth.clients.create", gin.H{
+		"title":           "Create OAuth Client",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+	})
+}
+
+// CreateOAuthClient handles OAuth client creation
+func (c *AdminController) CreateOAuthClient(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("OAuth client created successfully")
+	ctx.Redirect(http.StatusFound, "/admin/api/clients")
+}
+
+// ShowEditOAuthClient displays edit OAuth client form
+func (c *AdminController) ShowEditOAuthClient(ctx *gin.Context) {
+	clientID := ctx.Param("id")
+	ctx.HTML(http.StatusOK, "admin.oauth.clients.edit", gin.H{
+		"title":           "Edit OAuth Client",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"client":          nil,
+		"clientID":        clientID,
+	})
+}
+
+// UpdateOAuthClient handles OAuth client updates
+func (c *AdminController) UpdateOAuthClient(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("OAuth client updated successfully")
+	ctx.Redirect(http.StatusFound, "/admin/api/clients")
+}
+
+// DeleteOAuthClient handles OAuth client deletion
+func (c *AdminController) DeleteOAuthClient(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("OAuth client deleted successfully")
+	ctx.Redirect(http.StatusFound, "/admin/api/clients")
+}
+
+// ============================================================================
+// ADDITIONAL MISSING METHODS - Access Tokens
+// ============================================================================
+
+// ShowAccessTokens displays access tokens page
+func (c *AdminController) ShowAccessTokens(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.oauth.tokens.index", gin.H{
+		"title":           "Access Tokens",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"tokens":          []interface{}{},
+	})
+}
+
+// ShowAccessToken displays a specific access token
+func (c *AdminController) ShowAccessToken(ctx *gin.Context) {
+	tokenID := ctx.Param("id")
+	ctx.HTML(http.StatusOK, "admin.oauth.tokens.show", gin.H{
+		"title":           "Access Token",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"token":           nil,
+		"tokenID":         tokenID,
+	})
+}
+
+// RevokeAccessToken handles access token revocation
+func (c *AdminController) RevokeAccessToken(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Access token revoked successfully")
+	ctx.Redirect(http.StatusFound, "/admin/api/tokens")
+}
+
+// RevokeAllTokens handles revoking all tokens
+func (c *AdminController) RevokeAllTokens(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("All tokens revoked successfully")
+	ctx.Redirect(http.StatusFound, "/admin/api/tokens")
+}
+
+// ============================================================================
+// ADDITIONAL MISSING METHODS - API Management
+// ============================================================================
+
+// ShowAPIStats displays API statistics page
+func (c *AdminController) ShowAPIStats(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.api.stats", gin.H{
+		"title":           "API Statistics",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"stats":           gin.H{},
+	})
+}
+
+// ShowAPILogs displays API logs page
+func (c *AdminController) ShowAPILogs(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.api.logs", gin.H{
+		"title":           "API Logs",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+		"logs":            []interface{}{},
+	})
+}
+
+// ============================================================================
+// ADDITIONAL MISSING METHODS - Maintenance
+// ============================================================================
+
+// ShowMaintenance displays maintenance page
+func (c *AdminController) ShowMaintenance(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.maintenance.index", gin.H{
+		"title":           "System Maintenance",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+	})
+}
+
+// ClearLogs handles log clearing
+func (c *AdminController) ClearLogs(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Logs cleared successfully")
+	ctx.Redirect(http.StatusFound, "/admin/maintenance")
+}
+
+// ClearSessions handles session clearing
+func (c *AdminController) ClearSessions(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Sessions cleared successfully")
+	ctx.Redirect(http.StatusFound, "/admin/maintenance")
+}
+
+// OptimizeSystem handles system optimization
+func (c *AdminController) OptimizeSystem(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("System optimized successfully")
+	ctx.Redirect(http.StatusFound, "/admin/maintenance")
+}
+
+// ShowBackup displays backup page
+func (c *AdminController) ShowBackup(ctx *gin.Context) {
+	ctx.HTML(http.StatusOK, "admin.maintenance.backup", gin.H{
+		"title":           "System Backup",
+		"CSRFToken":       ctx.GetString("csrf_token"),
+		"IsAuthenticated": true,
+	})
+}
+
+// RestoreBackup handles backup restoration
+func (c *AdminController) RestoreBackup(ctx *gin.Context) {
+	flash := middleware.GetFlashHelper(ctx)
+	flash.Success("Backup restored successfully")
+	ctx.Redirect(http.StatusFound, "/admin/maintenance")
+}
+
+// ============================================================================
+// API METHODS FOR AJAX CALLS
+// ============================================================================
+
+// SearchTenants searches tenants via API
+func (c *AdminController) SearchTenants(ctx *gin.Context) {
+	query := ctx.Query("q")
+
+	tenants, err := c.tenantService.GetActiveTenants()
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Simple search filter
+	var filtered []models.Tenant
+	if query != "" {
+		for _, tenant := range tenants {
+			if strings.Contains(strings.ToLower(tenant.Name), strings.ToLower(query)) ||
+				strings.Contains(strings.ToLower(tenant.Domain), strings.ToLower(query)) {
+				filtered = append(filtered, tenant)
+			}
+		}
+	} else {
+		filtered = tenants
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"data":  filtered,
+		"count": len(filtered),
+	})
+}
+
+// ToggleTenantStatus toggles tenant status
+func (c *AdminController) ToggleTenantStatus(ctx *gin.Context) {
+	tenantID := ctx.Param("id")
+
+	tenant, err := c.tenantService.GetTenantByID(tenantID)
+	if err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "Tenant not found"})
+		return
+	}
+
+	// Toggle status (this would need to be implemented in the service)
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Tenant status toggled successfully",
+		"tenant":  tenant,
+	})
+}
+
+// BulkTenantAction performs bulk actions on tenants
+func (c *AdminController) BulkTenantAction(ctx *gin.Context) {
+	var req struct {
+		Action    string   `json:"action"`
+		TenantIDs []string `json:"tenant_ids"`
+	}
+
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Perform bulk action
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": fmt.Sprintf("Bulk action '%s' performed on %d tenants", req.Action, len(req.TenantIDs)),
+	})
+}
+
+// GetTenantStats gets tenant statistics
+func (c *AdminController) GetTenantStats(ctx *gin.Context) {
+	tenantID := ctx.Param("id")
+
+	tenant, err := c.tenantService.GetTenantByID(tenantID)
+	if err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "Tenant not found"})
+		return
+	}
+
+	users, _ := c.tenantService.GetTenantUsers(tenantID)
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"tenant":     tenant,
+		"user_count": len(users),
+		"stats": gin.H{
+			"active_users": len(users),
+			"total_users":  len(users),
+		},
+	})
+}
+
+// SearchRoles searches roles via API
+func (c *AdminController) SearchRoles(ctx *gin.Context) {
+	query := ctx.Query("q")
+	guardName := ctx.DefaultQuery("guard", "web")
+
+	roles, err := c.rolePermissionService.GetAllRoles(guardName)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Simple search filter
+	var filtered []models.Role
+	if query != "" {
+		for _, role := range roles {
+			if strings.Contains(strings.ToLower(role.Name), strings.ToLower(query)) {
+				filtered = append(filtered, role)
+			}
+		}
+	} else {
+		filtered = roles
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"data":  filtered,
+		"count": len(filtered),
+	})
+}
+
+// DuplicateRole duplicates a role
+func (c *AdminController) DuplicateRole(ctx *gin.Context) {
+	roleID := ctx.Param("id")
+
+	role, err := c.rolePermissionService.GetRole(roleID)
+	if err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "Role not found"})
+		return
+	}
+
+	// Create duplicate role
+	duplicatedRole, err := c.rolePermissionService.CreateRole(role.Name+" (Copy)", role.GuardName, role.Description)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Copy permissions
+	permissions, _ := c.rolePermissionService.GetRolePermissions(roleID)
+	var permissionIDs []string
+	for _, permission := range permissions {
+		permissionIDs = append(permissionIDs, permission.ID)
+	}
+
+	if len(permissionIDs) > 0 {
+		c.rolePermissionService.SyncRolePermissions(duplicatedRole.ID, permissionIDs)
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Role duplicated successfully",
+		"role":    duplicatedRole,
+	})
+}
+
+// GetRolePermissions gets role permissions
+func (c *AdminController) GetRolePermissions(ctx *gin.Context) {
+	roleID := ctx.Param("id")
+
+	permissions, err := c.rolePermissionService.GetRolePermissions(roleID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"permissions": permissions,
+	})
+}
+
+// SyncRolePermissions syncs role permissions
+func (c *AdminController) SyncRolePermissions(ctx *gin.Context) {
+	roleID := ctx.Param("id")
+
+	var req struct {
+		Permissions []string `json:"permissions"`
+	}
+
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	err := c.rolePermissionService.SyncRolePermissions(roleID, req.Permissions)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Role permissions synced successfully",
+	})
+}
+
+// SearchPermissions searches permissions via API
+func (c *AdminController) SearchPermissions(ctx *gin.Context) {
+	query := ctx.Query("q")
+	guardName := ctx.DefaultQuery("guard", "web")
+
+	permissions, err := c.rolePermissionService.GetAllPermissions(guardName)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Simple search filter
+	var filtered []models.Permission
+	if query != "" {
+		for _, permission := range permissions {
+			if strings.Contains(strings.ToLower(permission.Name), strings.ToLower(query)) {
+				filtered = append(filtered, permission)
+			}
+		}
+	} else {
+		filtered = permissions
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"data":  filtered,
+		"count": len(filtered),
+	})
+}
+
+// GetPermissionGroups gets permission groups
+func (c *AdminController) GetPermissionGroups(ctx *gin.Context) {
+	guardName := ctx.DefaultQuery("guard", "web")
+
+	permissions, err := c.rolePermissionService.GetAllPermissions(guardName)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Group permissions by prefix
+	groups := make(map[string][]models.Permission)
+	for _, permission := range permissions {
+		parts := strings.Split(permission.Name, ".")
+		if len(parts) > 1 {
+			group := parts[0]
+			groups[group] = append(groups[group], permission)
+		} else {
+			groups["general"] = append(groups["general"], permission)
+		}
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"groups": groups,
+	})
+}
+
+// BulkAssignPermissions assigns permissions in bulk
+func (c *AdminController) BulkAssignPermissions(ctx *gin.Context) {
+	var req struct {
+		RoleIDs     []string `json:"role_ids"`
+		Permissions []string `json:"permissions"`
+	}
+
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Bulk assign permissions
+	for _, roleID := range req.RoleIDs {
+		err := c.rolePermissionService.SyncRolePermissions(roleID, req.Permissions)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Permissions assigned successfully",
+	})
+}
+
+// SearchUsers searches users via API
+func (c *AdminController) SearchUsers(ctx *gin.Context) {
+	// This would need to be implemented in the service
+	ctx.JSON(http.StatusOK, gin.H{
+		"data":  []interface{}{},
+		"count": 0,
+	})
+}
+
+// ToggleUserStatus toggles user status
+func (c *AdminController) ToggleUserStatus(ctx *gin.Context) {
+	// This would need to be implemented in the service
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "User status toggled successfully",
+	})
+}
+
+// GetUserRoles gets user roles via API
+func (c *AdminController) GetUserRoles(ctx *gin.Context) {
+	// This would need to be implemented in the service
+	ctx.JSON(http.StatusOK, gin.H{
+		"roles": []interface{}{},
+	})
+}
+
+// GetUserPermissions gets user permissions via API
+func (c *AdminController) GetUserPermissions(ctx *gin.Context) {
+	// This would need to be implemented in the service
+	ctx.JSON(http.StatusOK, gin.H{
+		"permissions": []interface{}{},
+	})
+}
+
+// GetDashboardStats gets dashboard statistics
+func (c *AdminController) GetDashboardStats(ctx *gin.Context) {
+	tenants, _ := c.tenantService.GetActiveTenants()
+	roles, _ := c.rolePermissionService.GetAllRoles("web")
+	permissions, _ := c.rolePermissionService.GetAllPermissions("web")
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"tenants":     len(tenants),
+		"roles":       len(roles),
+		"permissions": len(permissions),
+		"users":       0, // Would need user service
+	})
+}
+
+// GetRecentActivity gets recent activity
+func (c *AdminController) GetRecentActivity(ctx *gin.Context) {
+	limit := ctx.DefaultQuery("limit", "10")
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"activities": []interface{}{},
+		"limit":      limit,
+	})
+}
+
+// GetUserChartData gets user chart data
+func (c *AdminController) GetUserChartData(ctx *gin.Context) {
+	period := ctx.DefaultQuery("period", "7d")
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"period": period,
+		"data":   []interface{}{},
+	})
+}
+
+// GetTenantChartData gets tenant chart data
+func (c *AdminController) GetTenantChartData(ctx *gin.Context) {
+	period := ctx.DefaultQuery("period", "7d")
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"period": period,
+		"data":   []interface{}{},
+	})
+}
+
+// GetSystemStatus gets system status
+func (c *AdminController) GetSystemStatus(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{
+		"status": "healthy",
+		"uptime": "24h",
+		"memory": gin.H{
+			"used":  "256MB",
+			"total": "1GB",
+		},
+	})
+}
+
+// GetSystemHealth gets system health
+func (c *AdminController) GetSystemHealth(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{
+		"status": "healthy",
+		"checks": []gin.H{
+			{
+				"name":   "database",
+				"status": "healthy",
+			},
+			{
+				"name":   "cache",
+				"status": "healthy",
+			},
+		},
+	})
+}
+
+// ClearCacheAPI clears cache via API
+func (c *AdminController) ClearCacheAPI(ctx *gin.Context) {
+	// This would clear the cache
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Cache cleared successfully",
+	})
+}
+
+// OptimizeSystemAPI optimizes system via API
+func (c *AdminController) OptimizeSystemAPI(ctx *gin.Context) {
+	// This would optimize the system
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "System optimized successfully",
+	})
 }

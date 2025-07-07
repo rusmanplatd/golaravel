@@ -3,12 +3,56 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/rusman-plat-d/golaravel/app/models"
+	appNotifications "github.com/rusman-plat-d/golaravel/app/notifications"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/notifications"
 	"github.com/rusman-plat-d/golaravel/internal/queue"
 )
+
+// NotifiableUser represents a user that can receive notifications
+type NotifiableUser struct {
+	ID       string   `json:"id"`
+	Email    string   `json:"email"`
+	Channels []string `json:"channels"`
+}
+
+// GetID returns the user ID
+func (u *NotifiableUser) GetID() string {
+	return u.ID
+}
+
+// GetRouteFor returns the route for a specific channel
+func (u *NotifiableUser) GetRouteFor(channel string) string {
+	switch channel {
+	case "mail":
+		return u.Email
+	default:
+		return ""
+	}
+}
+
+// GetPreferences returns user preferences
+func (u *NotifiableUser) GetPreferences() map[string]interface{} {
+	return map[string]interface{}{}
+}
+
+// IsChannelEnabled checks if a channel is enabled for the user
+func (u *NotifiableUser) IsChannelEnabled(channel string) bool {
+	for _, c := range u.Channels {
+		if c == channel {
+			return true
+		}
+	}
+	return false
+}
+
+// IsInQuietHours checks if the user is in quiet hours
+func (u *NotifiableUser) IsInQuietHours() bool {
+	return false
+}
 
 // SendPasswordResetEmailJob handles sending password reset emails
 type SendPasswordResetEmailJob struct {
@@ -39,20 +83,19 @@ func (j *SendPasswordResetEmailJob) Handle(ctx context.Context) error {
 	j.logger.Info(fmt.Sprintf("Sending password reset email to user: %s (%s)", j.User.Name, j.User.Email))
 
 	// Create password reset notification
-	notification := notifications.NewPasswordResetNotification(
-		fmt.Sprintf("http://localhost:8080/reset-password?token=%s", j.Token),
-		j.User.CreatedAt, // Using created_at as placeholder for expires_at
-	)
+	resetURL := fmt.Sprintf("http://localhost:8080/reset-password?token=%s", j.Token)
+	expiresAt := time.Now().Add(24 * time.Hour) // 24 hours from now
+	notification := appNotifications.NewUserPasswordResetNotification(j.User, j.Token, resetURL, expiresAt)
 
 	// Create notifiable user
-	notifiable := &notifications.NotifiableUser{
+	notifiable := &NotifiableUser{
 		ID:       j.User.ID,
 		Email:    j.User.Email,
 		Channels: []string{"mail"},
 	}
 
 	// Send notification
-	err := j.notification.Send(ctx, notifiable, notification)
+	err := j.notification.Send(ctx, notification, notifiable)
 	if err != nil {
 		j.logger.Error(fmt.Sprintf("Failed to send password reset email: %v", err))
 		return err
@@ -95,20 +138,18 @@ func (j *SendWelcomeEmailJob) Handle(ctx context.Context) error {
 	j.logger.Info(fmt.Sprintf("Sending welcome email to user: %s (%s)", j.User.Name, j.User.Email))
 
 	// Create welcome notification
-	notification := notifications.NewWelcomeNotification(
-		j.User.Name,
-		"http://localhost:8080/login",
-	)
+	loginURL := "http://localhost:8080/login"
+	notification := appNotifications.NewUserWelcomeNotification(j.User, loginURL)
 
 	// Create notifiable user
-	notifiable := &notifications.NotifiableUser{
+	notifiable := &NotifiableUser{
 		ID:       j.User.ID,
 		Email:    j.User.Email,
 		Channels: []string{"mail"},
 	}
 
 	// Send notification
-	err := j.notification.Send(ctx, notifiable, notification)
+	err := j.notification.Send(ctx, notification, notifiable)
 	if err != nil {
 		j.logger.Error(fmt.Sprintf("Failed to send welcome email: %v", err))
 		return err
@@ -153,21 +194,18 @@ func (j *SendEmailVerificationJob) Handle(ctx context.Context) error {
 	j.logger.Info(fmt.Sprintf("Sending email verification to user: %s (%s)", j.User.Name, j.User.Email))
 
 	// Create email verification notification
-	notification := notifications.NewNotificationBuilder("email_verification").
-		Via("mail").
-		WithData("user_name", j.User.Name).
-		WithData("verification_url", fmt.Sprintf("http://localhost:8080/verify-email?token=%s", j.Token)).
-		Build()
+	verificationURL := fmt.Sprintf("http://localhost:8080/verify-email?token=%s", j.Token)
+	notification := appNotifications.NewUserEmailVerificationNotification(j.User, j.Token, verificationURL)
 
 	// Create notifiable user
-	notifiable := &notifications.NotifiableUser{
+	notifiable := &NotifiableUser{
 		ID:       j.User.ID,
 		Email:    j.User.Email,
 		Channels: []string{"mail"},
 	}
 
 	// Send notification
-	err := j.notification.Send(ctx, notifiable, notification)
+	err := j.notification.Send(ctx, notification, notifiable)
 	if err != nil {
 		j.logger.Error(fmt.Sprintf("Failed to send email verification: %v", err))
 		return err
@@ -210,21 +248,17 @@ func (j *SendPasswordResetConfirmationJob) Handle(ctx context.Context) error {
 	j.logger.Info(fmt.Sprintf("Sending password reset confirmation to user: %s (%s)", j.User.Name, j.User.Email))
 
 	// Create password reset confirmation notification
-	notification := notifications.NewNotificationBuilder("password_reset_confirmation").
-		Via("mail").
-		WithData("user_name", j.User.Name).
-		WithData("message", "Your password has been successfully reset.").
-		Build()
+	notification := appNotifications.NewUserPasswordChangeNotification(j.User, "127.0.0.1", true)
 
 	// Create notifiable user
-	notifiable := &notifications.NotifiableUser{
+	notifiable := &NotifiableUser{
 		ID:       j.User.ID,
 		Email:    j.User.Email,
 		Channels: []string{"mail"},
 	}
 
 	// Send notification
-	err := j.notification.Send(ctx, notifiable, notification)
+	err := j.notification.Send(ctx, notification, notifiable)
 	if err != nil {
 		j.logger.Error(fmt.Sprintf("Failed to send password reset confirmation: %v", err))
 		return err

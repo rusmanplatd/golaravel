@@ -38,7 +38,7 @@ func SetupAuthRoutes(router *gin.Engine, authController *api.AuthController, oau
 	// Admin routes (require admin role)
 	adminGroup := authGroup.Group("/admin")
 	adminGroup.Use(middleware.AuthMiddleware(oauthService))
-	adminGroup.Use(middleware.RequireRole("admin"))
+	adminGroup.Use(middleware.RoleMiddleware("admin"))
 	{
 		// Admin-only auth endpoints can be added here
 		// adminGroup.GET("/users", authController.GetAllUsers)

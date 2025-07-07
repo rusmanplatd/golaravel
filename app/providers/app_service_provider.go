@@ -92,14 +92,25 @@ func (p *AppServiceProvider) Register(app *framework.Application) error {
 		)
 	})
 
+	app.Singleton("role_permission.service", func() interface{} {
+		internalLogger, _ := app.Make("internal.logger")
+		return services.NewRolePermissionService(
+			app.GetDatabase(),
+			internalLogger.(logger.Logger),
+			nil, // permCache - will be nil for now
+		)
+	})
+
 	app.Singleton("user.service", func() interface{} {
 		userRepo, _ := app.Make("user.repository")
+		rolePermissionService, _ := app.Make("role_permission.service")
 		internalLogger, _ := app.Make("internal.logger")
 
 		return services.NewUserService(
 			app.GetDatabase(),
 			internalLogger.(logger.Logger),
 			userRepo.(repositories.UserRepositoryInterface),
+			rolePermissionService.(services.RolePermissionServiceInterface),
 		)
 	})
 

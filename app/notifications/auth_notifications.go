@@ -7,6 +7,7 @@ import (
 	"github.com/oklog/ulid/v2"
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/notifications"
+	"github.com/rusman-plat-d/golaravel/internal/notifications/channels"
 )
 
 // generateNotificationID generates a unique notification ID
@@ -16,32 +17,39 @@ func generateNotificationID() string {
 
 // UserWelcomeNotification sends a welcome message to new users
 type UserWelcomeNotification struct {
-	notifications.BaseNotification
+	*notifications.BaseNotification
 	User     *models.User `json:"user"`
 	LoginURL string       `json:"login_url"`
 }
 
 // NewUserWelcomeNotification creates a new welcome notification
 func NewUserWelcomeNotification(user *models.User, loginURL string) *UserWelcomeNotification {
+	data := map[string]interface{}{
+		"user_name":  user.Name,
+		"user_email": user.Email,
+		"login_url":  loginURL,
+	}
+
 	return &UserWelcomeNotification{
-		BaseNotification: notifications.BaseNotification{
-			ID:       generateNotificationID(),
-			Type:     "user_welcome",
-			Channels: []string{"mail", "database"},
-			Data: map[string]interface{}{
-				"user_name":  user.Name,
-				"user_email": user.Email,
-				"login_url":  loginURL,
-			},
-		},
+		BaseNotification: notifications.NewBaseNotification(
+			generateNotificationID(),
+			"user_welcome",
+			fmt.Sprintf("Welcome to our platform, %s!", user.Name),
+			fmt.Sprintf("Welcome to our platform, %s!", user.Name),
+			data,
+			[]string{"mail", "database"},
+			0,
+			false,
+			0,
+		),
 		User:     user,
 		LoginURL: loginURL,
 	}
 }
 
 // ToMail converts the notification to a mail message
-func (n *UserWelcomeNotification) ToMail() (*notifications.MailMessage, error) {
-	return &notifications.MailMessage{
+func (n *UserWelcomeNotification) ToMail() (*channels.MailMessage, error) {
+	return &channels.MailMessage{
 		To:       []string{n.User.Email},
 		Subject:  fmt.Sprintf("Welcome to our platform, %s!", n.User.Name),
 		Template: "welcome",
@@ -55,17 +63,17 @@ func (n *UserWelcomeNotification) ToMail() (*notifications.MailMessage, error) {
 // ToDatabase converts the notification to database data
 func (n *UserWelcomeNotification) ToDatabase() (map[string]interface{}, error) {
 	return map[string]interface{}{
-		"id":      n.ID,
-		"type":    n.Type,
+		"id":      n.GetID(),
+		"type":    n.GetType(),
 		"title":   "Welcome!",
 		"message": fmt.Sprintf("Welcome to our platform, %s!", n.User.Name),
-		"data":    n.Data,
+		"data":    n.GetData(),
 	}, nil
 }
 
 // UserPasswordResetNotification sends password reset instructions
 type UserPasswordResetNotification struct {
-	notifications.BaseNotification
+	*notifications.BaseNotification
 	User      *models.User `json:"user"`
 	Token     string       `json:"token"`
 	ResetURL  string       `json:"reset_url"`
@@ -74,19 +82,26 @@ type UserPasswordResetNotification struct {
 
 // NewUserPasswordResetNotification creates a new password reset notification
 func NewUserPasswordResetNotification(user *models.User, token, resetURL string, expiresAt time.Time) *UserPasswordResetNotification {
+	data := map[string]interface{}{
+		"user_name":  user.Name,
+		"user_email": user.Email,
+		"token":      token,
+		"reset_url":  resetURL,
+		"expires_at": expiresAt,
+	}
+
 	return &UserPasswordResetNotification{
-		BaseNotification: notifications.BaseNotification{
-			ID:       generateNotificationID(),
-			Type:     "user_password_reset",
-			Channels: []string{"mail"},
-			Data: map[string]interface{}{
-				"user_name":  user.Name,
-				"user_email": user.Email,
-				"token":      token,
-				"reset_url":  resetURL,
-				"expires_at": expiresAt,
-			},
-		},
+		BaseNotification: notifications.NewBaseNotification(
+			generateNotificationID(),
+			"user_password_reset",
+			"Reset Your Password",
+			"You have requested a password reset. Please use the link provided to reset your password.",
+			data,
+			[]string{"mail"},
+			0,
+			false,
+			0,
+		),
 		User:      user,
 		Token:     token,
 		ResetURL:  resetURL,
@@ -95,8 +110,8 @@ func NewUserPasswordResetNotification(user *models.User, token, resetURL string,
 }
 
 // ToMail converts the notification to a mail message
-func (n *UserPasswordResetNotification) ToMail() (*notifications.MailMessage, error) {
-	return &notifications.MailMessage{
+func (n *UserPasswordResetNotification) ToMail() (*channels.MailMessage, error) {
+	return &channels.MailMessage{
 		To:       []string{n.User.Email},
 		Subject:  "Reset Your Password",
 		Template: "password_reset",
@@ -110,7 +125,7 @@ func (n *UserPasswordResetNotification) ToMail() (*notifications.MailMessage, er
 
 // UserEmailVerificationNotification sends email verification instructions
 type UserEmailVerificationNotification struct {
-	notifications.BaseNotification
+	*notifications.BaseNotification
 	User            *models.User `json:"user"`
 	Token           string       `json:"token"`
 	VerificationURL string       `json:"verification_url"`
@@ -118,18 +133,25 @@ type UserEmailVerificationNotification struct {
 
 // NewUserEmailVerificationNotification creates a new email verification notification
 func NewUserEmailVerificationNotification(user *models.User, token, verificationURL string) *UserEmailVerificationNotification {
+	data := map[string]interface{}{
+		"user_name":        user.Name,
+		"user_email":       user.Email,
+		"token":            token,
+		"verification_url": verificationURL,
+	}
+
 	return &UserEmailVerificationNotification{
-		BaseNotification: notifications.BaseNotification{
-			ID:       generateNotificationID(),
-			Type:     "user_email_verification",
-			Channels: []string{"mail"},
-			Data: map[string]interface{}{
-				"user_name":        user.Name,
-				"user_email":       user.Email,
-				"token":            token,
-				"verification_url": verificationURL,
-			},
-		},
+		BaseNotification: notifications.NewBaseNotification(
+			generateNotificationID(),
+			"user_email_verification",
+			"Verify Your Email Address",
+			"Please verify your email address to complete your registration.",
+			data,
+			[]string{"mail"},
+			0,
+			false,
+			0,
+		),
 		User:            user,
 		Token:           token,
 		VerificationURL: verificationURL,
@@ -137,8 +159,8 @@ func NewUserEmailVerificationNotification(user *models.User, token, verification
 }
 
 // ToMail converts the notification to a mail message
-func (n *UserEmailVerificationNotification) ToMail() (*notifications.MailMessage, error) {
-	return &notifications.MailMessage{
+func (n *UserEmailVerificationNotification) ToMail() (*channels.MailMessage, error) {
+	return &channels.MailMessage{
 		To:       []string{n.User.Email},
 		Subject:  "Verify Your Email Address",
 		Template: "email_verification",
@@ -151,7 +173,7 @@ func (n *UserEmailVerificationNotification) ToMail() (*notifications.MailMessage
 
 // UserPasswordChangeNotification notifies users when their password is changed
 type UserPasswordChangeNotification struct {
-	notifications.BaseNotification
+	*notifications.BaseNotification
 	User      *models.User `json:"user"`
 	IPAddress string       `json:"ip_address"`
 	IsReset   bool         `json:"is_reset"`
@@ -159,19 +181,33 @@ type UserPasswordChangeNotification struct {
 
 // NewUserPasswordChangeNotification creates a new password change notification
 func NewUserPasswordChangeNotification(user *models.User, ipAddress string, isReset bool) *UserPasswordChangeNotification {
+	data := map[string]interface{}{
+		"user_name":  user.Name,
+		"user_email": user.Email,
+		"ip_address": ipAddress,
+		"is_reset":   isReset,
+		"timestamp":  time.Now(),
+	}
+
+	title := "Password Changed"
+	message := "Your password has been successfully changed."
+	if isReset {
+		title = "Password Reset Successfully"
+		message = "Your password has been reset successfully."
+	}
+
 	return &UserPasswordChangeNotification{
-		BaseNotification: notifications.BaseNotification{
-			ID:       generateNotificationID(),
-			Type:     "user_password_change",
-			Channels: []string{"mail", "database"},
-			Data: map[string]interface{}{
-				"user_name":  user.Name,
-				"user_email": user.Email,
-				"ip_address": ipAddress,
-				"is_reset":   isReset,
-				"timestamp":  time.Now(),
-			},
-		},
+		BaseNotification: notifications.NewBaseNotification(
+			generateNotificationID(),
+			"user_password_change",
+			title,
+			message,
+			data,
+			[]string{"mail", "database"},
+			0,
+			false,
+			0,
+		),
 		User:      user,
 		IPAddress: ipAddress,
 		IsReset:   isReset,
@@ -179,13 +215,13 @@ func NewUserPasswordChangeNotification(user *models.User, ipAddress string, isRe
 }
 
 // ToMail converts the notification to a mail message
-func (n *UserPasswordChangeNotification) ToMail() (*notifications.MailMessage, error) {
+func (n *UserPasswordChangeNotification) ToMail() (*channels.MailMessage, error) {
 	subject := "Password Changed"
 	if n.IsReset {
 		subject = "Password Reset Successfully"
 	}
 
-	return &notifications.MailMessage{
+	return &channels.MailMessage{
 		To:       []string{n.User.Email},
 		Subject:  subject,
 		Template: "password_change",
@@ -209,17 +245,17 @@ func (n *UserPasswordChangeNotification) ToDatabase() (map[string]interface{}, e
 	}
 
 	return map[string]interface{}{
-		"id":      n.ID,
-		"type":    n.Type,
+		"id":      n.GetID(),
+		"type":    n.GetType(),
 		"title":   title,
 		"message": message,
-		"data":    n.Data,
+		"data":    n.GetData(),
 	}, nil
 }
 
 // UserLoginNotification notifies users about login activity
 type UserLoginNotification struct {
-	notifications.BaseNotification
+	*notifications.BaseNotification
 	User      *models.User `json:"user"`
 	IPAddress string       `json:"ip_address"`
 	UserAgent string       `json:"user_agent"`
@@ -228,20 +264,27 @@ type UserLoginNotification struct {
 
 // NewUserLoginNotification creates a new login notification
 func NewUserLoginNotification(user *models.User, ipAddress, userAgent string, success bool) *UserLoginNotification {
+	data := map[string]interface{}{
+		"user_name":  user.Name,
+		"user_email": user.Email,
+		"ip_address": ipAddress,
+		"user_agent": userAgent,
+		"success":    success,
+		"timestamp":  time.Now(),
+	}
+
 	return &UserLoginNotification{
-		BaseNotification: notifications.BaseNotification{
-			ID:       generateNotificationID(),
-			Type:     "user_login",
-			Channels: []string{"database"},
-			Data: map[string]interface{}{
-				"user_name":  user.Name,
-				"user_email": user.Email,
-				"ip_address": ipAddress,
-				"user_agent": userAgent,
-				"success":    success,
-				"timestamp":  time.Now(),
-			},
-		},
+		BaseNotification: notifications.NewBaseNotification(
+			generateNotificationID(),
+			"user_login",
+			"Login Successful",
+			fmt.Sprintf("Successful login from IP address %s", ipAddress),
+			data,
+			[]string{"database"},
+			0,
+			false,
+			0,
+		),
 		User:      user,
 		IPAddress: ipAddress,
 		UserAgent: userAgent,
@@ -260,17 +303,17 @@ func (n *UserLoginNotification) ToDatabase() (map[string]interface{}, error) {
 	}
 
 	return map[string]interface{}{
-		"id":      n.ID,
-		"type":    n.Type,
+		"id":      n.GetID(),
+		"type":    n.GetType(),
 		"title":   title,
 		"message": message,
-		"data":    n.Data,
+		"data":    n.GetData(),
 	}, nil
 }
 
 // UserAccountLockNotification notifies users when their account is locked
 type UserAccountLockNotification struct {
-	notifications.BaseNotification
+	*notifications.BaseNotification
 	User      *models.User `json:"user"`
 	Reason    string       `json:"reason"`
 	IPAddress string       `json:"ip_address"`
@@ -278,19 +321,26 @@ type UserAccountLockNotification struct {
 
 // NewUserAccountLockNotification creates a new account lock notification
 func NewUserAccountLockNotification(user *models.User, reason, ipAddress string) *UserAccountLockNotification {
+	data := map[string]interface{}{
+		"user_name":  user.Name,
+		"user_email": user.Email,
+		"reason":     reason,
+		"ip_address": ipAddress,
+		"timestamp":  time.Now(),
+	}
+
 	return &UserAccountLockNotification{
-		BaseNotification: notifications.BaseNotification{
-			ID:       generateNotificationID(),
-			Type:     "user_account_lock",
-			Channels: []string{"mail", "database"},
-			Data: map[string]interface{}{
-				"user_name":  user.Name,
-				"user_email": user.Email,
-				"reason":     reason,
-				"ip_address": ipAddress,
-				"timestamp":  time.Now(),
-			},
-		},
+		BaseNotification: notifications.NewBaseNotification(
+			generateNotificationID(),
+			"user_account_lock",
+			"Account Security Alert - Account Locked",
+			fmt.Sprintf("Your account has been locked due to: %s", reason),
+			data,
+			[]string{"mail", "database"},
+			0,
+			false,
+			0,
+		),
 		User:      user,
 		Reason:    reason,
 		IPAddress: ipAddress,
@@ -298,8 +348,8 @@ func NewUserAccountLockNotification(user *models.User, reason, ipAddress string)
 }
 
 // ToMail converts the notification to a mail message
-func (n *UserAccountLockNotification) ToMail() (*notifications.MailMessage, error) {
-	return &notifications.MailMessage{
+func (n *UserAccountLockNotification) ToMail() (*channels.MailMessage, error) {
+	return &channels.MailMessage{
 		To:       []string{n.User.Email},
 		Subject:  "Account Security Alert - Account Locked",
 		Template: "account_lock",
@@ -316,17 +366,17 @@ func (n *UserAccountLockNotification) ToMail() (*notifications.MailMessage, erro
 // ToDatabase converts the notification to database data
 func (n *UserAccountLockNotification) ToDatabase() (map[string]interface{}, error) {
 	return map[string]interface{}{
-		"id":      n.ID,
-		"type":    n.Type,
+		"id":      n.GetID(),
+		"type":    n.GetType(),
 		"title":   "Account Locked",
 		"message": fmt.Sprintf("Your account has been locked due to: %s", n.Reason),
-		"data":    n.Data,
+		"data":    n.GetData(),
 	}, nil
 }
 
 // UserRoleChangeNotification notifies users when their role changes
 type UserRoleChangeNotification struct {
-	notifications.BaseNotification
+	*notifications.BaseNotification
 	User      *models.User `json:"user"`
 	OldRole   *models.Role `json:"old_role"`
 	NewRole   *models.Role `json:"new_role"`
@@ -335,20 +385,27 @@ type UserRoleChangeNotification struct {
 
 // NewUserRoleChangeNotification creates a new role change notification
 func NewUserRoleChangeNotification(user *models.User, oldRole, newRole *models.Role, changedBy string) *UserRoleChangeNotification {
+	data := map[string]interface{}{
+		"user_name":  user.Name,
+		"user_email": user.Email,
+		"old_role":   oldRole.Name,
+		"new_role":   newRole.Name,
+		"changed_by": changedBy,
+		"timestamp":  time.Now(),
+	}
+
 	return &UserRoleChangeNotification{
-		BaseNotification: notifications.BaseNotification{
-			ID:       generateNotificationID(),
-			Type:     "user_role_change",
-			Channels: []string{"mail", "database"},
-			Data: map[string]interface{}{
-				"user_name":  user.Name,
-				"user_email": user.Email,
-				"old_role":   oldRole.Name,
-				"new_role":   newRole.Name,
-				"changed_by": changedBy,
-				"timestamp":  time.Now(),
-			},
-		},
+		BaseNotification: notifications.NewBaseNotification(
+			generateNotificationID(),
+			"user_role_change",
+			"Your Role Has Been Updated",
+			fmt.Sprintf("Your role has been changed from %s to %s", oldRole.Name, newRole.Name),
+			data,
+			[]string{"mail", "database"},
+			0,
+			false,
+			0,
+		),
 		User:      user,
 		OldRole:   oldRole,
 		NewRole:   newRole,
@@ -357,8 +414,8 @@ func NewUserRoleChangeNotification(user *models.User, oldRole, newRole *models.R
 }
 
 // ToMail converts the notification to a mail message
-func (n *UserRoleChangeNotification) ToMail() (*notifications.MailMessage, error) {
-	return &notifications.MailMessage{
+func (n *UserRoleChangeNotification) ToMail() (*channels.MailMessage, error) {
+	return &channels.MailMessage{
 		To:       []string{n.User.Email},
 		Subject:  "Your Role Has Been Updated",
 		Template: "role_change",
@@ -375,10 +432,10 @@ func (n *UserRoleChangeNotification) ToMail() (*notifications.MailMessage, error
 // ToDatabase converts the notification to database data
 func (n *UserRoleChangeNotification) ToDatabase() (map[string]interface{}, error) {
 	return map[string]interface{}{
-		"id":      n.ID,
-		"type":    n.Type,
+		"id":      n.GetID(),
+		"type":    n.GetType(),
 		"title":   "Role Updated",
 		"message": fmt.Sprintf("Your role has been changed from %s to %s", n.OldRole.Name, n.NewRole.Name),
-		"data":    n.Data,
+		"data":    n.GetData(),
 	}, nil
 }

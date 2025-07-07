@@ -892,8 +892,9 @@ func (c *UserController) GetUserByEmail(ctx *gin.Context) {
 // GetUsersByRole gets users with specific role
 func (c *UserController) GetUsersByRole(ctx *gin.Context) {
 	roleID := ctx.Param("roleId")
+	guardName := ctx.DefaultQuery("guard_name", "web")
 
-	users, err := c.userService.GetUsersWithRole(roleID)
+	users, err := c.userService.GetUsersWithRole(roleID, guardName)
 	if err != nil {
 		helpers.InternalServerError(ctx, "Failed to fetch users with role")
 		return
@@ -905,8 +906,9 @@ func (c *UserController) GetUsersByRole(ctx *gin.Context) {
 // GetUsersByPermission gets users with specific permission
 func (c *UserController) GetUsersByPermission(ctx *gin.Context) {
 	permissionID := ctx.Param("permissionId")
+	guardName := ctx.DefaultQuery("guard_name", "web")
 
-	users, err := c.userService.GetUsersWithPermission(permissionID)
+	users, err := c.userService.GetUsersWithPermission(permissionID, guardName)
 	if err != nil {
 		helpers.InternalServerError(ctx, "Failed to fetch users with permission")
 		return

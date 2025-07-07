@@ -12,6 +12,21 @@ import (
 	"time"
 )
 
+// LogRecord represents a log record in a span (alias for LogEntry)
+type LogRecord = LogEntry
+
+// BasicSpan represents a basic span implementation (alias for basicSpan)
+type BasicSpan = basicSpan
+
+// ExporterConfig configures span exporters
+type ExporterConfig struct {
+	Type     string            `json:"type" yaml:"type"`
+	Endpoint string            `json:"endpoint" yaml:"endpoint"`
+	Headers  map[string]string `json:"headers" yaml:"headers"`
+	Timeout  time.Duration     `json:"timeout" yaml:"timeout"`
+	FilePath string            `json:"file_path" yaml:"file_path"`
+}
+
 // SpanExporter exports spans to external systems
 type SpanExporter interface {
 	ExportSpans(ctx context.Context, spans []SpanData) error
@@ -19,7 +34,7 @@ type SpanExporter interface {
 	GetStats() map[string]interface{}
 }
 
-// SpanData represents exported span data
+// SpanData represents span data for export
 type SpanData struct {
 	TraceID       string                 `json:"trace_id"`
 	SpanID        string                 `json:"span_id"`
@@ -231,6 +246,18 @@ func (p *BatchSpanProcessor) convertSpanToData(span *BasicSpan) SpanData {
 	span.mutex.RLock()
 	defer span.mutex.RUnlock()
 
+	// Copy tags
+	tags := make(map[string]interface{})
+	for k, v := range span.tags {
+		tags[k] = v
+	}
+
+	// Copy logs
+	logs := make([]LogEntry, len(span.logs))
+	copy(logs, span.logs)
+
+	duration := span.finishTime.Sub(span.startTime)
+
 	return SpanData{
 		TraceID:       span.context.TraceID(),
 		SpanID:        span.context.SpanID(),
@@ -238,11 +265,11 @@ func (p *BatchSpanProcessor) convertSpanToData(span *BasicSpan) SpanData {
 		OperationName: span.operationName,
 		StartTime:     span.startTime,
 		EndTime:       span.finishTime,
-		Duration:      span.GetDuration(),
-		Tags:          span.GetTags(),
-		Logs:          span.GetLogs(),
-		Status:        SpanStatus{Code: SpanStatusCodeOk},
-		Kind:          SpanKindInternal,
+		Duration:      duration,
+		Tags:          tags,
+		Logs:          logs,
+		Status:        span.status,
+		Kind:          span.kind,
 		Resource:      make(map[string]interface{}),
 	}
 }

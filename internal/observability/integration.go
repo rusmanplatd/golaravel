@@ -256,7 +256,7 @@ func (om *ObservabilityManager) CreateDefaultHealthChecks() error {
 	}
 
 	// Database health check (example)
-	dbChecker := NewDatabaseHealthChecker(
+	dbChecker := NewDatabasePingChecker(
 		"database",
 		func(ctx context.Context) error {
 			// This would be replaced with actual database ping
@@ -408,55 +408,52 @@ func (om *ObservabilityManager) AddNotificationChannels() error {
 func (om *ObservabilityManager) createMetricsCollector() (MetricsCollector, error) {
 	config := om.config.MetricsConfig
 
-	switch config.Type {
-	case "prometheus":
-		return NewPrometheusMetricsCollector(PrometheusConfig{
-			Address: config.Address,
-			Prefix:  config.Prefix,
-		}), nil
-
-	case "statsd":
-		return NewStatsDMetricsCollector(StatsDConfig{
-			Address: config.Address,
-			Prefix:  config.Prefix,
-		})
-
-	case "inmemory":
-		return NewInMemoryMetricsCollector(InMemoryConfig{
-			RetentionPeriod: 24 * time.Hour,
-			MaxMetrics:      10000,
-		}), nil
-
-	case "multi":
-		// Create multiple collectors
-		prometheus := NewPrometheusMetricsCollector(PrometheusConfig{
-			Address: config.Address,
-			Prefix:  config.Prefix,
-		})
-
-		inmemory := NewInMemoryMetricsCollector(InMemoryConfig{
-			RetentionPeriod: 24 * time.Hour,
-			MaxMetrics:      10000,
-		})
-
-		return NewMultiMetricsCollector([]MetricsCollector{prometheus, inmemory}), nil
-
-	default:
-		return NewInMemoryMetricsCollector(InMemoryConfig{
-			RetentionPeriod: 24 * time.Hour,
-			MaxMetrics:      10000,
-		}), nil
+	// Check which collectors are enabled
+	if config.Prometheus.Enabled {
+		return NewPrometheusMetricsCollector(config.Prometheus), nil
 	}
+
+	if config.StatsD.Enabled {
+		return NewStatsDMetricsCollector(config.StatsD)
+	}
+
+	if config.InMemory.Enabled {
+		return NewInMemoryMetricsCollector(config.InMemory), nil
+	}
+
+	// If multiple collectors are enabled, create a multi-collector
+	var collectors []MetricsCollector
+	if config.Prometheus.Enabled {
+		collectors = append(collectors, NewPrometheusMetricsCollector(config.Prometheus))
+	}
+	if config.StatsD.Enabled {
+		if statsd, err := NewStatsDMetricsCollector(config.StatsD); err == nil {
+			collectors = append(collectors, statsd)
+		}
+	}
+	if config.InMemory.Enabled {
+		collectors = append(collectors, NewInMemoryMetricsCollector(config.InMemory))
+	}
+
+	if len(collectors) > 1 {
+		return NewMultiMetricsCollector(collectors...), nil
+	} else if len(collectors) == 1 {
+		return collectors[0], nil
+	}
+
+	// Default to in-memory collector
+	return NewInMemoryMetricsCollector(InMemoryConfig{
+		Enabled:       true,
+		MaxMetrics:    10000,
+		RetentionTime: 24 * time.Hour,
+	}), nil
 }
 
 // createTracer creates the tracer
 func (om *ObservabilityManager) createTracer() (Tracer, error) {
 	config := om.config.TracingConfig
 
-	sampler := NewProbabilisticSampler(config.SamplingRate)
-	exporter := NewConsoleExporter() // Default to console, can be extended
-
-	return NewBasicTracer(config.ServiceName, sampler, exporter), nil
+	return NewBasicTracer(config)
 }
 
 // createHealthAggregator creates the health aggregator
@@ -508,11 +505,11 @@ func (om *ObservabilityManager) MetricsMiddleware() gin.HandlerFunc {
 			"status": fmt.Sprintf("%d", status),
 		}
 
-		om.metricsCollector.IncrementCounter("http_requests_total", tags)
+		om.metricsCollector.IncrementCounter("http_requests_total", 1, tags)
 		om.metricsCollector.RecordHistogram("http_request_duration_seconds", float64(duration.Seconds()), tags)
 
 		if status >= 400 {
-			om.metricsCollector.IncrementCounter("http_errors_total", tags)
+			om.metricsCollector.IncrementCounter("http_errors_total", 1, tags)
 		}
 	}
 }
@@ -526,20 +523,19 @@ func (om *ObservabilityManager) TracingMiddleware() gin.HandlerFunc {
 		}
 
 		// Extract trace context from headers
-		spanContext := om.tracer.Extract(c.Request.Header)
+		spanContext, _ := om.tracer.Extract(HTTPHeadersFormat, c.Request.Header)
 
 		// Start new span
 		operationName := fmt.Sprintf("%s %s", c.Request.Method, c.Request.URL.Path)
-		span := om.tracer.StartSpan(operationName, WithParent(spanContext))
+		span, newCtx := om.tracer.StartSpan(c.Request.Context(), operationName, WithParent(spanContext))
 		defer span.Finish()
 
 		// Add span to context
-		ctx := context.WithValue(c.Request.Context(), "span", span)
-		c.Request = c.Request.WithContext(ctx)
+		c.Request = c.Request.WithContext(newCtx)
 
 		// Add trace headers to response
 		headers := make(http.Header)
-		om.tracer.Inject(span.Context(), headers)
+		om.tracer.Inject(span.Context(), HTTPHeadersFormat, headers)
 		for key, values := range headers {
 			for _, value := range values {
 				c.Header(key, value)
@@ -592,14 +588,7 @@ func (om *ObservabilityManager) PerformanceMiddleware() gin.HandlerFunc {
 
 // WithParent creates a span option for parent context
 func WithParent(parent SpanContext) SpanOption {
-	return func(options *SpanOptions) {
-		if parent != nil {
-			options.References = append(options.References, SpanReference{
-				Type:    "child_of",
-				Context: parent,
-			})
-		}
-	}
+	return ChildOf(parent)
 }
 
 // Example usage and setup functions
@@ -613,9 +602,12 @@ func SetupObservability(serviceName, version, environment string) (*Observabilit
 		Environment: environment,
 
 		MetricsConfig: MetricsConfig{
-			Type:     "inmemory",
-			Enabled:  true,
-			Interval: 30 * time.Second,
+			Enabled: true,
+			InMemory: InMemoryConfig{
+				Enabled:       true,
+				MaxMetrics:    1000,
+				RetentionTime: 24 * time.Hour,
+			},
 		},
 
 		TracingConfig: TracingConfig{
