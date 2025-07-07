@@ -449,7 +449,7 @@ func (a *Application) setupMiddlewareGroups() {
 		// Get middleware groups from HTTP kernel
 		for _, groupName := range a.httpKernel.GetMiddlewareGroupNames() {
 			middleware := a.httpKernel.GetMiddlewareGroup(groupName)
-			a.router.MiddlewareGroup(groupName, middleware...)
+			a.router.RegisterMiddlewareGroup(groupName, middleware...)
 		}
 	}
 }

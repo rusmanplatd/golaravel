@@ -253,17 +253,15 @@ func BindModel(c *gin.Context, param string, model interface{}) error {
 }
 
 // GetBoundModel retrieves a bound model from the context
+// Note: This function is deprecated, use GetModel instead
 func GetBoundModel(c *gin.Context, param string) (interface{}, bool) {
-	return c.Get(param)
+	return GetModel(c, param)
 }
 
 // MustGetBoundModel retrieves a bound model from the context and panics if not found
+// Note: This function is deprecated, use MustGetModel instead
 func MustGetBoundModel(c *gin.Context, param string) interface{} {
-	value, exists := c.Get(param)
-	if !exists {
-		panic(fmt.Sprintf("bound model %s not found in context", param))
-	}
-	return value
+	return MustGetModel(c, param)
 }
 
 // GetBoundModelAs retrieves a bound model from the context and casts it to the specified type

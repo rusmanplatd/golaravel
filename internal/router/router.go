@@ -3,7 +3,6 @@ package router
 import (
 	"fmt"
 	"net/http"
-	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,18 +13,19 @@ import (
 
 // Router manages HTTP routing and middleware
 type Router struct {
-	engine           *gin.Engine
-	middleware       []gin.HandlerFunc
-	routes           []Route
-	namedRoutes      map[string]Route
-	middlewareGroups map[string][]gin.HandlerFunc
-	routeMiddleware  map[string]gin.HandlerFunc
-	modelBindings    map[string]ModelBinding
-	routeCache       map[string]CompiledRoute
-	paramConstraints map[string]map[string]string
-	macros           map[string]MacroHandler
-	domain           string
-	secure           bool
+	engine               *gin.Engine
+	middleware           []gin.HandlerFunc
+	routes               []Route
+	namedRoutes          map[string]Route
+	middlewareGroups     map[string][]gin.HandlerFunc
+	routeMiddleware      map[string]gin.HandlerFunc
+	modelBindings        map[string]ModelBinding
+	routeCache           map[string]CompiledRoute
+	paramConstraints     map[string]map[string]string
+	macros               map[string]MacroHandler
+	controllerMiddleware *ControllerMiddleware
+	domain               string
+	secure               bool
 }
 
 // Route represents a single route definition
@@ -189,8 +189,8 @@ func (r *Router) Use(middleware ...gin.HandlerFunc) {
 	r.engine.Use(middleware...)
 }
 
-// Group creates a new router group with optional middleware
-func (r *Router) Group(prefix string, middleware ...gin.HandlerFunc) *RouterGroup {
+// SimpleGroup creates a simple router group with optional middleware
+func (r *Router) SimpleGroup(prefix string, middleware ...gin.HandlerFunc) *RouterGroup {
 	return &RouterGroup{
 		router:     r,
 		prefix:     prefix,
@@ -198,8 +198,8 @@ func (r *Router) Group(prefix string, middleware ...gin.HandlerFunc) *RouterGrou
 	}
 }
 
-// MiddlewareGroup registers a middleware group
-func (r *Router) MiddlewareGroup(name string, middleware ...gin.HandlerFunc) {
+// RegisterMiddlewareGroup registers a middleware group
+func (r *Router) RegisterMiddlewareGroup(name string, middleware ...gin.HandlerFunc) {
 	r.middlewareGroups[name] = middleware
 }
 
@@ -512,193 +512,6 @@ func (r *Router) generateURL(route Route, params ...interface{}) string {
 	return url
 }
 
-// Resource creates RESTful resource routes
-func (r *Router) Resource(name string, controller interface{}) *ResourceRegistration {
-	return r.createResourceRoutes(name, controller, false)
-}
-
-// APIResource creates RESTful API resource routes (without create/edit forms)
-func (r *Router) APIResource(name string, controller interface{}) *ResourceRegistration {
-	return r.createResourceRoutes(name, controller, true)
-}
-
-// ResourceRegistration allows fluent resource configuration
-type ResourceRegistration struct {
-	routes []Route
-	router *Router
-}
-
-// Only limits the resource routes to specific actions
-func (rr *ResourceRegistration) Only(actions ...string) *ResourceRegistration {
-	// Filter routes to only include specified actions
-	var filteredRoutes []Route
-	for _, route := range rr.routes {
-		for _, action := range actions {
-			if strings.Contains(route.Action, action) {
-				filteredRoutes = append(filteredRoutes, route)
-				break
-			}
-		}
-	}
-	rr.routes = filteredRoutes
-	return rr
-}
-
-// Except excludes specific actions from the resource routes
-func (rr *ResourceRegistration) Except(actions ...string) *ResourceRegistration {
-	// Filter routes to exclude specified actions
-	var filteredRoutes []Route
-	for _, route := range rr.routes {
-		shouldExclude := false
-		for _, action := range actions {
-			if strings.Contains(route.Action, action) {
-				shouldExclude = true
-				break
-			}
-		}
-		if !shouldExclude {
-			filteredRoutes = append(filteredRoutes, route)
-		}
-	}
-	rr.routes = filteredRoutes
-	return rr
-}
-
-// Names sets custom names for resource routes
-func (rr *ResourceRegistration) Names(names map[string]string) *ResourceRegistration {
-	for i, route := range rr.routes {
-		for action, name := range names {
-			if strings.Contains(route.Action, action) {
-				rr.routes[i].Name = name
-				rr.router.namedRoutes[name] = rr.routes[i]
-				break
-			}
-		}
-	}
-	return rr
-}
-
-// Parameters sets custom parameter names for resource routes
-func (rr *ResourceRegistration) Parameters(parameters map[string]string) *ResourceRegistration {
-	for i, route := range rr.routes {
-		for oldParam, newParam := range parameters {
-			rr.routes[i].Path = strings.Replace(route.Path, ":"+oldParam, ":"+newParam, -1)
-		}
-	}
-	return rr
-}
-
-// createResourceRoutes creates RESTful resource routes
-func (r *Router) createResourceRoutes(name string, controller interface{}, apiOnly bool) *ResourceRegistration {
-	var routes []Route
-
-	// Get controller type and methods
-	controllerType := reflect.TypeOf(controller)
-	controllerName := controllerType.Name()
-
-	// Standard resource routes
-	resourceRoutes := []struct {
-		method string
-		path   string
-		action string
-		name   string
-	}{
-		{"GET", "/" + name, "Index", name + ".index"},
-		{"GET", "/" + name + "/create", "Create", name + ".create"},
-		{"POST", "/" + name, "Store", name + ".store"},
-		{"GET", "/" + name + "/:" + name[:len(name)-1] + "Id", "Show", name + ".show"},
-		{"GET", "/" + name + "/:" + name[:len(name)-1] + "Id/edit", "Edit", name + ".edit"},
-		{"PUT", "/" + name + "/:" + name[:len(name)-1] + "Id", "Update", name + ".update"},
-		{"PATCH", "/" + name + "/:" + name[:len(name)-1] + "Id", "Update", name + ".update"},
-		{"DELETE", "/" + name + "/:" + name[:len(name)-1] + "Id", "Destroy", name + ".destroy"},
-	}
-
-	// Filter routes for API resources
-	if apiOnly {
-		var apiRoutes []struct {
-			method string
-			path   string
-			action string
-			name   string
-		}
-		for _, route := range resourceRoutes {
-			if route.action != "Create" && route.action != "Edit" {
-				apiRoutes = append(apiRoutes, route)
-			}
-		}
-		resourceRoutes = apiRoutes
-	}
-
-	// Create routes
-	for _, routeInfo := range resourceRoutes {
-		// Check if controller has the method
-		if method, exists := controllerType.MethodByName(routeInfo.action); exists {
-			// Create handler that calls the controller method
-			handler := r.createControllerHandler(controller, method)
-
-			route := Route{
-				Method:      routeInfo.method,
-				Path:        routeInfo.path,
-				Handler:     handler,
-				Action:      controllerName + "@" + routeInfo.action,
-				Name:        routeInfo.name,
-				Parameters:  extractParameters(routeInfo.path),
-				Constraints: make(map[string]string),
-				Defaults:    make(map[string]interface{}),
-			}
-
-			routes = append(routes, route)
-			r.routes = append(r.routes, route)
-			r.namedRoutes[routeInfo.name] = route
-
-			// Register with Gin
-			switch routeInfo.method {
-			case "GET":
-				r.engine.GET(routeInfo.path, handler)
-			case "POST":
-				r.engine.POST(routeInfo.path, handler)
-			case "PUT":
-				r.engine.PUT(routeInfo.path, handler)
-			case "PATCH":
-				r.engine.PATCH(routeInfo.path, handler)
-			case "DELETE":
-				r.engine.DELETE(routeInfo.path, handler)
-			}
-		}
-	}
-
-	return &ResourceRegistration{
-		routes: routes,
-		router: r,
-	}
-}
-
-// createControllerHandler creates a handler that calls a controller method
-func (r *Router) createControllerHandler(controller interface{}, method reflect.Method) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// Get controller value
-		controllerValue := reflect.ValueOf(controller)
-
-		// Prepare arguments for the method call
-		args := []reflect.Value{controllerValue, reflect.ValueOf(c)}
-
-		// Call the controller method
-		results := method.Func.Call(args)
-
-		// Handle results if any
-		if len(results) > 0 {
-			for _, result := range results {
-				if result.Type().Implements(reflect.TypeOf((*error)(nil)).Elem()) {
-					if !result.IsNil() {
-						c.JSON(http.StatusInternalServerError, gin.H{"error": result.Interface().(error).Error()})
-						return
-					}
-				}
-			}
-		}
-	}
-}
-
 // CacheRoutes caches routes for better performance
 func (r *Router) CacheRoutes() {
 	for _, route := range r.routes {
@@ -902,43 +715,9 @@ func (g *RouterGroup) Secure() *RouterGroup {
 }
 
 // Resource creates RESTful resource routes in the group
-func (g *RouterGroup) Resource(name string, controller interface{}) *ResourceRegistration {
-	// Create a temporary router for the resource
-	tempRouter := &Router{
-		engine:           g.router.engine,
-		routes:           []Route{},
-		namedRoutes:      g.router.namedRoutes,
-		middlewareGroups: g.router.middlewareGroups,
-		routeMiddleware:  g.router.routeMiddleware,
-		modelBindings:    g.router.modelBindings,
-		routeCache:       g.router.routeCache,
-		paramConstraints: g.router.paramConstraints,
-		macros:           g.router.macros,
-	}
-
-	// Create resource routes with group prefix
-	resourceReg := tempRouter.createResourceRoutes(name, controller, false)
-
-	// Update routes with group prefix and middleware
-	for i, route := range resourceReg.routes {
-		resourceReg.routes[i].Path = g.prefix + route.Path
-		resourceReg.routes[i].Middleware = append(g.middleware, route.Middleware...)
-		if g.name != "" {
-			resourceReg.routes[i].Name = g.name + "." + route.Name
-		}
-		if g.domain != "" {
-			resourceReg.routes[i].Domain = g.domain
-		}
-		if g.secure {
-			resourceReg.routes[i].Secure = g.secure
-		}
-
-		// Add to main router
-		g.router.routes = append(g.router.routes, resourceReg.routes[i])
-		g.router.namedRoutes[resourceReg.routes[i].Name] = resourceReg.routes[i]
-	}
-
-	return resourceReg
+func (g *RouterGroup) Resource(name string, controller interface{}) *EnhancedResourceRegistration {
+	// Use the enhanced resource registration from the main router
+	return g.router.Resource(name, controller)
 }
 
 // addRoute adds a route to the group

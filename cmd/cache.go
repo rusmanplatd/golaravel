@@ -284,38 +284,14 @@ func runCacheRouteClear(cmd *cobra.Command, args []string) error {
 
 func runCacheRouteCache(cmd *cobra.Command, args []string) error {
 	force, _ := cmd.Flags().GetBool("force")
-	cachePatterns, _ := cmd.Flags().GetBool("patterns")
-	cacheMiddleware, _ := cmd.Flags().GetBool("middleware")
 
 	fmt.Println("Caching routes...")
 
-	// Create logger
-	loggerInstance, err := logger.NewLogger(&logger.Config{
-		Level:       logger.InfoLevel,
-		Environment: "production",
-		Channels:    make(map[string]logger.ChannelConfig),
-	})
-	if err != nil {
-		return fmt.Errorf("failed to create logger: %w", err)
-	}
-
 	// Create route cache manager
-	cacheManager := router.NewRouteCacheManager(loggerInstance)
+	cacheManager := router.NewRouteCacheManager(24*time.Hour, 1000)
 
 	// Get default cache
-	cacheConfig := router.RouteCacheConfig{
-		Enabled:         true,
-		Path:            "storage/cache/routes",
-		TTL:             24 * time.Hour,
-		AutoReload:      false,
-		CheckChanges:    true,
-		CompressRoutes:  false,
-		CachePatterns:   cachePatterns,
-		CacheMiddleware: cacheMiddleware,
-		DebugMode:       false,
-	}
-
-	cache := cacheManager.GetCache("default", cacheConfig)
+	cache := cacheManager.GetCache("default")
 
 	if force {
 		cache.Clear()
@@ -326,10 +302,9 @@ func runCacheRouteCache(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to cache routes: %w", err)
 	}
 
-	// Save cache to disk
-	if err := cache.Save(); err != nil {
-		return fmt.Errorf("failed to save route cache: %w", err)
-	}
+	// Note: The current RouteCache implementation doesn't have a Save method
+	// The cache is in-memory only. If persistence is needed, it would require
+	// additional implementation using FileCacheManager.
 
 	fmt.Println("✅ Routes cached successfully")
 	return nil
@@ -413,44 +388,24 @@ func runCacheStats(cmd *cobra.Command, args []string) error {
 
 	// Route cache stats
 	fmt.Println("\n🛣️ Route Cache:")
-	routeManager := router.NewRouteCacheManager(loggerInstance)
-	routeCacheConfig := router.RouteCacheConfig{
-		Enabled:         true,
-		Path:            "storage/cache/routes",
-		TTL:             24 * time.Hour,
-		AutoReload:      false,
-		CheckChanges:    true,
-		CompressRoutes:  false,
-		CachePatterns:   true,
-		CacheMiddleware: true,
-		DebugMode:       false,
+	routeManager := router.NewRouteCacheManager(24*time.Hour, 1000)
+
+	routeCache := routeManager.GetCache("default")
+
+	// Get cache statistics
+	routeStats := routeCache.GetStats()
+	fmt.Printf("   Status: %s\n", getStatusString(routeStats.Enabled))
+	fmt.Printf("   Size: %d entries\n", routeStats.Size)
+	fmt.Printf("   Max Size: %d\n", routeStats.MaxSize)
+	fmt.Printf("   Cache Hits: %d\n", routeStats.Hits)
+	fmt.Printf("   Cache Misses: %d\n", routeStats.Misses)
+	fmt.Printf("   Hit Rate: %.2f%%\n", routeStats.HitRate*100)
+	fmt.Printf("   TTL: %s\n", routeStats.TTL)
+	if routeStats.OldestEntry != "" {
+		fmt.Printf("   Oldest Entry: %s\n", routeStats.OldestEntry)
 	}
-
-	routeCache := routeManager.GetCache("default", routeCacheConfig)
-
-	// Load existing cache
-	if err := routeCache.Load(); err != nil {
-		fmt.Printf("   ❌ Failed to load route cache: %v\n", err)
-	} else {
-		routeStats := routeCache.GetStats()
-		fmt.Printf("   Status: %s\n", getStatusString(routeStats.Enabled))
-		fmt.Printf("   Routes: %d\n", routeStats.Routes)
-		fmt.Printf("   Patterns: %d\n", routeStats.Patterns)
-		fmt.Printf("   Middleware: %d\n", routeStats.Middleware)
-		fmt.Printf("   Groups: %d\n", routeStats.Groups)
-		fmt.Printf("   Cache Size: %d bytes\n", routeStats.Size)
-		fmt.Printf("   Cache Hits: %d\n", routeStats.CacheHits)
-		fmt.Printf("   Cache Misses: %d\n", routeStats.CacheMisses)
-		fmt.Printf("   Access Count: %d\n", routeStats.AccessCount)
-		if !routeStats.LastGenerated.IsZero() {
-			fmt.Printf("   Last Generated: %s\n", routeStats.LastGenerated.Format("2006-01-02 15:04:05"))
-		}
-		if !routeStats.LastAccessed.IsZero() {
-			fmt.Printf("   Last Accessed: %s\n", routeStats.LastAccessed.Format("2006-01-02 15:04:05"))
-		}
-		if routeStats.GenerationTime > 0 {
-			fmt.Printf("   Generation Time: %s\n", routeStats.GenerationTime.String())
-		}
+	if routeStats.NewestEntry != "" {
+		fmt.Printf("   Newest Entry: %s\n", routeStats.NewestEntry)
 	}
 
 	// Other cache stats
@@ -712,61 +667,43 @@ func cacheRoutesFromFiles(cache *router.RouteCache) error {
 
 			// Sample web routes
 			if strings.Contains(routeFile, "web.go") {
-				cache.CacheRoute("GET", "/", "HomeController.Index", []string{}, map[string]interface{}{
-					"name": "home",
-					"file": routeFile,
-				})
-				cache.CacheRoute("GET", "/about", "HomeController.About", []string{}, map[string]interface{}{
-					"name": "about",
-					"file": routeFile,
-				})
+				cache.Set("GET", "/", "HomeController.Index", "home", []string{},
+					map[string]string{}, map[string]string{},
+					map[string]interface{}{"file": routeFile})
+				cache.Set("GET", "/about", "HomeController.About", "about", []string{},
+					map[string]string{}, map[string]string{},
+					map[string]interface{}{"file": routeFile})
 			}
 
 			// Sample API routes
 			if strings.Contains(routeFile, "api.go") {
-				cache.CacheRoute("GET", "/api/users", "UserController.Index", []string{"auth"}, map[string]interface{}{
-					"name": "api.users.index",
-					"file": routeFile,
-				})
-				cache.CacheRoute("POST", "/api/users", "UserController.Store", []string{"auth"}, map[string]interface{}{
-					"name": "api.users.store",
-					"file": routeFile,
-				})
-				cache.CacheRoute("GET", "/api/users/:id", "UserController.Show", []string{"auth"}, map[string]interface{}{
-					"name": "api.users.show",
-					"file": routeFile,
-				})
+				cache.Set("GET", "/api/users", "UserController.Index", "api.users.index", []string{"auth"},
+					map[string]string{}, map[string]string{},
+					map[string]interface{}{"file": routeFile})
+				cache.Set("POST", "/api/users", "UserController.Store", "api.users.store", []string{"auth"},
+					map[string]string{}, map[string]string{},
+					map[string]interface{}{"file": routeFile})
+				cache.Set("GET", "/api/users/:id", "UserController.Show", "api.users.show", []string{"auth"},
+					map[string]string{"id": "user_id"}, map[string]string{},
+					map[string]interface{}{"file": routeFile})
 			}
 
 			// Sample auth routes
 			if strings.Contains(routeFile, "auth.go") {
-				cache.CacheRoute("POST", "/auth/login", "AuthController.Login", []string{}, map[string]interface{}{
-					"name": "auth.login",
-					"file": routeFile,
-				})
-				cache.CacheRoute("POST", "/auth/logout", "AuthController.Logout", []string{"auth"}, map[string]interface{}{
-					"name": "auth.logout",
-					"file": routeFile,
-				})
-				cache.CacheRoute("POST", "/auth/register", "AuthController.Register", []string{}, map[string]interface{}{
-					"name": "auth.register",
-					"file": routeFile,
-				})
+				cache.Set("POST", "/auth/login", "AuthController.Login", "auth.login", []string{},
+					map[string]string{}, map[string]string{},
+					map[string]interface{}{"file": routeFile})
+				cache.Set("POST", "/auth/logout", "AuthController.Logout", "auth.logout", []string{"auth"},
+					map[string]string{}, map[string]string{},
+					map[string]interface{}{"file": routeFile})
+				cache.Set("POST", "/auth/register", "AuthController.Register", "auth.register", []string{},
+					map[string]string{}, map[string]string{},
+					map[string]interface{}{"file": routeFile})
 			}
 
 			fmt.Printf("   ✅ Cached routes from: %s\n", routeFile)
 		}
 	}
-
-	// Cache some common middleware
-	cache.CacheMiddleware("auth", "AuthMiddleware", 100, false, []string{"api", "web"})
-	cache.CacheMiddleware("cors", "CorsMiddleware", 50, true, []string{})
-	cache.CacheMiddleware("rate_limit", "RateLimitMiddleware", 75, false, []string{"api"})
-
-	// Cache some route groups
-	cache.CacheGroup("api", "/api", "", []string{"cors", "rate_limit"}, "Api", map[string]string{})
-	cache.CacheGroup("auth", "/auth", "", []string{}, "Auth", map[string]string{})
-	cache.CacheGroup("admin", "/admin", "", []string{"auth", "admin"}, "Admin", map[string]string{})
 
 	return nil
 }

@@ -35,8 +35,8 @@ type Pagination struct {
 	To          int   `json:"to"`
 }
 
-// Success sends a successful response
-func Success(c *gin.Context, data interface{}) {
+// JSON sends a successful response
+func JSON(c *gin.Context, data interface{}) {
 	c.JSON(http.StatusOK, Response{
 		Success: true,
 		Data:    data,
@@ -52,8 +52,8 @@ func SuccessWithMessage(c *gin.Context, message string, data interface{}) {
 	})
 }
 
-// Error sends an error response
-func Error(c *gin.Context, statusCode int, message string) {
+// JSONError sends an error response
+func JSONError(c *gin.Context, statusCode int, message string) {
 	c.JSON(statusCode, Response{
 		Success: false,
 		Error:   message,
@@ -61,8 +61,8 @@ func Error(c *gin.Context, statusCode int, message string) {
 	})
 }
 
-// ErrorWithData sends an error response with additional data
-func ErrorWithData(c *gin.Context, statusCode int, message string, data interface{}) {
+// JSONErrorWithData sends an error response with additional data
+func JSONErrorWithData(c *gin.Context, statusCode int, message string, data interface{}) {
 	c.JSON(statusCode, Response{
 		Success: false,
 		Error:   message,
@@ -71,8 +71,8 @@ func ErrorWithData(c *gin.Context, statusCode int, message string, data interfac
 	})
 }
 
-// ValidationError sends a validation error response
-func ValidationError(c *gin.Context, errors interface{}) {
+// JSONValidationError sends a validation error response
+func JSONValidationError(c *gin.Context, errors interface{}) {
 	c.JSON(http.StatusUnprocessableEntity, Response{
 		Success: false,
 		Error:   "Validation failed",
@@ -81,8 +81,8 @@ func ValidationError(c *gin.Context, errors interface{}) {
 	})
 }
 
-// NotFound sends a not found response
-func NotFound(c *gin.Context, message string) {
+// JSONNotFound sends a not found response
+func JSONNotFound(c *gin.Context, message string) {
 	if message == "" {
 		message = "Resource not found"
 	}
@@ -93,8 +93,8 @@ func NotFound(c *gin.Context, message string) {
 	})
 }
 
-// Unauthorized sends an unauthorized response
-func Unauthorized(c *gin.Context, message string) {
+// JSONUnauthorized sends an unauthorized response
+func JSONUnauthorized(c *gin.Context, message string) {
 	if message == "" {
 		message = "Unauthorized"
 	}
@@ -105,8 +105,8 @@ func Unauthorized(c *gin.Context, message string) {
 	})
 }
 
-// Forbidden sends a forbidden response
-func Forbidden(c *gin.Context, message string) {
+// JSONForbidden sends a forbidden response
+func JSONForbidden(c *gin.Context, message string) {
 	if message == "" {
 		message = "Forbidden"
 	}
@@ -117,8 +117,8 @@ func Forbidden(c *gin.Context, message string) {
 	})
 }
 
-// BadRequest sends a bad request response
-func BadRequest(c *gin.Context, message string) {
+// JSONBadRequest sends a bad request response
+func JSONBadRequest(c *gin.Context, message string) {
 	if message == "" {
 		message = "Bad request"
 	}
@@ -129,8 +129,8 @@ func BadRequest(c *gin.Context, message string) {
 	})
 }
 
-// InternalServerError sends an internal server error response
-func InternalServerError(c *gin.Context, message string) {
+// JSONInternalServerError sends an internal server error response
+func JSONInternalServerError(c *gin.Context, message string) {
 	if message == "" {
 		message = "Internal server error"
 	}
@@ -141,8 +141,8 @@ func InternalServerError(c *gin.Context, message string) {
 	})
 }
 
-// Created sends a created response
-func Created(c *gin.Context, data interface{}) {
+// JSONCreated sends a created response
+func JSONCreated(c *gin.Context, data interface{}) {
 	c.JSON(http.StatusCreated, Response{
 		Success: true,
 		Data:    data,
@@ -168,8 +168,8 @@ func NoContent(c *gin.Context) {
 	})
 }
 
-// Paginated sends a paginated response
-func Paginated(c *gin.Context, data interface{}, pagination *Pagination) {
+// JSONPaginated sends a paginated response
+func JSONPaginated(c *gin.Context, data interface{}, pagination *Pagination) {
 	c.JSON(http.StatusOK, PaginatedResponse{
 		Success: true,
 		Data:    data,

@@ -18,6 +18,7 @@ This is a Go framework inspired by Laravel's architecture, providing MVC pattern
 - Use meaningful variable and function names
 - Keep functions small and focused (max 50 lines when possible)
 - Use interfaces for dependency injection and testability
+- dont use name 'enhanced', 'advanced', 'comprehensive', etc. just use direct naming
 
 ### Error Handling
 - Always handle errors explicitly
