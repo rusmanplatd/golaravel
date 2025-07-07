@@ -58,6 +58,11 @@ func init() {
 	rootCmd.AddCommand(eventCmd)
 	rootCmd.AddCommand(langCmd)
 	rootCmd.AddCommand(packageCmd)
+	rootCmd.AddCommand(logsCmd)
+	rootCmd.AddCommand(inspireCmd)
+	rootCmd.AddCommand(clearCompiledCmd)
+	rootCmd.AddCommand(listCmd)
+	rootCmd.AddCommand(helpCmd)
 }
 
 // getVerbose returns whether verbose mode is enabled
