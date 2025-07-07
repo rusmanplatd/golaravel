@@ -103,7 +103,14 @@ func (p *SessionServiceProvider) Register() error {
 					log.Error("Invalid database type, falling back to memory")
 					store = session.NewMemoryStore()
 				} else {
-					store, err = session.NewDatabaseStore(database, tableName, log)
+					sessionConfig := session.Config{
+						Driver: "database",
+						Database: session.DBConfig{
+							Connection: "default",
+							Table:      tableName,
+						},
+					}
+					store, err = session.CreateStoreWithDB(sessionConfig, database, log)
 					if err != nil {
 						log.Error("Failed to create database store, falling back to memory", logger.Any("error", err))
 						store = session.NewMemoryStore()

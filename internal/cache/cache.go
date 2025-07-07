@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // Cache represents the cache interface
@@ -318,7 +320,28 @@ func CreateCache(config Config) (Cache, error) {
 		return NewRedisCache(config.Redis, config.Prefix, config.TTL)
 	case "database":
 		// This would need a database connection to be passed in
-		return nil, fmt.Errorf("database cache requires a database connection")
+		return nil, fmt.Errorf("database cache requires a database connection, use CreateCacheWithDB instead")
+	case "dynamodb":
+		return NewDynamoDBCache(config.DynamoDB, config.Prefix, config.TTL)
+	case "memcached":
+		return NewMemcachedCache(config.Memcached, config.Prefix, config.TTL)
+	default:
+		return nil, fmt.Errorf("unsupported cache driver: %s", config.Driver)
+	}
+}
+
+// CreateCacheWithDB creates a cache instance with database connection
+func CreateCacheWithDB(config Config, db *gorm.DB) (Cache, error) {
+	switch config.Driver {
+	case "memory":
+		return NewMemoryCache(config.Memory.MaxSize, config.Prefix, config.TTL), nil
+	case "redis":
+		return NewRedisCache(config.Redis, config.Prefix, config.TTL)
+	case "database":
+		if db == nil {
+			return nil, fmt.Errorf("database connection is required for database cache driver")
+		}
+		return NewDatabaseCache(db, config.Database.Table, config.Prefix, config.TTL)
 	case "dynamodb":
 		return NewDynamoDBCache(config.DynamoDB, config.Prefix, config.TTL)
 	case "memcached":

@@ -73,14 +73,15 @@ type DatabaseConfig struct {
 
 // CacheConfig holds cache configuration
 type CacheConfig struct {
-	Driver     string `mapstructure:"driver"`
-	RedisHost  string `mapstructure:"redis_host"`
-	RedisPort  string `mapstructure:"redis_port"`
-	RedisPass  string `mapstructure:"redis_password"`
-	RedisDB    int    `mapstructure:"redis_db"`
-	Prefix     string `mapstructure:"prefix"`
-	TTL        int    `mapstructure:"ttl"`
-	Serializer string `mapstructure:"serializer"`
+	Driver        string `mapstructure:"driver"`
+	RedisHost     string `mapstructure:"redis_host"`
+	RedisPort     string `mapstructure:"redis_port"`
+	RedisPass     string `mapstructure:"redis_password"`
+	RedisDB       int    `mapstructure:"redis_db"`
+	Prefix        string `mapstructure:"prefix"`
+	TTL           int    `mapstructure:"ttl"`
+	Serializer    string `mapstructure:"serializer"`
+	DatabaseTable string `mapstructure:"database_table"`
 }
 
 // MailConfig holds mail configuration
@@ -470,6 +471,7 @@ func (cm *ConfigManager) setDefaults() {
 	cm.viper.SetDefault("cache.prefix", "golaravel_cache")
 	cm.viper.SetDefault("cache.ttl", 3600)
 	cm.viper.SetDefault("cache.serializer", "json")
+	cm.viper.SetDefault("cache.database_table", "cache")
 
 	// Mail defaults
 	cm.viper.SetDefault("mail.driver", "smtp")
@@ -593,6 +595,7 @@ func (cm *ConfigManager) bindEnvVars() {
 	cm.viper.BindEnv("cache.prefix", "CACHE_PREFIX")
 	cm.viper.BindEnv("cache.ttl", "CACHE_TTL")
 	cm.viper.BindEnv("cache.serializer", "CACHE_SERIALIZER")
+	cm.viper.BindEnv("cache.database_table", "CACHE_DATABASE_TABLE")
 
 	// Mail
 	cm.viper.BindEnv("mail.driver", "MAIL_DRIVER")

@@ -115,7 +115,21 @@ func (p *CacheServiceProvider) createCacheStore(cfg *config.Config, app *framewo
 		}
 
 		if gormDB, ok := db.(*gorm.DB); ok {
-			return cache.NewDatabaseCache(gormDB, "cache", cfg.Cache.Prefix, ttl)
+			tableName := cfg.Cache.DatabaseTable
+			if tableName == "" {
+				tableName = "cache"
+			}
+
+			cacheConfig := cache.Config{
+				Driver: "database",
+				TTL:    ttl,
+				Prefix: cfg.Cache.Prefix,
+				Database: cache.DatabaseConfig{
+					Connection: "default",
+					Table:      tableName,
+				},
+			}
+			return cache.CreateCacheWithDB(cacheConfig, gormDB)
 		}
 
 		return nil, fmt.Errorf("database is not a GORM instance")

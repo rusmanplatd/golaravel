@@ -915,3 +915,38 @@ func (m *Manager) GetConfig() map[string]interface{} {
 	config["same_site"] = m.config.SameSite
 	return config
 }
+
+// CreateStore creates a session store based on configuration
+func CreateStore(config Config, logger logger.Logger) (Store, error) {
+	switch config.Driver {
+	case "memory":
+		return NewMemoryStore(), nil
+	case "file":
+		return NewFileStore(config.Files.Path, logger)
+	case "database":
+		return nil, fmt.Errorf("database session store requires a database connection, use CreateStoreWithDB instead")
+	default:
+		return nil, fmt.Errorf("unsupported session driver: %s", config.Driver)
+	}
+}
+
+// CreateStoreWithDB creates a session store with database connection
+func CreateStoreWithDB(config Config, db *gorm.DB, logger logger.Logger) (Store, error) {
+	switch config.Driver {
+	case "memory":
+		return NewMemoryStore(), nil
+	case "file":
+		return NewFileStore(config.Files.Path, logger)
+	case "database":
+		if db == nil {
+			return nil, fmt.Errorf("database connection is required for database session driver")
+		}
+		table := config.Database.Table
+		if table == "" {
+			table = "sessions"
+		}
+		return NewDatabaseStore(db, table, logger)
+	default:
+		return nil, fmt.Errorf("unsupported session driver: %s", config.Driver)
+	}
+}

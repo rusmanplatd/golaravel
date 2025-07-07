@@ -45,4 +45,31 @@ COMMENT ON COLUMN users.created_by IS 'Who created the record (user ID)';
 COMMENT ON COLUMN users.updated_at IS 'When the record was last updated';
 COMMENT ON COLUMN users.updated_by IS 'Who last updated the record (user ID)';
 COMMENT ON COLUMN users.deleted_at IS 'When the record was soft deleted';
-COMMENT ON COLUMN users.deleted_by IS 'Who soft deleted the record (user ID)'; 
+COMMENT ON COLUMN users.deleted_by IS 'Who soft deleted the record (user ID)';
+
+CREATE TABLE cache (
+    key VARCHAR(255) PRIMARY KEY,
+    value TEXT,
+    expires_at TIMESTAMP,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP
+);
+
+CREATE TABLE cache_tags (
+    key VARCHAR(255),
+    tag VARCHAR(100),
+    created_at TIMESTAMP,
+    PRIMARY KEY (key, tag)
+);
+
+CREATE TABLE sessions (
+    id VARCHAR(255) PRIMARY KEY,
+    user_id CHAR(26),
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    payload TEXT,
+    last_activity TIMESTAMP,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    expires_at TIMESTAMP
+); 
