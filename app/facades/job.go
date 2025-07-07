@@ -120,35 +120,35 @@ func JobChain(jobs ...queue.Job) *JobChain {
 	}
 }
 
-// JobBatch creates a job batch (parallel execution)
-func JobBatch(jobs ...queue.Job) *JobBatch {
-	return &JobBatch{
+// JobBatch creates a simple job batch (parallel execution)
+func JobBatch(jobs ...queue.Job) *SimpleBatch {
+	return &SimpleBatch{
 		jobs:  jobs,
 		queue: "default",
 	}
 }
 
-// JobChain represents a chain of jobs to be executed sequentially
-type JobChain struct {
+// SimpleChain represents a chain of jobs to be executed sequentially
+type SimpleChain struct {
 	jobs  []queue.Job
 	queue string
 	delay time.Duration
 }
 
 // OnQueue sets the queue for the chain
-func (c *JobChain) OnQueue(queueName string) *JobChain {
+func (c *SimpleChain) OnQueue(queueName string) *SimpleChain {
 	c.queue = queueName
 	return c
 }
 
 // Delay sets a delay before starting the chain
-func (c *JobChain) Delay(delay time.Duration) *JobChain {
+func (c *SimpleChain) Delay(delay time.Duration) *SimpleChain {
 	c.delay = delay
 	return c
 }
 
 // Dispatch dispatches the job chain
-func (c *JobChain) Dispatch() error {
+func (c *SimpleChain) Dispatch() error {
 	if len(c.jobs) == 0 {
 		return nil
 	}
@@ -166,27 +166,27 @@ func (c *JobChain) Dispatch() error {
 	return JobDispatchOn(c.queue, chainJob)
 }
 
-// JobBatch represents a batch of jobs to be executed in parallel
-type JobBatch struct {
+// SimpleBatch represents a simple batch of jobs to be executed in parallel
+type SimpleBatch struct {
 	jobs  []queue.Job
 	queue string
 	delay time.Duration
 }
 
 // OnQueue sets the queue for the batch
-func (b *JobBatch) OnQueue(queueName string) *JobBatch {
+func (b *SimpleBatch) OnQueue(queueName string) *SimpleBatch {
 	b.queue = queueName
 	return b
 }
 
 // Delay sets a delay before starting the batch
-func (b *JobBatch) Delay(delay time.Duration) *JobBatch {
+func (b *SimpleBatch) Delay(delay time.Duration) *SimpleBatch {
 	b.delay = delay
 	return b
 }
 
 // Dispatch dispatches the job batch
-func (b *JobBatch) Dispatch() error {
+func (b *SimpleBatch) Dispatch() error {
 	if len(b.jobs) == 0 {
 		return nil
 	}
@@ -458,6 +458,86 @@ func JobGetDelayed(queueName ...string) ([]queue.EnhancedJob, error) {
 // JobCreate creates a function job
 func JobCreate(name string, payload interface{}, handler func(ctx context.Context, payload interface{}) error) queue.Job {
 	return queue.NewFunctionJob(name, payload, handler)
+}
+
+// Batch Management Functions
+
+// JobCreateBatch creates a new batch builder
+func JobCreateBatch() *queue.BatchBuilder {
+	return queue.NewBatchBuilder()
+}
+
+// JobCreateBatchWithJobs creates a batch with the given jobs
+func JobCreateBatchWithJobs(name string, jobs []queue.Job) *queue.BatchBuilder {
+	return queue.NewBatchBuilder().Name(name).AddJobs(jobs)
+}
+
+// JobDispatchBatch dispatches a batch of jobs
+func JobDispatchBatch(ctx context.Context, batch *queue.JobBatch) (*queue.JobBatch, error) {
+	manager := Job.getBatchManager()
+	if manager == nil {
+		return nil, fmt.Errorf("batch manager not available")
+	}
+
+	return manager.Dispatch(ctx, batch)
+}
+
+// JobGetBatch retrieves a batch by ID
+func JobGetBatch(ctx context.Context, batchID string) (*queue.JobBatch, error) {
+	manager := Job.getBatchManager()
+	if manager == nil {
+		return nil, fmt.Errorf("batch manager not available")
+	}
+
+	return manager.GetBatch(ctx, batchID)
+}
+
+// JobCancelBatch cancels a batch
+func JobCancelBatch(ctx context.Context, batchID string) error {
+	manager := Job.getBatchManager()
+	if manager == nil {
+		return fmt.Errorf("batch manager not available")
+	}
+
+	return manager.CancelBatch(ctx, batchID)
+}
+
+// JobDeleteBatch deletes a batch
+func JobDeleteBatch(ctx context.Context, batchID string) error {
+	manager := Job.getBatchManager()
+	if manager == nil {
+		return fmt.Errorf("batch manager not available")
+	}
+
+	return manager.DeleteBatch(ctx, batchID)
+}
+
+// JobListBatches lists batches with pagination
+func JobListBatches(ctx context.Context, limit, offset int) ([]*queue.JobBatch, error) {
+	manager := Job.getBatchManager()
+	if manager == nil {
+		return nil, fmt.Errorf("batch manager not available")
+	}
+
+	return manager.ListBatches(ctx, limit, offset)
+}
+
+// getBatchManager returns the batch manager instance
+func (f *JobFacade) getBatchManager() *queue.BatchManager {
+	if f.container == nil {
+		return nil
+	}
+
+	managerInstance, err := f.container.Make("queue.batch_manager")
+	if err != nil {
+		return nil
+	}
+
+	if manager, ok := managerInstance.(*queue.BatchManager); ok {
+		return manager
+	}
+
+	return nil
 }
 
 // JobCreateWithOptions creates a job with options

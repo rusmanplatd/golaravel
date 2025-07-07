@@ -100,11 +100,41 @@ func (p *QueueServiceProvider) Register() error {
 			}
 
 		case "redis":
-			// TODO: Implement Redis queue when Redis support is added
-			log.Warn("Redis queue not implemented yet, falling back to sync queue")
-			syncQueue := queue.NewSyncQueue()
-			manager.Register("sync", syncQueue)
-			manager.Register("default", syncQueue)
+			// Create Redis client
+			redisConfig := queue.RedisQueueConfig{
+				Host:         cfg.Queue.RedisHost,
+				Port:         cfg.Queue.RedisPort,
+				Password:     cfg.Queue.RedisPass,
+				DB:           cfg.Queue.RedisDB,
+				KeyPrefix:    "queue",
+				MaxRetries:   3,
+				PoolSize:     10,
+				MinIdleConns: 5,
+				MaxConnAge:   30 * time.Minute,
+				IdleTimeout:  5 * time.Minute,
+			}
+
+			if redisConfig.Host == "" {
+				redisConfig.Host = "localhost"
+			}
+			if redisConfig.Port == "" {
+				redisConfig.Port = "6379"
+			}
+
+			redisClient := queue.NewRedisClient(redisConfig)
+
+			// Test Redis connection
+			if err := redisClient.Ping(redisClient.Context()).Err(); err != nil {
+				log.Error("Failed to connect to Redis for queue, falling back to sync", logger.Any("error", err))
+				syncQueue := queue.NewSyncQueue()
+				manager.Register("sync", syncQueue)
+				manager.Register("default", syncQueue)
+			} else {
+				redisQueue := queue.NewRedisQueue(redisClient, redisConfig.KeyPrefix)
+				manager.Register("redis", redisQueue)
+				manager.Register("default", redisQueue)
+				log.Info("Redis queue initialized successfully")
+			}
 
 		default:
 			log.Warn("Unknown queue driver, falling back to sync queue", logger.String("driver", driver))
