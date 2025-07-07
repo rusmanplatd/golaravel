@@ -1098,23 +1098,7 @@ func outputTokenAsJSON(token *SanctumToken) error {
 	return nil
 }
 
-func outputTokensAsJSON(tokens []*SanctumToken) error {
-	data, err := json.MarshalIndent(tokens, "", "  ")
-	if err != nil {
-		return err
-	}
-	fmt.Println(string(data))
-	return nil
-}
-
-func outputStatsAsJSON(stats *SanctumStats) error {
-	data, err := json.MarshalIndent(stats, "", "  ")
-	if err != nil {
-		return err
-	}
-	fmt.Println(string(data))
-	return nil
-}
+// outputTokensAsJSON and outputStatsAsJSON functions moved to utils.go
 
 // Helper functions to generate files
 func generateSanctumConfig(config SanctumInstallConfig) string {

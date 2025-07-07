@@ -846,9 +846,7 @@ type ScaffoldResult struct {
 	Type           string   `json:"type"`
 }
 
-type GenerateResult struct {
-	GeneratedFiles []string `json:"generated_files"`
-}
+// GenerateResult type moved to types.go
 
 type ClearResult struct {
 	ClearedCount int `json:"cleared_count"`
@@ -1190,11 +1188,4 @@ func outputSessionsAsJSON(sessions []*Session) error {
 	return nil
 }
 
-func outputTokensAsJSON(tokens []*Token) error {
-	data, err := json.MarshalIndent(tokens, "", "  ")
-	if err != nil {
-		return err
-	}
-	fmt.Println(string(data))
-	return nil
-}
+// outputTokensAsJSON function moved to utils.go

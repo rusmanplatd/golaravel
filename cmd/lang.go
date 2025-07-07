@@ -136,7 +136,7 @@ func runLangPublish(cmd *cobra.Command, args []string) error {
 
 		for _, langFile := range pkg.LanguageFiles {
 			// Filter by locale if specified
-			if len(locales) > 0 && !contains(locales, langFile.Locale) {
+			if len(locales) > 0 && !containsSlice(locales, langFile.Locale) {
 				continue
 			}
 
@@ -528,7 +528,7 @@ func loadLanguageFiles(langDir string, locales []string) (map[string]map[string]
 		locale := entry.Name()
 
 		// Filter by specified locales
-		if len(locales) > 0 && !contains(locales, locale) {
+		if len(locales) > 0 && !containsSlice(locales, locale) {
 			continue
 		}
 
@@ -800,14 +800,7 @@ func generateLanguageStats(langData map[string]map[string]interface{}) LanguageS
 	return stats
 }
 
-func outputStatsAsJSON(stats LanguageStats) error {
-	jsonData, err := json.MarshalIndent(stats, "", "  ")
-	if err != nil {
-		return err
-	}
-	fmt.Println(string(jsonData))
-	return nil
-}
+// outputStatsAsJSON function moved to utils.go
 
 func outputStatsAsCSV(stats LanguageStats) error {
 	fmt.Println("Locale,KeyCount,Coverage,MissingKeys,ExtraKeys")
@@ -862,11 +855,4 @@ func getLocaleNames(langData map[string]map[string]interface{}) []string {
 	return locales
 }
 
-func contains(slice []string, item string) bool {
-	for _, s := range slice {
-		if s == item {
-			return true
-		}
-	}
-	return false
-}
+// contains function moved to utils.go

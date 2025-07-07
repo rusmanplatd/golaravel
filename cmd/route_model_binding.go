@@ -357,8 +357,10 @@ func runRouteModelBindingGenerate(cmd *cobra.Command, args []string) error {
 
 	printSuccess(fmt.Sprintf("Generated %d route model bindings", generateResult.GeneratedCount))
 	if verbose {
-		for _, binding := range generateResult.GeneratedBindings {
-			printInfo(fmt.Sprintf("  Generated: %s -> %s", binding.Parameter, binding.Model))
+		if bindings, ok := generateResult.GeneratedBindings.([]*RouteModelBindingConfig); ok {
+			for _, binding := range bindings {
+				printInfo(fmt.Sprintf("  Generated: %s -> %s", binding.Parameter, binding.Model))
+			}
 		}
 	}
 
@@ -823,29 +825,7 @@ type GenerateBindingsConfig struct {
 	Implicit   bool   `json:"implicit"`
 }
 
-type GenerateResult struct {
-	GeneratedCount    int                        `json:"generated_count"`
-	GeneratedBindings []*RouteModelBindingConfig `json:"generated_bindings"`
-}
-
-type ValidationResult struct {
-	Parameter string   `json:"parameter"`
-	Valid     bool     `json:"valid"`
-	Errors    []string `json:"errors"`
-	Warnings  []string `json:"warnings"`
-}
-
-type FixResult struct {
-	Parameter string   `json:"parameter"`
-	Fixed     bool     `json:"fixed"`
-	Issues    []string `json:"issues"`
-}
-
-type ModelInfo struct {
-	Name           string `json:"name"`
-	FullName       string `json:"full_name"`
-	HasSoftDeletes bool   `json:"has_soft_deletes"`
-}
+// GenerateResult, ValidationResult, FixResult, and ModelInfo types moved to types.go
 
 type BenchmarkResult struct {
 	Iterations    int           `json:"iterations"`

@@ -660,20 +660,7 @@ type PackageInfo struct {
 	Metadata     map[string]interface{} `json:"metadata"`
 }
 
-// ValidationResult represents package validation results
-type ValidationResult struct {
-	PackageName string   `json:"package_name"`
-	Valid       bool     `json:"valid"`
-	Errors      []string `json:"errors"`
-	Warnings    []string `json:"warnings"`
-}
-
-// FixResult represents the result of fixing validation issues
-type FixResult struct {
-	PackageName string   `json:"package_name"`
-	Fixed       bool     `json:"fixed"`
-	Issues      []string `json:"issues"`
-}
+// ValidationResult and FixResult types moved to types.go
 
 // InstallPackage installs a package
 func (pm *PackageManager) InstallPackage(config PackageInstallConfig) (*Package, error) {

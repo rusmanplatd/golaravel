@@ -335,46 +335,7 @@ func runModelStats(cmd *cobra.Command, args []string) error {
 	}
 }
 
-// Model information structures
-type ModelInfo struct {
-	Name          string              `json:"name"`
-	Package       string              `json:"package"`
-	TableName     string              `json:"table_name"`
-	PrimaryKey    string              `json:"primary_key"`
-	Attributes    []ModelAttribute    `json:"attributes"`
-	Relationships []ModelRelationship `json:"relationships"`
-	Methods       []string            `json:"methods"`
-	IsPrunable    bool                `json:"is_prunable"`
-	PruneAfter    string              `json:"prune_after,omitempty"`
-	SoftDeletes   bool                `json:"soft_deletes"`
-	Timestamps    bool                `json:"timestamps"`
-	DatabaseInfo  *ModelDatabaseInfo  `json:"database_info,omitempty"`
-}
-
-type ModelAttribute struct {
-	Name     string `json:"name"`
-	Type     string `json:"type"`
-	Nullable bool   `json:"nullable"`
-	Default  string `json:"default,omitempty"`
-	Fillable bool   `json:"fillable"`
-	Hidden   bool   `json:"hidden"`
-	Cast     string `json:"cast,omitempty"`
-}
-
-type ModelRelationship struct {
-	Name         string `json:"name"`
-	Type         string `json:"type"` // hasOne, hasMany, belongsTo, belongsToMany
-	RelatedModel string `json:"related_model"`
-	ForeignKey   string `json:"foreign_key,omitempty"`
-	LocalKey     string `json:"local_key,omitempty"`
-}
-
-type ModelDatabaseInfo struct {
-	RowCount    int64  `json:"row_count"`
-	TableSize   string `json:"table_size"`
-	IndexCount  int    `json:"index_count"`
-	LastUpdated string `json:"last_updated"`
-}
+// ModelInfo, ModelAttribute, ModelRelationship, and ModelDatabaseInfo types moved to types.go
 
 type ModelStats struct {
 	TotalModels int                    `json:"total_models"`
