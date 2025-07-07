@@ -1,5 +1,5 @@
 -- Create permissions table
-CREATE TABLE IF NOT EXISTS permissions (
+CREATE TABLE permissions (
     id CHAR(26) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     guard_name VARCHAR(255) DEFAULT 'web' NOT NULL,
@@ -16,13 +16,13 @@ CREATE TABLE IF NOT EXISTS permissions (
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_permissions_name ON permissions(name);
-CREATE INDEX IF NOT EXISTS idx_permissions_guard_name ON permissions(guard_name);
-CREATE INDEX IF NOT EXISTS idx_permissions_created_at ON permissions(created_at);
-CREATE INDEX IF NOT EXISTS idx_permissions_deleted_at ON permissions(deleted_at);
+CREATE INDEX idx_permissions_name ON permissions(name);
+CREATE INDEX idx_permissions_guard_name ON permissions(guard_name);
+CREATE INDEX idx_permissions_created_at ON permissions(created_at);
+CREATE INDEX idx_permissions_deleted_at ON permissions(deleted_at);
 
 -- Create composite indexes for common queries
-CREATE INDEX IF NOT EXISTS idx_permissions_name_guard ON permissions(name, guard_name);
+CREATE INDEX idx_permissions_name_guard ON permissions(name, guard_name);
 
 -- Add comments
 COMMENT ON TABLE permissions IS 'System permissions for fine-grained access control';

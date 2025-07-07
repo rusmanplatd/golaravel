@@ -1,5 +1,5 @@
 -- Create roles table
-CREATE TABLE IF NOT EXISTS roles (
+CREATE TABLE roles (
     id CHAR(26) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     guard_name VARCHAR(255) DEFAULT 'web' NOT NULL,
@@ -19,17 +19,17 @@ CREATE TABLE IF NOT EXISTS roles (
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_roles_name ON roles(name);
-CREATE INDEX IF NOT EXISTS idx_roles_guard_name ON roles(guard_name);
-CREATE INDEX IF NOT EXISTS idx_roles_parent_id ON roles(parent_id);
-CREATE INDEX IF NOT EXISTS idx_roles_level ON roles(level);
-CREATE INDEX IF NOT EXISTS idx_roles_path ON roles(path);
-CREATE INDEX IF NOT EXISTS idx_roles_created_at ON roles(created_at);
-CREATE INDEX IF NOT EXISTS idx_roles_deleted_at ON roles(deleted_at);
+CREATE INDEX idx_roles_name ON roles(name);
+CREATE INDEX idx_roles_guard_name ON roles(guard_name);
+CREATE INDEX idx_roles_parent_id ON roles(parent_id);
+CREATE INDEX idx_roles_level ON roles(level);
+CREATE INDEX idx_roles_path ON roles(path);
+CREATE INDEX idx_roles_created_at ON roles(created_at);
+CREATE INDEX idx_roles_deleted_at ON roles(deleted_at);
 
 -- Create composite indexes for common queries
-CREATE INDEX IF NOT EXISTS idx_roles_name_guard ON roles(name, guard_name);
-CREATE INDEX IF NOT EXISTS idx_roles_guard_level ON roles(guard_name, level);
+CREATE INDEX idx_roles_name_guard ON roles(name, guard_name);
+CREATE INDEX idx_roles_guard_level ON roles(guard_name, level);
 
 -- Add foreign key constraint for hierarchy
 ALTER TABLE roles ADD CONSTRAINT fk_roles_parent_id 

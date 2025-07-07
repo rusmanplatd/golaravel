@@ -1,5 +1,5 @@
 -- Create password reset tokens table
-CREATE TABLE IF NOT EXISTS password_reset_tokens (
+CREATE TABLE password_reset_tokens (
     id CHAR(26) PRIMARY KEY,
     email VARCHAR(255) NOT NULL,
     token VARCHAR(255) UNIQUE NOT NULL,
@@ -18,15 +18,15 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_email ON password_reset_tokens(email);
-CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_token ON password_reset_tokens(token);
-CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
-CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires_at ON password_reset_tokens(expires_at);
-CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_deleted_at ON password_reset_tokens(deleted_at);
+CREATE INDEX idx_password_reset_tokens_email ON password_reset_tokens(email);
+CREATE INDEX idx_password_reset_tokens_token ON password_reset_tokens(token);
+CREATE INDEX idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
+CREATE INDEX idx_password_reset_tokens_expires_at ON password_reset_tokens(expires_at);
+CREATE INDEX idx_password_reset_tokens_deleted_at ON password_reset_tokens(deleted_at);
 
 -- Create composite indexes for common queries
-CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_email_used ON password_reset_tokens(email, is_used);
-CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_token_expires ON password_reset_tokens(token, expires_at);
+CREATE INDEX idx_password_reset_tokens_email_used ON password_reset_tokens(email, is_used);
+CREATE INDEX idx_password_reset_tokens_token_expires ON password_reset_tokens(token, expires_at);
 
 -- Add comments
 COMMENT ON TABLE password_reset_tokens IS 'Password reset tokens for user authentication';

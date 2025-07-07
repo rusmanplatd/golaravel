@@ -6,6 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/joho/godotenv"
 	"github.com/rusman-plat-d/golaravel/config"
 	"github.com/rusman-plat-d/golaravel/internal/container"
 	"github.com/rusman-plat-d/golaravel/internal/database"
@@ -33,6 +34,12 @@ type ServiceProvider interface {
 
 // NewApplication creates a new application instance
 func NewApplication() (*Application, error) {
+	// Load .env file first to ensure environment variables are available
+	if err := loadEnvFile(); err != nil {
+		// Log the error but don't fail - .env file might not exist
+		fmt.Printf("Warning: Could not load .env file: %v\n", err)
+	}
+
 	// Load configuration
 	cfg, err := config.LoadConfig()
 	if err != nil {
@@ -452,4 +459,13 @@ func (a *Application) setupRouteMiddleware() {
 			}
 		}
 	}
+}
+
+// loadEnvFile loads the .env file
+func loadEnvFile() error {
+	// Load .env file
+	if err := godotenv.Load(); err != nil {
+		return fmt.Errorf("failed to load .env file: %w", err)
+	}
+	return nil
 }

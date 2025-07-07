@@ -1,5 +1,5 @@
 -- Create users table
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE users (
     id CHAR(26) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
@@ -18,16 +18,16 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-CREATE INDEX IF NOT EXISTS idx_users_is_active ON users(is_active);
-CREATE INDEX IF NOT EXISTS idx_users_email_verified_at ON users(email_verified_at);
-CREATE INDEX IF NOT EXISTS idx_users_last_login_at ON users(last_login_at);
-CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at);
-CREATE INDEX IF NOT EXISTS idx_users_deleted_at ON users(deleted_at);
+CREATE INDEX idx_users_email ON users(email);
+CREATE INDEX idx_users_is_active ON users(is_active);
+CREATE INDEX idx_users_email_verified_at ON users(email_verified_at);
+CREATE INDEX idx_users_last_login_at ON users(last_login_at);
+CREATE INDEX idx_users_created_at ON users(created_at);
+CREATE INDEX idx_users_deleted_at ON users(deleted_at);
 
 -- Create composite indexes for common queries
-CREATE INDEX IF NOT EXISTS idx_users_email_active ON users(email, is_active);
-CREATE INDEX IF NOT EXISTS idx_users_active_verified ON users(is_active, email_verified_at);
+CREATE INDEX idx_users_email_active ON users(email, is_active);
+CREATE INDEX idx_users_active_verified ON users(is_active, email_verified_at);
 
 -- Add comments
 COMMENT ON TABLE users IS 'System users with authentication and profile information';

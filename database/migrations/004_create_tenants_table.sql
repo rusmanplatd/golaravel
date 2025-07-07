@@ -1,5 +1,5 @@
 -- Create tenants table
-CREATE TABLE IF NOT EXISTS tenants (
+CREATE TABLE tenants (
     id CHAR(26) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     slug VARCHAR(255) UNIQUE NOT NULL,
@@ -18,13 +18,13 @@ CREATE TABLE IF NOT EXISTS tenants (
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_tenants_name ON tenants(name);
-CREATE INDEX IF NOT EXISTS idx_tenants_slug ON tenants(slug);
-CREATE INDEX IF NOT EXISTS idx_tenants_domain ON tenants(domain);
-CREATE INDEX IF NOT EXISTS idx_tenants_is_active ON tenants(is_active);
-CREATE INDEX IF NOT EXISTS idx_tenants_expires_at ON tenants(expires_at);
-CREATE INDEX IF NOT EXISTS idx_tenants_created_at ON tenants(created_at);
-CREATE INDEX IF NOT EXISTS idx_tenants_deleted_at ON tenants(deleted_at);
+CREATE INDEX idx_tenants_name ON tenants(name);
+CREATE INDEX idx_tenants_slug ON tenants(slug);
+CREATE INDEX idx_tenants_domain ON tenants(domain);
+CREATE INDEX idx_tenants_is_active ON tenants(is_active);
+CREATE INDEX idx_tenants_expires_at ON tenants(expires_at);
+CREATE INDEX idx_tenants_created_at ON tenants(created_at);
+CREATE INDEX idx_tenants_deleted_at ON tenants(deleted_at);
 
 -- Add comments
 COMMENT ON TABLE tenants IS 'Multi-tenant organizations/companies';

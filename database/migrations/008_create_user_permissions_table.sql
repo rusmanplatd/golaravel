@@ -1,5 +1,5 @@
 -- Create user_permissions table for direct user permissions
-CREATE TABLE IF NOT EXISTS user_permissions (
+CREATE TABLE user_permissions (
     user_id CHAR(26) NOT NULL,
     permission_id CHAR(26) NOT NULL,
     team_id CHAR(26) NULL,
@@ -12,12 +12,12 @@ CREATE TABLE IF NOT EXISTS user_permissions (
 
 -- Create unique constraint to prevent duplicate user-permission assignments
 -- This handles both cases: with team_id and without team_id (NULL)
-CREATE UNIQUE INDEX IF NOT EXISTS idx_user_permissions_unique ON user_permissions(user_id, permission_id, team_id);
+CREATE UNIQUE INDEX idx_user_permissions_unique ON user_permissions(user_id, permission_id, team_id);
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_user_permissions_user_id ON user_permissions(user_id);
-CREATE INDEX IF NOT EXISTS idx_user_permissions_permission_id ON user_permissions(permission_id);
-CREATE INDEX IF NOT EXISTS idx_user_permissions_team_id ON user_permissions(team_id);
+CREATE INDEX idx_user_permissions_user_id ON user_permissions(user_id);
+CREATE INDEX idx_user_permissions_permission_id ON user_permissions(permission_id);
+CREATE INDEX idx_user_permissions_team_id ON user_permissions(team_id);
 
 -- Add comments
 COMMENT ON TABLE user_permissions IS 'Direct user permissions with optional tenant scoping';

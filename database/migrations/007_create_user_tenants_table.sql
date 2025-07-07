@@ -1,5 +1,5 @@
 -- Create user_tenants junction table
-CREATE TABLE IF NOT EXISTS user_tenants (
+CREATE TABLE user_tenants (
     user_id CHAR(26) NOT NULL,
     tenant_id CHAR(26) NOT NULL,
     role VARCHAR(50) DEFAULT 'member' NOT NULL,
@@ -15,18 +15,18 @@ CREATE TABLE IF NOT EXISTS user_tenants (
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_user_tenants_user_id ON user_tenants(user_id);
-CREATE INDEX IF NOT EXISTS idx_user_tenants_tenant_id ON user_tenants(tenant_id);
-CREATE INDEX IF NOT EXISTS idx_user_tenants_role ON user_tenants(role);
-CREATE INDEX IF NOT EXISTS idx_user_tenants_is_active ON user_tenants(is_active);
-CREATE INDEX IF NOT EXISTS idx_user_tenants_joined_at ON user_tenants(joined_at);
-CREATE INDEX IF NOT EXISTS idx_user_tenants_created_at ON user_tenants(created_at);
+CREATE INDEX idx_user_tenants_user_id ON user_tenants(user_id);
+CREATE INDEX idx_user_tenants_tenant_id ON user_tenants(tenant_id);
+CREATE INDEX idx_user_tenants_role ON user_tenants(role);
+CREATE INDEX idx_user_tenants_is_active ON user_tenants(is_active);
+CREATE INDEX idx_user_tenants_joined_at ON user_tenants(joined_at);
+CREATE INDEX idx_user_tenants_created_at ON user_tenants(created_at);
 
 -- Create composite indexes for common queries
-CREATE INDEX IF NOT EXISTS idx_user_tenants_user_active ON user_tenants(user_id, is_active);
-CREATE INDEX IF NOT EXISTS idx_user_tenants_tenant_active ON user_tenants(tenant_id, is_active);
-CREATE INDEX IF NOT EXISTS idx_user_tenants_user_role ON user_tenants(user_id, role);
-CREATE INDEX IF NOT EXISTS idx_user_tenants_tenant_role ON user_tenants(tenant_id, role);
+CREATE INDEX idx_user_tenants_user_active ON user_tenants(user_id, is_active);
+CREATE INDEX idx_user_tenants_tenant_active ON user_tenants(tenant_id, is_active);
+CREATE INDEX idx_user_tenants_user_role ON user_tenants(user_id, role);
+CREATE INDEX idx_user_tenants_tenant_role ON user_tenants(tenant_id, role);
 
 -- Add comments
 COMMENT ON TABLE user_tenants IS 'Many-to-many relationship between users and tenants';
