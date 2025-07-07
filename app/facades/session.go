@@ -2,6 +2,9 @@ package facades
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rusman-plat-d/golaravel/internal/container"
@@ -53,7 +56,7 @@ func (f *SessionFacade) getSessionFromContext(c *gin.Context) *session.Session {
 func SessionStart(c *gin.Context) error {
 	manager := Session.getSessionManager()
 	if manager == nil {
-		return nil // Return nil instead of undefined error
+		return fmt.Errorf("session manager not available")
 	}
 
 	sess, err := manager.StartSession(context.Background(), c)
@@ -66,13 +69,20 @@ func SessionStart(c *gin.Context) error {
 }
 
 // SessionGet retrieves a value from the session
-func SessionGet(c *gin.Context, key string) interface{} {
+func SessionGet(c *gin.Context, key string, defaultValue ...interface{}) interface{} {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
 		return nil
 	}
 
-	return sess.Get(key)
+	value := sess.Get(key)
+	if value == nil && len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return value
 }
 
 // SessionGetString retrieves a string value from the session
@@ -85,7 +95,11 @@ func SessionGetString(c *gin.Context, key string, defaultValue ...string) string
 		return ""
 	}
 
-	return sess.GetString(key)
+	value := sess.GetString(key)
+	if value == "" && len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return value
 }
 
 // SessionGetInt retrieves an integer value from the session
@@ -98,7 +112,11 @@ func SessionGetInt(c *gin.Context, key string, defaultValue ...int) int {
 		return 0
 	}
 
-	return sess.GetInt(key)
+	value := sess.GetInt(key)
+	if value == 0 && len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return value
 }
 
 // SessionGetBool retrieves a boolean value from the session
@@ -111,14 +129,35 @@ func SessionGetBool(c *gin.Context, key string, defaultValue ...bool) bool {
 		return false
 	}
 
-	return sess.GetBool(key)
+	value := sess.GetBool(key)
+	if !value && len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return value
+}
+
+// SessionGetFloat retrieves a float64 value from the session
+func SessionGetFloat(c *gin.Context, key string, defaultValue ...float64) float64 {
+	sess := Session.getSessionFromContext(c)
+	if sess == nil {
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return 0.0
+	}
+
+	value := sess.GetFloat(key)
+	if value == 0.0 && len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return value
 }
 
 // SessionPut stores a value in the session
 func SessionPut(c *gin.Context, key string, value interface{}) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil // Return nil instead of undefined error
+		return fmt.Errorf("session not available")
 	}
 
 	sess.Put(key, value)
@@ -129,7 +168,7 @@ func SessionPut(c *gin.Context, key string, value interface{}) error {
 func SessionPush(c *gin.Context, key string, value interface{}) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil // Return nil instead of undefined error
+		return fmt.Errorf("session not available")
 	}
 
 	// Get existing array or create new one
@@ -193,7 +232,7 @@ func SessionMissing(c *gin.Context, keys ...string) bool {
 func SessionForget(c *gin.Context, keys ...string) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil // Return nil instead of undefined error
+		return fmt.Errorf("session not available")
 	}
 
 	sess.Forget(keys...)
@@ -204,7 +243,7 @@ func SessionForget(c *gin.Context, keys ...string) error {
 func SessionFlush(c *gin.Context) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil // Return nil instead of undefined error
+		return fmt.Errorf("session not available")
 	}
 
 	sess.Flush()
@@ -215,7 +254,7 @@ func SessionFlush(c *gin.Context) error {
 func SessionRegenerate(c *gin.Context, destroy ...bool) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil // Return nil instead of undefined error
+		return fmt.Errorf("session not available")
 	}
 
 	destroyOld := false
@@ -230,7 +269,7 @@ func SessionRegenerate(c *gin.Context, destroy ...bool) error {
 func SessionInvalidate(c *gin.Context) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil // Return nil instead of undefined error
+		return fmt.Errorf("session not available")
 	}
 
 	return sess.Destroy(context.Background())
@@ -245,7 +284,7 @@ func SessionMigrate(c *gin.Context, destroy ...bool) error {
 func SessionSave(c *gin.Context) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil // Return nil instead of undefined error
+		return fmt.Errorf("session not available")
 	}
 
 	return sess.Save(context.Background(), c)
@@ -261,21 +300,34 @@ func SessionGetId(c *gin.Context) string {
 	return sess.ID()
 }
 
-// SessionSetId sets the session ID (not supported in current implementation)
+// SessionSetId sets the session ID
 func SessionSetId(c *gin.Context, id string) error {
-	// Not supported in current session implementation
-	return nil
+	sess := Session.getSessionFromContext(c)
+	if sess == nil {
+		return fmt.Errorf("session not available")
+	}
+
+	return sess.SetID(id)
 }
 
-// SessionGetName returns the session name (not supported in current implementation)
+// SessionGetName returns the session name
 func SessionGetName(c *gin.Context) string {
-	// Not supported in current session implementation
-	return "golaravel_session"
+	manager := Session.getSessionManager()
+	if manager == nil {
+		return "golaravel_session"
+	}
+
+	return manager.GetName()
 }
 
-// SessionSetName sets the session name (not supported in current implementation)
+// SessionSetName sets the session name
 func SessionSetName(c *gin.Context, name string) error {
-	// Not supported in current session implementation
+	manager := Session.getSessionManager()
+	if manager == nil {
+		return fmt.Errorf("session manager not available")
+	}
+
+	manager.SetName(name)
 	return nil
 }
 
@@ -353,7 +405,7 @@ func SessionPull(c *gin.Context, key string, defaultValue ...interface{}) interf
 func SessionIncrement(c *gin.Context, key string, amount ...int) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
 	increment := 1
@@ -370,7 +422,7 @@ func SessionIncrement(c *gin.Context, key string, amount ...int) error {
 func SessionDecrement(c *gin.Context, key string, amount ...int) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
 	decrement := 1
@@ -383,11 +435,13 @@ func SessionDecrement(c *gin.Context, key string, amount ...int) error {
 	return nil
 }
 
+// Flash Messages
+
 // SessionFlash stores a flash message
 func SessionFlash(c *gin.Context, key string, message interface{}) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
 	sess.Flash(key, message)
@@ -398,11 +452,10 @@ func SessionFlash(c *gin.Context, key string, message interface{}) error {
 func SessionFlashNow(c *gin.Context, key string, message interface{}) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
-	// Store in current session data instead of flash
-	sess.Put(key, message)
+	sess.FlashNow(key, message)
 	return nil
 }
 
@@ -410,7 +463,7 @@ func SessionFlashNow(c *gin.Context, key string, message interface{}) error {
 func SessionReflash(c *gin.Context) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
 	sess.Reflash()
@@ -421,7 +474,7 @@ func SessionReflash(c *gin.Context) error {
 func SessionKeep(c *gin.Context, keys ...string) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
 	sess.KeepFlash(keys...)
@@ -435,17 +488,10 @@ func SessionGetFlashed(c *gin.Context) map[string]interface{} {
 		return make(map[string]interface{})
 	}
 
-	// Get all flash data
-	all := sess.All()
-	result := make(map[string]interface{})
-
-	for k, v := range all {
-		if len(k) > 7 && k[:7] == "_flash." {
-			result[k[7:]] = v
-		}
-	}
-	return result
+	return sess.GetFlashData()
 }
+
+// Input Flashing
 
 // SessionGetOldInput returns old input data
 func SessionGetOldInput(c *gin.Context, key ...string) interface{} {
@@ -465,7 +511,7 @@ func SessionGetOldInput(c *gin.Context, key ...string) interface{} {
 func SessionFlashInput(c *gin.Context, input map[string]interface{}) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
 	sess.Flash("_old_input", input)
@@ -476,10 +522,10 @@ func SessionFlashInput(c *gin.Context, input map[string]interface{}) error {
 func SessionFlashOnly(c *gin.Context, keys ...string) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
-	// Get request data (this is a simplified implementation)
+	// Get request data
 	input := make(map[string]interface{})
 	for _, key := range keys {
 		if value := c.PostForm(key); value != "" {
@@ -495,10 +541,10 @@ func SessionFlashOnly(c *gin.Context, keys ...string) error {
 func SessionFlashExcept(c *gin.Context, keys ...string) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
-	// Get all form data (this is a simplified implementation)
+	// Get all form data
 	input := make(map[string]interface{})
 	c.Request.ParseForm()
 
@@ -519,6 +565,8 @@ func SessionFlashExcept(c *gin.Context, keys ...string) error {
 	return nil
 }
 
+// Security
+
 // SessionToken returns the CSRF token
 func SessionToken(c *gin.Context) string {
 	sess := Session.getSessionFromContext(c)
@@ -526,21 +574,36 @@ func SessionToken(c *gin.Context) string {
 		return ""
 	}
 
-	return sess.GetString("_token")
+	token := sess.GetString("_token")
+	if token == "" {
+		// Generate new token
+		token = generateCSRFToken()
+		sess.Put("_token", token)
+	}
+
+	return token
 }
 
 // SessionRegenerateToken regenerates the CSRF token
 func SessionRegenerateToken(c *gin.Context) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
-	// Generate a simple token (in production, use a proper CSRF token generator)
-	token := "csrf_token_" + sess.ID()
+	token := generateCSRFToken()
 	sess.Put("_token", token)
 	return nil
 }
+
+// generateCSRFToken generates a secure CSRF token
+func generateCSRFToken() string {
+	bytes := make([]byte, 32)
+	rand.Read(bytes)
+	return hex.EncodeToString(bytes)
+}
+
+// URL Handling
 
 // SessionPreviousUrl returns the previous URL
 func SessionPreviousUrl(c *gin.Context) string {
@@ -556,81 +619,79 @@ func SessionPreviousUrl(c *gin.Context) string {
 func SessionSetPreviousUrl(c *gin.Context, url string) error {
 	sess := Session.getSessionFromContext(c)
 	if sess == nil {
-		return nil
+		return fmt.Errorf("session not available")
 	}
 
 	sess.Put("_previous_url", url)
 	return nil
 }
 
-// Convenience methods for common flash messages
+// SessionGetIntendedUrl returns the intended URL
+func SessionGetIntendedUrl(c *gin.Context, defaultUrl ...string) string {
+	sess := Session.getSessionFromContext(c)
+	if sess == nil {
+		if len(defaultUrl) > 0 {
+			return defaultUrl[0]
+		}
+		return "/"
+	}
 
-// SessionWithErrors flashes error messages
-func SessionWithErrors(c *gin.Context, errors map[string][]string) error {
-	return SessionFlash(c, "errors", errors)
+	url := sess.GetString("_intended_url")
+	if url == "" && len(defaultUrl) > 0 {
+		return defaultUrl[0]
+	}
+	return url
 }
 
-// SessionWithMessage flashes a general message
-func SessionWithMessage(c *gin.Context, message string) error {
-	return SessionFlash(c, "message", message)
+// SessionSetIntendedUrl sets the intended URL
+func SessionSetIntendedUrl(c *gin.Context, url string) error {
+	sess := Session.getSessionFromContext(c)
+	if sess == nil {
+		return fmt.Errorf("session not available")
+	}
+
+	sess.Put("_intended_url", url)
+	return nil
 }
 
-// SessionWithSuccess flashes a success message
-func SessionWithSuccess(c *gin.Context, message string) error {
+// Flash Message Helpers
+
+// SessionSuccess stores a success flash message
+func SessionSuccess(c *gin.Context, message string) error {
 	return SessionFlash(c, "success", message)
 }
 
-// SessionWithError flashes an error message
-func SessionWithError(c *gin.Context, message string) error {
+// SessionError stores an error flash message
+func SessionError(c *gin.Context, message string) error {
 	return SessionFlash(c, "error", message)
 }
 
-// SessionWithWarning flashes a warning message
-func SessionWithWarning(c *gin.Context, message string) error {
+// SessionWarning stores a warning flash message
+func SessionWarning(c *gin.Context, message string) error {
 	return SessionFlash(c, "warning", message)
 }
 
-// SessionWithInfo flashes an info message
-func SessionWithInfo(c *gin.Context, message string) error {
+// SessionInfo stores an info flash message
+func SessionInfo(c *gin.Context, message string) error {
 	return SessionFlash(c, "info", message)
 }
 
-// SessionGetErrors returns error messages
-func SessionGetErrors(c *gin.Context) map[string][]string {
-	sess := Session.getSessionFromContext(c)
-	if sess == nil {
-		return make(map[string][]string)
-	}
-
-	if errors := sess.GetFlash("errors"); errors != nil {
-		if errMap, ok := errors.(map[string][]string); ok {
-			return errMap
-		}
-	}
-	return make(map[string][]string)
-}
-
-// SessionGetMessage returns a general message
-func SessionGetMessage(c *gin.Context) string {
-	return SessionGetFlashString(c, "message")
-}
-
-// SessionGetSuccess returns a success message
+// SessionGetSuccess retrieves a success flash message
 func SessionGetSuccess(c *gin.Context) string {
 	return SessionGetFlashString(c, "success")
 }
 
-// SessionGetError returns an error message
+// SessionGetError retrieves an error flash message
 func SessionGetError(c *gin.Context) string {
 	return SessionGetFlashString(c, "error")
 }
 
-// SessionGetWarning returns a warning message
+// SessionGetWarning retrieves a warning flash message
 func SessionGetWarning(c *gin.Context) string {
 	return SessionGetFlashString(c, "warning")
 }
 
-// SessionGetInfo returns an info message
+// SessionGetInfo retrieves an info flash message
 func SessionGetInfo(c *gin.Context) string {
 	return SessionGetFlashString(c, "info")
 }
@@ -643,4 +704,32 @@ func SessionGetFlashString(c *gin.Context, key string) string {
 	}
 
 	return sess.GetFlashString(key)
+}
+
+// Session Configuration
+
+// SessionIsStarted checks if the session is started
+func SessionIsStarted(c *gin.Context) bool {
+	sess := Session.getSessionFromContext(c)
+	return sess != nil && sess.IsStarted()
+}
+
+// SessionGetHandler returns the session handler name
+func SessionGetHandler(c *gin.Context) string {
+	manager := Session.getSessionManager()
+	if manager == nil {
+		return "unknown"
+	}
+
+	return manager.GetHandler()
+}
+
+// SessionGetConfig returns session configuration
+func SessionGetConfig(c *gin.Context) map[string]interface{} {
+	manager := Session.getSessionManager()
+	if manager == nil {
+		return make(map[string]interface{})
+	}
+
+	return manager.GetConfig()
 }

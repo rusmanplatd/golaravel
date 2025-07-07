@@ -198,39 +198,23 @@ func CacheStore(name string) cache.Cache {
 }
 
 // CacheAdd stores a value only if the key doesn't exist
-func CacheAdd(key string, value interface{}, ttl time.Duration) error {
-	if CacheHas(key) {
-		return nil // Key already exists
-	}
-	return CachePut(key, value, ttl)
+func CacheAdd(key string, value interface{}, ttl time.Duration) (bool, error) {
+	return Cache.getCache().Add(context.Background(), key, value, ttl)
 }
 
 // CacheAddWithContext stores a value only if the key doesn't exist with context
-func CacheAddWithContext(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
-	if CacheHasWithContext(ctx, key) {
-		return nil // Key already exists
-	}
-	return CachePutWithContext(ctx, key, value, ttl)
+func CacheAddWithContext(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	return Cache.getCache().Add(ctx, key, value, ttl)
 }
 
 // CachePull retrieves and removes a value from the cache
 func CachePull(key string) (interface{}, error) {
-	value, err := CacheGet(key)
-	if err != nil {
-		return nil, err
-	}
-	CacheForget(key)
-	return value, nil
+	return Cache.getCache().Pull(context.Background(), key)
 }
 
 // CachePullWithContext retrieves and removes a value from the cache with context
 func CachePullWithContext(ctx context.Context, key string) (interface{}, error) {
-	value, err := CacheGetWithContext(ctx, key)
-	if err != nil {
-		return nil, err
-	}
-	CacheForgetWithContext(ctx, key)
-	return value, nil
+	return Cache.getCache().Pull(ctx, key)
 }
 
 // CacheLock creates a cache-based lock
@@ -390,4 +374,177 @@ func (t *CacheThrottleInstance) Clear() error {
 	}
 
 	return t.cache.Delete(ctx, t.key)
+}
+
+// CacheMissing checks if a key is missing from the cache
+func CacheMissing(key string) bool {
+	return Cache.getCache().Missing(context.Background(), key)
+}
+
+// CacheMissingWithContext checks if a key is missing from the cache with context
+func CacheMissingWithContext(ctx context.Context, key string) bool {
+	return Cache.getCache().Missing(ctx, key)
+}
+
+// CacheGetOrSet gets a value or sets it if missing
+func CacheGetOrSet(key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	return Cache.getCache().GetOrSet(context.Background(), key, value, ttl)
+}
+
+// CacheGetOrSetWithContext gets a value or sets it if missing with context
+func CacheGetOrSetWithContext(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	return Cache.getCache().GetOrSet(ctx, key, value, ttl)
+}
+
+// CacheLock creates a cache lock
+func CacheLock(key string, ttl time.Duration) (cache.Lock, error) {
+	return Cache.getCache().Lock(context.Background(), key, ttl)
+}
+
+// CacheLockWithContext creates a cache lock with context
+func CacheLockWithContext(ctx context.Context, key string, ttl time.Duration) (cache.Lock, error) {
+	return Cache.getCache().Lock(ctx, key, ttl)
+}
+
+// Cache Statistics and Management
+
+// CacheGetStats returns cache statistics
+func CacheGetStats() map[string]interface{} {
+	return Cache.getCache().GetStats()
+}
+
+// CacheGetPrefix returns the cache prefix
+func CacheGetPrefix() string {
+	return Cache.getCache().GetPrefix()
+}
+
+// Remember with callback function variations
+
+// CacheRemember gets or sets a value using a callback
+func CacheRemember(key string, ttl time.Duration, callback func() (interface{}, error)) (interface{}, error) {
+	return Cache.getCache().Remember(context.Background(), key, ttl, callback)
+}
+
+// CacheRememberWithContext gets or sets a value using a callback with context
+func CacheRememberWithContext(ctx context.Context, key string, ttl time.Duration, callback func() (interface{}, error)) (interface{}, error) {
+	return Cache.getCache().Remember(ctx, key, ttl, callback)
+}
+
+// Convenience methods for common operations
+
+// CacheGetString retrieves a string value from cache
+func CacheGetString(key string, defaultValue ...string) string {
+	value, err := CacheGet(key)
+	if err != nil || value == nil {
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return ""
+	}
+
+	if str, ok := value.(string); ok {
+		return str
+	}
+
+	if len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return ""
+}
+
+// CacheGetInt retrieves an integer value from cache
+func CacheGetInt(key string, defaultValue ...int) int {
+	value, err := CacheGet(key)
+	if err != nil || value == nil {
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return 0
+	}
+
+	if i, ok := value.(int); ok {
+		return i
+	}
+	if f, ok := value.(float64); ok {
+		return int(f)
+	}
+
+	if len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return 0
+}
+
+// CacheGetBool retrieves a boolean value from cache
+func CacheGetBool(key string, defaultValue ...bool) bool {
+	value, err := CacheGet(key)
+	if err != nil || value == nil {
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return false
+	}
+
+	if b, ok := value.(bool); ok {
+		return b
+	}
+
+	if len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return false
+}
+
+// CacheGetFloat retrieves a float64 value from cache
+func CacheGetFloat(key string, defaultValue ...float64) float64 {
+	value, err := CacheGet(key)
+	if err != nil || value == nil {
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return 0.0
+	}
+
+	if f, ok := value.(float64); ok {
+		return f
+	}
+	if i, ok := value.(int); ok {
+		return float64(i)
+	}
+
+	if len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return 0.0
+}
+
+// Atomic operations
+
+// CacheAtomicIncrement atomically increments a value
+func CacheAtomicIncrement(key string, amount int64) (int64, error) {
+	return Cache.getCache().Increment(context.Background(), key, amount)
+}
+
+// CacheAtomicDecrement atomically decrements a value
+func CacheAtomicDecrement(key string, amount int64) (int64, error) {
+	return Cache.getCache().Decrement(context.Background(), key, amount)
+}
+
+// Tagged cache operations
+
+// CacheTagged returns a tagged cache instance
+func CacheTagged(tags ...string) cache.TaggedCache {
+	return Cache.getCache().Tags(tags...)
+}
+
+// CacheFlushTags removes all values with the given tags
+func CacheFlushTags(tags ...string) error {
+	taggedCache := Cache.getCache().Tags(tags...)
+	return taggedCache.FlushTags(context.Background(), tags...)
+}
+
+// CacheFlushTagsWithContext removes all values with the given tags with context
+func CacheFlushTagsWithContext(ctx context.Context, tags ...string) error {
+	taggedCache := Cache.getCache().Tags(tags...)
+	return taggedCache.FlushTags(ctx, tags...)
 }

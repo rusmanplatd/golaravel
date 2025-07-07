@@ -477,37 +477,28 @@ func (c *DynamoDBCache) PutMany(ctx context.Context, items map[string]interface{
 		return nil
 	}
 
-	// Use default TTL if not specified
-	if ttl == 0 {
-		ttl = c.ttl
-	}
-
 	// DynamoDB BatchWriteItem has a limit of 25 items
 	batchSize := 25
-	itemSlice := make([]map[string]interface{}, 0, len(items))
-	keySlice := make([]string, 0, len(items))
-
-	for key, value := range items {
-		itemSlice = append(itemSlice, map[string]interface{}{key: value})
-		keySlice = append(keySlice, key)
-	}
-
-	for i := 0; i < len(itemSlice); i += batchSize {
-		end := i + batchSize
-		if end > len(itemSlice) {
-			end = len(itemSlice)
-		}
-
+	for i := 0; i < len(items); {
 		batchItems := make(map[string]interface{})
-		for j := i; j < end; j++ {
-			for k, v := range itemSlice[j] {
-				batchItems[k] = v
+		count := 0
+
+		// Create batch
+		for key, value := range items {
+			if count >= batchSize {
+				break
 			}
+			batchItems[key] = value
+			delete(items, key)
+			count++
 		}
 
+		// Process batch
 		if err := c.putBatch(ctx, batchItems, ttl); err != nil {
 			return err
 		}
+
+		i += count
 	}
 
 	return nil
@@ -704,18 +695,16 @@ func (t *TaggedDynamoDBCache) Tags(tags ...string) TaggedCache {
 // FlushTags removes all values with the given tags
 func (t *TaggedDynamoDBCache) FlushTags(ctx context.Context, tags ...string) error {
 	for _, tag := range tags {
-		tagPrefix := fmt.Sprintf("tag:%s:", tag)
-
 		// Scan for items with this tag prefix
 		input := &dynamodb.ScanInput{
 			TableName:        aws.String(t.cache.table),
-			FilterExpression: aws.String("begins_with(#key, :prefix)"),
+			FilterExpression: aws.String("begins_with(#key, :tag_prefix)"),
 			ExpressionAttributeNames: map[string]*string{
 				"#key": aws.String("key"),
 			},
 			ExpressionAttributeValues: map[string]*dynamodb.AttributeValue{
-				":prefix": {
-					S: aws.String(tagPrefix),
+				":tag_prefix": {
+					S: aws.String(fmt.Sprintf("tag:%s:", tag)),
 				},
 			},
 		}
@@ -742,7 +731,7 @@ func (t *TaggedDynamoDBCache) FlushTags(ctx context.Context, tags ...string) err
 					}
 				}
 
-				// Batch write (delete) items
+				// Batch delete items
 				if len(writeRequests) > 0 {
 					batchInput := &dynamodb.BatchWriteItemInput{
 						RequestItems: map[string][]*dynamodb.WriteRequest{
@@ -767,4 +756,196 @@ func (t *TaggedDynamoDBCache) FlushTags(ctx context.Context, tags ...string) err
 	}
 
 	return nil
+}
+
+// Add stores a value only if the key doesn't exist
+func (t *TaggedDynamoDBCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	taggedKey := t.buildTaggedKey(key)
+	return t.cache.Add(ctx, taggedKey, value, ttl)
+}
+
+// Pull retrieves and removes a value from the cache
+func (t *TaggedDynamoDBCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	taggedKey := t.buildTaggedKey(key)
+	return t.cache.Pull(ctx, taggedKey)
+}
+
+// Put stores a value in the cache (alias for Set)
+func (t *TaggedDynamoDBCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return t.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (t *TaggedDynamoDBCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return t.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (t *TaggedDynamoDBCache) Missing(ctx context.Context, key string) bool {
+	return !t.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (t *TaggedDynamoDBCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := t.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := t.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (t *TaggedDynamoDBCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("tagged_dynamodb_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(t, lockKey, owner, ttl), nil
+}
+
+// GetStats returns cache statistics
+func (t *TaggedDynamoDBCache) GetStats() map[string]interface{} {
+	stats := t.cache.GetStats()
+	stats["tags"] = t.tags
+	return stats
+}
+
+// GetPrefix returns the cache prefix
+func (t *TaggedDynamoDBCache) GetPrefix() string {
+	return t.cache.prefix
+}
+
+// GetTags returns the current tags
+func (t *TaggedDynamoDBCache) GetTags() []string {
+	return t.tags
+}
+
+// Add stores a value only if the key doesn't exist
+func (c *DynamoDBCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	fullKey := c.buildKey(key)
+
+	// Use default TTL if not specified
+	if ttl == 0 {
+		ttl = c.ttl
+	}
+
+	// Marshal value to JSON
+	data, err := json.Marshal(value)
+	if err != nil {
+		return false, fmt.Errorf("failed to marshal value: %w", err)
+	}
+
+	now := time.Now()
+	item := DynamoDBCacheItem{
+		Key:       fullKey,
+		Value:     string(data),
+		CreatedAt: now.Unix(),
+	}
+
+	if ttl > 0 {
+		expiresAt := now.Add(ttl)
+		item.ExpiresAt = expiresAt.Unix()
+		item.TTL = expiresAt.Unix() // DynamoDB TTL
+	}
+
+	av, err := dynamodbattribute.MarshalMap(item)
+	if err != nil {
+		return false, fmt.Errorf("failed to marshal item: %w", err)
+	}
+
+	// Use conditional put to only add if key doesn't exist
+	input := &dynamodb.PutItemInput{
+		TableName:           aws.String(c.table),
+		Item:                av,
+		ConditionExpression: aws.String("attribute_not_exists(#key)"),
+		ExpressionAttributeNames: map[string]*string{
+			"#key": aws.String("key"),
+		},
+	}
+
+	_, err = c.client.PutItemWithContext(ctx, input)
+	if err != nil {
+		// Check if condition failed (key already exists)
+		if strings.Contains(err.Error(), "ConditionalCheckFailedException") {
+			return false, nil // Key already exists
+		}
+		return false, err
+	}
+
+	return true, nil
+}
+
+// Pull retrieves and removes a value from the cache
+func (c *DynamoDBCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	// First get the value
+	value, err := c.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+
+	// Then delete it
+	if err := c.Delete(ctx, key); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Put stores a value in the cache (alias for Set)
+func (c *DynamoDBCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return c.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (c *DynamoDBCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return c.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (c *DynamoDBCache) Missing(ctx context.Context, key string) bool {
+	return !c.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (c *DynamoDBCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := c.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := c.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (c *DynamoDBCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("dynamodb_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(c, lockKey, owner, ttl), nil
+}
+
+// GetStats returns cache statistics
+func (c *DynamoDBCache) GetStats() map[string]interface{} {
+	stats := make(map[string]interface{})
+	stats["type"] = "dynamodb"
+	stats["table"] = c.table
+	stats["prefix"] = c.prefix
+	stats["default_ttl"] = c.ttl
+	stats["region"] = c.region
+	stats["endpoint"] = c.endpoint
+
+	return stats
+}
+
+// GetPrefix returns the cache prefix
+func (c *DynamoDBCache) GetPrefix() string {
+	return c.prefix
 }

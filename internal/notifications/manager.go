@@ -434,9 +434,67 @@ type NotificationJob struct {
 	LastError      string                `json:"last_error"`
 }
 
+// GetName returns the job name
+func (job *NotificationJob) GetName() string {
+	return "notification"
+}
+
+// GetPayload returns the job payload
+func (job *NotificationJob) GetPayload() interface{} {
+	return map[string]interface{}{
+		"notification_id": job.NotificationID,
+		"recipient_id":    job.RecipientID,
+		"channel_name":    job.ChannelName,
+	}
+}
+
+// GetQueue returns the queue name
+func (job *NotificationJob) GetQueue() string {
+	return "notifications"
+}
+
+// GetDelay returns the delay before processing
+func (job *NotificationJob) GetDelay() time.Duration {
+	if job.ScheduledAt.IsZero() {
+		return 0
+	}
+	return time.Until(job.ScheduledAt)
+}
+
+// GetMaxRetries returns the maximum number of retries
+func (job *NotificationJob) GetMaxRetries() int {
+	if job.MaxAttempts == 0 {
+		return 3
+	}
+	return job.MaxAttempts
+}
+
+// GetRetryDelay returns the delay between retries
+func (job *NotificationJob) GetRetryDelay() time.Duration {
+	return time.Minute
+}
+
+// ShouldRetry determines if the job should be retried
+func (job *NotificationJob) ShouldRetry(attempt int, err error) bool {
+	return attempt < job.GetMaxRetries()
+}
+
+// Failed is called when a job fails permanently
+func (job *NotificationJob) Failed(ctx context.Context, err error) error {
+	job.LastError = err.Error()
+	// Log the failure or perform cleanup
+	return nil
+}
+
 // Handle processes the notification job
-func (job *NotificationJob) Handle(ctx context.Context, nm *NotificationManager) error {
+func (job *NotificationJob) Handle(ctx context.Context) error {
 	job.Attempts++
+
+	// Get notification manager from context
+	nm, ok := ctx.Value("notification_manager").(*NotificationManager)
+	if !ok {
+		return fmt.Errorf("notification manager not found in context")
+	}
 
 	channel, exists := nm.channels.Get(job.ChannelName)
 	if !exists {
@@ -448,7 +506,7 @@ func (job *NotificationJob) Handle(ctx context.Context, nm *NotificationManager)
 		job.LastError = err.Error()
 
 		// Check if we should retry
-		if job.Attempts < job.MaxAttempts {
+		if job.ShouldRetry(job.Attempts, err) {
 			// Calculate retry delay
 			retryPolicy := channel.GetRetryPolicy()
 			delay := retryPolicy.CalculateDelay(job.Attempts)

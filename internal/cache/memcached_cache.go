@@ -256,6 +256,110 @@ func (c *MemcachedCache) PutMany(ctx context.Context, items map[string]interface
 	return nil
 }
 
+// Add stores a value only if the key doesn't exist
+func (c *MemcachedCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	fullKey := c.buildKey(key)
+
+	// Use default TTL if not specified
+	if ttl == 0 {
+		ttl = c.ttl
+	}
+
+	// Marshal value to JSON
+	data, err := json.Marshal(value)
+	if err != nil {
+		return false, fmt.Errorf("failed to marshal value: %w", err)
+	}
+
+	item := &memcache.Item{
+		Key:   fullKey,
+		Value: data,
+	}
+
+	if ttl > 0 {
+		item.Expiration = int32(ttl.Seconds())
+	}
+
+	// Use Add method which only sets if key doesn't exist
+	err = c.client.Add(item)
+	if err != nil {
+		if err == memcache.ErrNotStored {
+			return false, nil // Key already exists
+		}
+		return false, err
+	}
+
+	return true, nil
+}
+
+// Pull retrieves and removes a value from the cache
+func (c *MemcachedCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	// First get the value
+	value, err := c.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+
+	// Then delete it
+	if err := c.Delete(ctx, key); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Put stores a value in the cache (alias for Set)
+func (c *MemcachedCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return c.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (c *MemcachedCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return c.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (c *MemcachedCache) Missing(ctx context.Context, key string) bool {
+	return !c.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (c *MemcachedCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := c.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := c.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (c *MemcachedCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("memcached_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(c, lockKey, owner, ttl), nil
+}
+
+// GetStats returns cache statistics
+func (c *MemcachedCache) GetStats() map[string]interface{} {
+	stats := make(map[string]interface{})
+	stats["type"] = "memcached"
+	stats["prefix"] = c.prefix
+	stats["default_ttl"] = c.ttl
+
+	return stats
+}
+
+// GetPrefix returns the cache prefix
+func (c *MemcachedCache) GetPrefix() string {
+	return c.prefix
+}
+
 // Tags returns a tagged cache instance
 func (c *MemcachedCache) Tags(tags ...string) TaggedCache {
 	return &TaggedMemcachedCache{
@@ -487,17 +591,70 @@ func (t *TaggedMemcachedCache) FlushTags(ctx context.Context, tags ...string) er
 	return nil
 }
 
-// GetStats returns Memcached statistics
-func (c *MemcachedCache) GetStats() (map[string]interface{}, error) {
-	stats := make(map[string]interface{})
+// Add stores a value only if the key doesn't exist
+func (t *TaggedMemcachedCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	taggedKey := t.buildTaggedKey(key)
+	return t.cache.Add(ctx, taggedKey, value, ttl)
+}
 
-	// The memcache client doesn't expose Stats() method in this version
-	// Return basic connection info instead
-	stats["driver"] = "memcached"
-	stats["prefix"] = c.prefix
-	stats["default_ttl"] = c.ttl.String()
+// Pull retrieves and removes a value from the cache
+func (t *TaggedMemcachedCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	taggedKey := t.buildTaggedKey(key)
+	return t.cache.Pull(ctx, taggedKey)
+}
 
-	return stats, nil
+// Put stores a value in the cache (alias for Set)
+func (t *TaggedMemcachedCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return t.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (t *TaggedMemcachedCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return t.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (t *TaggedMemcachedCache) Missing(ctx context.Context, key string) bool {
+	return !t.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (t *TaggedMemcachedCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := t.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := t.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (t *TaggedMemcachedCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("tagged_memcached_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(t, lockKey, owner, ttl), nil
+}
+
+// GetStats returns cache statistics
+func (t *TaggedMemcachedCache) GetStats() map[string]interface{} {
+	stats := t.cache.GetStats()
+	stats["tags"] = t.tags
+	return stats
+}
+
+// GetPrefix returns the cache prefix
+func (t *TaggedMemcachedCache) GetPrefix() string {
+	return t.cache.prefix
+}
+
+// GetTags returns the current tags
+func (t *TaggedMemcachedCache) GetTags() []string {
+	return t.tags
 }
 
 // Ping tests the Memcached connection

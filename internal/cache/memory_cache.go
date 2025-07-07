@@ -474,3 +474,204 @@ func (c *MemoryCache) Deserialize(data []byte) error {
 
 	return json.Unmarshal(data, &c.items)
 }
+
+// Add stores a value only if the key doesn't exist
+func (c *MemoryCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	fullKey := c.buildKey(key)
+
+	// Check if key already exists and is not expired
+	if item, exists := c.items[fullKey]; exists && !item.IsExpired() {
+		return false, nil // Key already exists
+	}
+
+	// Use default TTL if not specified
+	if ttl == 0 {
+		ttl = c.ttl
+	}
+
+	var expiresAt time.Time
+	if ttl > 0 {
+		expiresAt = time.Now().Add(ttl)
+	}
+
+	c.items[fullKey] = &CacheItem{
+		Key:       fullKey,
+		Value:     value,
+		ExpiresAt: expiresAt,
+	}
+
+	return true, nil
+}
+
+// Pull retrieves and removes a value from the cache
+func (c *MemoryCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	fullKey := c.buildKey(key)
+	item, exists := c.items[fullKey]
+	if !exists {
+		return nil, errors.New("key not found")
+	}
+
+	if item.IsExpired() {
+		delete(c.items, fullKey)
+		return nil, errors.New("key not found")
+	}
+
+	value := item.Value
+	delete(c.items, fullKey)
+	return value, nil
+}
+
+// Put stores a value in the cache (alias for Set)
+func (c *MemoryCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return c.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (c *MemoryCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return c.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (c *MemoryCache) Missing(ctx context.Context, key string) bool {
+	return !c.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (c *MemoryCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := c.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := c.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (c *MemoryCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("memory_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(c, lockKey, owner, ttl), nil
+}
+
+// GetPrefix returns the cache prefix
+func (c *MemoryCache) GetPrefix() string {
+	return c.prefix
+}
+
+// Add stores a value only if the key doesn't exist with tags
+func (t *TaggedMemoryCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	t.cache.mu.Lock()
+	defer t.cache.mu.Unlock()
+
+	fullKey := t.cache.buildKey(key)
+
+	// Check if key already exists and is not expired
+	if item, exists := t.cache.items[fullKey]; exists && !item.IsExpired() {
+		return false, nil // Key already exists
+	}
+
+	// Use default TTL if not specified
+	if ttl == 0 {
+		ttl = t.cache.ttl
+	}
+
+	var expiresAt time.Time
+	if ttl > 0 {
+		expiresAt = time.Now().Add(ttl)
+	}
+
+	t.cache.items[fullKey] = &CacheItem{
+		Key:       fullKey,
+		Value:     value,
+		ExpiresAt: expiresAt,
+		Tags:      t.tags,
+	}
+
+	return true, nil
+}
+
+// Pull retrieves and removes a value from the cache
+func (t *TaggedMemoryCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	t.cache.mu.Lock()
+	defer t.cache.mu.Unlock()
+
+	fullKey := t.cache.buildKey(key)
+	item, exists := t.cache.items[fullKey]
+	if !exists {
+		return nil, errors.New("key not found")
+	}
+
+	if item.IsExpired() {
+		delete(t.cache.items, fullKey)
+		return nil, errors.New("key not found")
+	}
+
+	value := item.Value
+	delete(t.cache.items, fullKey)
+	return value, nil
+}
+
+// Put stores a value in the cache (alias for Set)
+func (t *TaggedMemoryCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return t.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (t *TaggedMemoryCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return t.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (t *TaggedMemoryCache) Missing(ctx context.Context, key string) bool {
+	return !t.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (t *TaggedMemoryCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := t.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := t.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (t *TaggedMemoryCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("tagged_memory_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(t, lockKey, owner, ttl), nil
+}
+
+// GetPrefix returns the cache prefix
+func (t *TaggedMemoryCache) GetPrefix() string {
+	return t.cache.prefix
+}
+
+// GetTags returns the current tags
+func (t *TaggedMemoryCache) GetTags() []string {
+	return t.tags
+}
+
+// GetStats returns cache statistics
+func (t *TaggedMemoryCache) GetStats() map[string]interface{} {
+	stats := t.cache.GetStats()
+	stats["tags"] = t.tags
+	return stats
+}

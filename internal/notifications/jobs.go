@@ -27,14 +27,26 @@ type SendNotificationJob struct {
 	Metadata         map[string]interface{} `json:"metadata"`
 }
 
-// GetJobType returns the job type
-func (j *SendNotificationJob) GetJobType() string {
+// GetName returns the job name
+func (j *SendNotificationJob) GetName() string {
 	return "send_notification"
 }
 
-// GetID returns the job ID
-func (j *SendNotificationJob) GetID() string {
-	return j.ID
+// GetPayload returns the job payload
+func (j *SendNotificationJob) GetPayload() interface{} {
+	return map[string]interface{}{
+		"notification_id":   j.NotificationID,
+		"recipient_id":      j.RecipientID,
+		"channel_name":      j.ChannelName,
+		"notification_data": j.NotificationData,
+		"recipient_data":    j.RecipientData,
+		"metadata":          j.Metadata,
+	}
+}
+
+// GetQueue returns the queue name
+func (j *SendNotificationJob) GetQueue() string {
+	return "notifications"
 }
 
 // GetDelay returns the delay before processing
@@ -45,9 +57,39 @@ func (j *SendNotificationJob) GetDelay() time.Duration {
 	return time.Until(j.ScheduledAt)
 }
 
-// ShouldRetry checks if the job should be retried
-func (j *SendNotificationJob) ShouldRetry() bool {
-	return j.Attempts < j.MaxAttempts
+// GetMaxRetries returns the maximum number of retries
+func (j *SendNotificationJob) GetMaxRetries() int {
+	if j.MaxAttempts == 0 {
+		return 3
+	}
+	return j.MaxAttempts
+}
+
+// GetRetryDelay returns the delay between retries
+func (j *SendNotificationJob) GetRetryDelay() time.Duration {
+	return time.Minute
+}
+
+// ShouldRetry determines if the job should be retried
+func (j *SendNotificationJob) ShouldRetry(attempt int, err error) bool {
+	return attempt < j.GetMaxRetries()
+}
+
+// Failed is called when a job fails permanently
+func (j *SendNotificationJob) Failed(ctx context.Context, err error) error {
+	j.LastError = err.Error()
+	// Log the failure or perform cleanup
+	return nil
+}
+
+// GetJobType returns the job type
+func (j *SendNotificationJob) GetJobType() string {
+	return "send_notification"
+}
+
+// GetID returns the job ID
+func (j *SendNotificationJob) GetID() string {
+	return j.ID
 }
 
 // Handle processes the notification job
@@ -83,7 +125,7 @@ func (j *SendNotificationJob) Handle(ctx context.Context) error {
 		j.LastError = err.Error()
 
 		// Check if we should retry
-		if j.ShouldRetry() {
+		if j.ShouldRetry(j.Attempts, err) {
 			// Calculate retry delay
 			retryPolicy := channel.GetRetryPolicy()
 			delay := retryPolicy.CalculateDelay(j.Attempts)
@@ -201,6 +243,50 @@ type BulkNotificationResult struct {
 	SentAt      time.Time `json:"sent_at"`
 }
 
+// GetName returns the job name
+func (j *BulkNotificationJob) GetName() string {
+	return "bulk_notification"
+}
+
+// GetPayload returns the job payload
+func (j *BulkNotificationJob) GetPayload() interface{} {
+	return map[string]interface{}{
+		"notification_data": j.NotificationData,
+		"recipient_ids":     j.RecipientIDs,
+		"channels":          j.Channels,
+		"metadata":          j.Metadata,
+	}
+}
+
+// GetQueue returns the queue name
+func (j *BulkNotificationJob) GetQueue() string {
+	return "notifications"
+}
+
+// GetMaxRetries returns the maximum number of retries
+func (j *BulkNotificationJob) GetMaxRetries() int {
+	if j.MaxAttempts == 0 {
+		return 3
+	}
+	return j.MaxAttempts
+}
+
+// GetRetryDelay returns the delay between retries
+func (j *BulkNotificationJob) GetRetryDelay() time.Duration {
+	return time.Minute
+}
+
+// ShouldRetry determines if the job should be retried
+func (j *BulkNotificationJob) ShouldRetry(attempt int, err error) bool {
+	return attempt < j.GetMaxRetries()
+}
+
+// Failed is called when a job fails permanently
+func (j *BulkNotificationJob) Failed(ctx context.Context, err error) error {
+	// Log the failure or perform cleanup
+	return nil
+}
+
 // GetJobType returns the job type
 func (j *BulkNotificationJob) GetJobType() string {
 	return "bulk_notification"
@@ -217,11 +303,6 @@ func (j *BulkNotificationJob) GetDelay() time.Duration {
 		return 0
 	}
 	return time.Until(j.ScheduledAt)
-}
-
-// ShouldRetry checks if the job should be retried
-func (j *BulkNotificationJob) ShouldRetry() bool {
-	return j.Attempts < j.MaxAttempts
 }
 
 // Handle processes the bulk notification job
@@ -272,7 +353,7 @@ func (j *BulkNotificationJob) Handle(ctx context.Context) error {
 		}
 	}
 
-	if failedCount > 0 && j.ShouldRetry() {
+	if failedCount > 0 && j.ShouldRetry(j.Attempts, fmt.Errorf("bulk notification failed")) {
 		// Re-queue only the failed recipients
 		failedRecipients := make([]string, 0, failedCount)
 		for _, result := range j.Results {

@@ -397,13 +397,75 @@ func (t *TaggedRedisCache) Tags(tags ...string) TaggedCache {
 	}
 }
 
+// Add stores a value only if the key doesn't exist with tags
+func (t *TaggedRedisCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	taggedKey := t.buildTaggedKey(key)
+
+	// Check if key already exists
+	if t.cache.Has(ctx, taggedKey) {
+		return false, nil
+	}
+
+	// Set the value
+	err := t.Set(ctx, key, value, ttl)
+	return err == nil, err
+}
+
+// Pull retrieves and removes a value from the cache
+func (t *TaggedRedisCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	value, err := t.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+
+	// Remove the key
+	t.Delete(ctx, key)
+	return value, nil
+}
+
+// Put stores a value in the cache (alias for Set)
+func (t *TaggedRedisCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return t.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (t *TaggedRedisCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return t.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (t *TaggedRedisCache) Missing(ctx context.Context, key string) bool {
+	return !t.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (t *TaggedRedisCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := t.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := t.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (t *TaggedRedisCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("tagged_redis_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(t, lockKey, owner, ttl), nil
+}
+
 // FlushTags removes all values with the given tags
 func (t *TaggedRedisCache) FlushTags(ctx context.Context, tags ...string) error {
 	for _, tag := range tags {
-		tagSetKey := fmt.Sprintf("tag_set:%s", tag)
-
 		// Get all keys with this tag
-		keys, err := t.cache.client.SMembers(ctx, tagSetKey).Result()
+		tagKey := fmt.Sprintf("tag:%s", tag)
+		keys, err := t.cache.client.SMembers(ctx, tagKey).Result()
 		if err != nil {
 			return err
 		}
@@ -416,7 +478,7 @@ func (t *TaggedRedisCache) FlushTags(ctx context.Context, tags ...string) error 
 		}
 
 		// Delete the tag set
-		if err := t.cache.client.Del(ctx, tagSetKey).Err(); err != nil {
+		if err := t.cache.client.Del(ctx, tagKey).Err(); err != nil {
 			return err
 		}
 	}
@@ -466,4 +528,120 @@ func (c *RedisCache) GetStats() map[string]interface{} {
 // Ping tests the Redis connection
 func (c *RedisCache) Ping(ctx context.Context) error {
 	return c.client.Ping(ctx).Err()
+}
+
+// Add stores a value only if the key doesn't exist
+func (c *RedisCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	fullKey := c.buildKey(key)
+
+	// Use default TTL if not specified
+	if ttl == 0 {
+		ttl = c.ttl
+	}
+
+	// Marshal value to JSON
+	data, err := json.Marshal(value)
+	if err != nil {
+		return false, fmt.Errorf("failed to marshal value: %w", err)
+	}
+
+	// Use SETNX (set if not exists)
+	result, err := c.client.SetNX(ctx, fullKey, data, ttl).Result()
+	return result, err
+}
+
+// Pull retrieves and removes a value from the cache
+func (c *RedisCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	fullKey := c.buildKey(key)
+
+	// Use GET and DEL in a pipeline for atomicity
+	pipe := c.client.Pipeline()
+	getCmd := pipe.Get(ctx, fullKey)
+	delCmd := pipe.Del(ctx, fullKey)
+
+	_, err := pipe.Exec(ctx)
+	if err != nil && err != redis.Nil {
+		return nil, err
+	}
+
+	val, err := getCmd.Result()
+	if err != nil {
+		if err == redis.Nil {
+			return nil, fmt.Errorf("key not found")
+		}
+		return nil, err
+	}
+
+	// Check if delete was successful
+	if delCmd.Val() == 0 {
+		return nil, fmt.Errorf("key not found")
+	}
+
+	// Try to unmarshal as JSON first
+	var result interface{}
+	if err := json.Unmarshal([]byte(val), &result); err != nil {
+		// If JSON unmarshal fails, return as string
+		return val, nil
+	}
+
+	return result, nil
+}
+
+// Put stores a value in the cache (alias for Set)
+func (c *RedisCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return c.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (c *RedisCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return c.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (c *RedisCache) Missing(ctx context.Context, key string) bool {
+	return !c.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (c *RedisCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := c.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := c.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (c *RedisCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("redis_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(c, lockKey, owner, ttl), nil
+}
+
+// GetPrefix returns the cache prefix
+func (c *RedisCache) GetPrefix() string {
+	return c.prefix
+}
+
+// GetStats returns cache statistics
+func (t *TaggedRedisCache) GetStats() map[string]interface{} {
+	stats := t.cache.GetStats()
+	stats["tags"] = t.tags
+	return stats
+}
+
+// GetTags returns the current tags
+func (t *TaggedRedisCache) GetTags() []string {
+	return t.tags
+}
+
+// GetPrefix returns the cache prefix
+func (t *TaggedRedisCache) GetPrefix() string {
+	return t.cache.prefix
 }

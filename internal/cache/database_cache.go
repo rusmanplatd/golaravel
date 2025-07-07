@@ -547,31 +547,188 @@ func (t *TaggedDatabaseCache) FlushTags(ctx context.Context, tags ...string) err
 	return nil
 }
 
+// Add stores a value only if the key doesn't exist with tags
+func (t *TaggedDatabaseCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	taggedKey := t.buildTaggedKey(key)
+
+	// Check if key already exists
+	if t.cache.Has(ctx, taggedKey) {
+		return false, nil
+	}
+
+	// Set the value
+	return true, t.Set(ctx, key, value, ttl)
+}
+
+// Pull retrieves and removes a value from the cache
+func (t *TaggedDatabaseCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	value, err := t.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+
+	// Remove the key
+	t.Delete(ctx, key)
+	return value, nil
+}
+
+// Put stores a value in the cache (alias for Set)
+func (t *TaggedDatabaseCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return t.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (t *TaggedDatabaseCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return t.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (t *TaggedDatabaseCache) Missing(ctx context.Context, key string) bool {
+	return !t.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (t *TaggedDatabaseCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := t.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := t.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (t *TaggedDatabaseCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("tagged_database_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(t, lockKey, owner, ttl), nil
+}
+
 // CleanupExpired removes expired cache entries
 func (c *DatabaseCache) CleanupExpired(ctx context.Context) error {
 	return c.db.WithContext(ctx).Table(c.table).Where("expires_at IS NOT NULL AND expires_at < ?", time.Now()).Delete(&CacheEntry{}).Error
 }
 
 // GetStats returns database cache statistics
-func (c *DatabaseCache) GetStats(ctx context.Context) (map[string]interface{}, error) {
+func (c *DatabaseCache) GetStats() map[string]interface{} {
 	stats := make(map[string]interface{})
+	stats["type"] = "database"
+	stats["table"] = c.table
+	stats["prefix"] = c.prefix
+	stats["default_ttl"] = c.ttl
 
 	// Total entries
 	var totalCount int64
-	if err := c.db.WithContext(ctx).Table(c.table).Count(&totalCount).Error; err != nil {
-		return nil, err
-	}
+	c.db.Table(c.table).Count(&totalCount)
 	stats["total_entries"] = totalCount
 
 	// Expired entries
 	var expiredCount int64
-	if err := c.db.WithContext(ctx).Table(c.table).Where("expires_at IS NOT NULL AND expires_at < ?", time.Now()).Count(&expiredCount).Error; err != nil {
-		return nil, err
-	}
+	c.db.Table(c.table).Where("expires_at IS NOT NULL AND expires_at < ?", time.Now()).Count(&expiredCount)
 	stats["expired_entries"] = expiredCount
 
 	// Active entries
 	stats["active_entries"] = totalCount - expiredCount
 
-	return stats, nil
+	return stats
+}
+
+// Add stores a value only if the key doesn't exist
+func (c *DatabaseCache) Add(ctx context.Context, key string, value interface{}, ttl time.Duration) (bool, error) {
+	fullKey := c.buildKey(key)
+
+	// Check if key already exists and is not expired
+	var count int64
+	err := c.db.WithContext(ctx).Table(c.table).Where("key = ? AND (expires_at IS NULL OR expires_at > ?)", fullKey, time.Now()).Count(&count).Error
+	if err != nil {
+		return false, fmt.Errorf("failed to check key existence: %w", err)
+	}
+
+	if count > 0 {
+		return false, nil // Key already exists
+	}
+
+	// Set the value
+	err = c.Set(ctx, key, value, ttl)
+	if err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+// Pull retrieves and removes a value from the cache
+func (c *DatabaseCache) Pull(ctx context.Context, key string) (interface{}, error) {
+	value, err := c.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+
+	// Remove the key
+	c.Delete(ctx, key)
+	return value, nil
+}
+
+// Put stores a value in the cache (alias for Set)
+func (c *DatabaseCache) Put(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	return c.Set(ctx, key, value, ttl)
+}
+
+// RememberForever gets or sets a value using a callback without expiration
+func (c *DatabaseCache) RememberForever(ctx context.Context, key string, callback func() (interface{}, error)) (interface{}, error) {
+	return c.Remember(ctx, key, 0, callback)
+}
+
+// Missing checks if a key is missing from the cache
+func (c *DatabaseCache) Missing(ctx context.Context, key string) bool {
+	return !c.Has(ctx, key)
+}
+
+// GetOrSet gets a value or sets it if missing
+func (c *DatabaseCache) GetOrSet(ctx context.Context, key string, value interface{}, ttl time.Duration) (interface{}, error) {
+	// Try to get existing value
+	if existingValue, err := c.Get(ctx, key); err == nil {
+		return existingValue, nil
+	}
+
+	// Set the new value
+	if err := c.Set(ctx, key, value, ttl); err != nil {
+		return nil, err
+	}
+
+	return value, nil
+}
+
+// Lock creates a cache lock
+func (c *DatabaseCache) Lock(ctx context.Context, key string, ttl time.Duration) (Lock, error) {
+	lockKey := "lock:" + key
+	owner := fmt.Sprintf("database_cache_%d", time.Now().UnixNano())
+	return NewCacheLock(c, lockKey, owner, ttl), nil
+}
+
+// GetPrefix returns the cache prefix
+func (c *DatabaseCache) GetPrefix() string {
+	return c.prefix
+}
+
+// GetStats returns cache statistics
+func (t *TaggedDatabaseCache) GetStats() map[string]interface{} {
+	stats := t.cache.GetStats()
+	stats["tags"] = t.tags
+	return stats
+}
+
+// GetTags returns the current tags
+func (t *TaggedDatabaseCache) GetTags() []string {
+	return t.tags
+}
+
+// GetPrefix returns the cache prefix
+func (t *TaggedDatabaseCache) GetPrefix() string {
+	return t.cache.prefix
 }

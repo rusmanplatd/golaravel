@@ -130,6 +130,24 @@ func (s *Session) GetBool(key string) bool {
 	return false
 }
 
+// GetFloat retrieves a float64 value from the session
+func (s *Session) GetFloat(key string) float64 {
+	if val, ok := s.data[key].(float64); ok {
+		return val
+	}
+	// Try to convert from other numeric types
+	if val, ok := s.data[key].(float32); ok {
+		return float64(val)
+	}
+	if val, ok := s.data[key].(int); ok {
+		return float64(val)
+	}
+	if val, ok := s.data[key].(int64); ok {
+		return float64(val)
+	}
+	return 0.0
+}
+
 // Put stores a value in the session
 func (s *Session) Put(key string, value interface{}) {
 	s.data[key] = value
@@ -281,6 +299,46 @@ func (s *Session) generateID() string {
 	bytes := make([]byte, 32)
 	rand.Read(bytes)
 	return hex.EncodeToString(bytes)
+}
+
+// SetID sets the session ID
+func (s *Session) SetID(id string) error {
+	if s.started {
+		return fmt.Errorf("cannot set ID on started session")
+	}
+	s.id = id
+	return nil
+}
+
+// IsStarted returns whether the session is started
+func (s *Session) IsStarted() bool {
+	return s.started
+}
+
+// FlashNow stores a value that will be available for the current request only
+func (s *Session) FlashNow(key string, value interface{}) {
+	s.data["_flash_now."+key] = value
+}
+
+// GetFlashData returns all flash data
+func (s *Session) GetFlashData() map[string]interface{} {
+	result := make(map[string]interface{})
+
+	// Get regular flash data
+	for key, value := range s.data {
+		if len(key) > 7 && key[:7] == "_flash." {
+			result[key[7:]] = value
+		}
+	}
+
+	// Get flash now data
+	for key, value := range s.data {
+		if len(key) > 11 && key[:11] == "_flash_now." {
+			result[key[11:]] = value
+		}
+	}
+
+	return result
 }
 
 // Manager manages sessions
@@ -826,4 +884,34 @@ func (ds *DatabaseStore) Flush(ctx context.Context) error {
 		return fmt.Errorf("failed to flush sessions: %w", err)
 	}
 	return nil
+}
+
+// GetName returns the session name
+func (m *Manager) GetName() string {
+	return m.config.CookieName
+}
+
+// SetName sets the session name
+func (m *Manager) SetName(name string) {
+	m.config.CookieName = name
+}
+
+// GetHandler returns the session handler name
+func (m *Manager) GetHandler() string {
+	return m.config.Driver
+}
+
+// GetConfig returns session configuration as map
+func (m *Manager) GetConfig() map[string]interface{} {
+	config := make(map[string]interface{})
+	config["driver"] = m.config.Driver
+	config["lifetime"] = m.config.Lifetime
+	config["encrypt"] = m.config.Encrypt
+	config["cookie_name"] = m.config.CookieName
+	config["cookie_path"] = m.config.CookiePath
+	config["domain"] = m.config.Domain
+	config["secure"] = m.config.Secure
+	config["http_only"] = m.config.HttpOnly
+	config["same_site"] = m.config.SameSite
+	return config
 }
