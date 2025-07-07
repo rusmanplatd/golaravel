@@ -48,14 +48,7 @@ type ObservabilityConfig struct {
 	InstanceID  string
 }
 
-// MetricsConfig configures metrics collection
-type MetricsConfig struct {
-	Type     string // "prometheus", "statsd", "inmemory", "multi"
-	Address  string
-	Prefix   string
-	Interval time.Duration
-	Enabled  bool
-}
+// MetricsConfig is defined in metrics.go
 
 // TracingConfig configures distributed tracing
 type TracingConfig struct {

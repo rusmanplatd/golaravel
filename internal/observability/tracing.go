@@ -115,16 +115,7 @@ type FinishOptions struct {
 	FinishTime time.Time
 }
 
-// SpanKind represents the kind of span
-type SpanKind int
-
-const (
-	SpanKindInternal SpanKind = iota
-	SpanKindServer
-	SpanKindClient
-	SpanKindProducer
-	SpanKindConsumer
-)
+// SpanKind is defined in exporter.go
 
 // SpanStatus represents the status of a span
 type SpanStatus struct {

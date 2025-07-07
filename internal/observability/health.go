@@ -402,14 +402,14 @@ func (a *DefaultHealthAggregator) ListCheckers() []string {
 
 // Common health checkers
 
-// DatabaseHealthChecker checks database connectivity
-type DatabaseHealthChecker struct {
+// DatabasePingChecker checks database connectivity
+type DatabasePingChecker struct {
 	*BasicHealthChecker
 }
 
-// NewDatabaseHealthChecker creates a database health checker
-func NewDatabaseHealthChecker(name string, pingFunc func(ctx context.Context) error, options ...HealthCheckerOption) *DatabaseHealthChecker {
-	return &DatabaseHealthChecker{
+// NewDatabasePingChecker creates a database health checker
+func NewDatabasePingChecker(name string, pingFunc func(ctx context.Context) error, options ...HealthCheckerOption) *DatabasePingChecker {
+	return &DatabasePingChecker{
 		BasicHealthChecker: NewBasicHealthChecker(name, pingFunc, options...),
 	}
 }
