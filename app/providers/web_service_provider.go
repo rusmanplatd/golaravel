@@ -1,11 +1,7 @@
 package providers
 
 import (
-	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
-	"github.com/rusman-plat-d/golaravel/internal/oauth"
-	"github.com/rusman-plat-d/golaravel/internal/router"
-	routesWeb "github.com/rusman-plat-d/golaravel/routes/web"
 )
 
 // WebServiceProvider provides web-specific services and routes
@@ -25,69 +21,6 @@ func (p *WebServiceProvider) Register(app *framework.Application) error {
 // Boot boots the web service provider
 func (p *WebServiceProvider) Boot(app *framework.Application) error {
 	// Get router from container
-	routerInterface, err := app.Make("router")
-	if err != nil {
-		return err
-	}
-
-	router, ok := routerInterface.(*router.Router)
-	if !ok {
-		return err
-	}
-
-	// Get OAuth service for authentication
-	oauthInterface, err := app.Make("oauth.service")
-	if err != nil {
-		return err
-	}
-
-	oauthService, ok := oauthInterface.(oauth.OAuthServiceInterface)
-	if !ok {
-		return err
-	}
-
-	// Get all required services
-	authInterface, err := app.Make("auth.service")
-	if err != nil {
-		return err
-	}
-
-	authService, ok := authInterface.(services.AuthServiceInterface)
-	if !ok {
-		// If auth service doesn't match expected interface, skip web routes
-		return nil
-	}
-
-	// Get tenant service
-	tenantInterface, err := app.Make("tenant.service")
-	if err != nil {
-		return err
-	}
-
-	tenantService, ok := tenantInterface.(services.TenantServiceInterface)
-	if !ok {
-		return err
-	}
-
-	// Get role permission service
-	rolePermissionInterface, err := app.Make("role_permission.service")
-	if err != nil {
-		return err
-	}
-
-	rolePermissionService, ok := rolePermissionInterface.(services.RolePermissionServiceInterface)
-	if !ok {
-		return err
-	}
-
-	// Register all web routes with all required services
-	routesWeb.RegisterWebRoutes(
-		router,
-		tenantService,
-		rolePermissionService,
-		authService,
-		oauthService,
-	)
 
 	return nil
 }

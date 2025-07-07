@@ -6,8 +6,6 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
-	routesApi "github.com/rusman-plat-d/golaravel/routes/api"
-	routesWeb "github.com/rusman-plat-d/golaravel/routes/web"
 )
 
 // RouteServiceProvider handles route registration
@@ -27,102 +25,6 @@ func (p *RouteServiceProvider) Register(app *framework.Application) error {
 // Boot registers application routes
 func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 	app.GetLogger().Info("RouteServiceProvider: Starting route registration...")
-
-	// Get required services from the container
-	authService, err := p.getAuthService(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get auth service: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: Auth service resolved successfully")
-
-	userService, err := p.getUserService(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get user service: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: User service resolved successfully")
-
-	tenantService, err := p.getTenantService(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get tenant service: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: Tenant service resolved successfully")
-
-	rolePermissionService, err := p.getRolePermissionService(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get role permission service: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: Role permission service resolved successfully")
-
-	notificationService, err := p.getNotificationService(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get notification service: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: Notification service resolved successfully")
-
-	oauthService, err := p.getOAuthService(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get oauth service: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: OAuth service resolved successfully")
-
-	broadcaster, err := p.getBroadcaster(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get broadcaster: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: Broadcaster resolved successfully")
-
-	wsHandler, err := p.getWebSocketHandler(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get websocket handler: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: WebSocket handler resolved successfully")
-
-	logger, err := p.getLogger(app)
-	if err != nil {
-		app.GetLogger().Error("RouteServiceProvider: Failed to get logger: " + err.Error())
-		return err
-	}
-	app.GetLogger().Info("RouteServiceProvider: Logger resolved successfully")
-
-	// Note: Controllers are created within the route registration functions
-	app.GetLogger().Info("RouteServiceProvider: Controllers will be created during route registration")
-
-	// Register API routes with all dependencies
-	app.GetLogger().Info("RouteServiceProvider: Registering API routes...")
-	routesApi.RegisterAPIRoutes(
-		app.GetRouter(),
-		authService,
-		userService,
-		tenantService,
-		notificationService,
-		oauthService,
-		broadcaster,
-		wsHandler,
-		logger,
-	)
-	app.GetLogger().Info("RouteServiceProvider: API routes registered successfully")
-
-	// Register web routes with dependencies
-	app.GetLogger().Info("RouteServiceProvider: Registering web routes...")
-	routesWeb.RegisterWebRoutes(
-		app.GetRouter(),
-		tenantService,
-		rolePermissionService,
-		authService,
-		oauthService,
-	)
-	app.GetLogger().Info("RouteServiceProvider: Web routes registered successfully")
-
-	// Note: All routes are now registered through the comprehensive API and Web route registration above
-	// No need for additional route groups as they are already included
 
 	app.GetLogger().Info("RouteServiceProvider: All routes registered successfully")
 	return nil
