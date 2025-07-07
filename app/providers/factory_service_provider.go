@@ -9,6 +9,11 @@ import (
 // FactoryServiceProvider provides factory management services
 type FactoryServiceProvider struct{}
 
+// NewFactoryServiceProvider creates a new FactoryServiceProvider instance
+func NewFactoryServiceProvider() *FactoryServiceProvider {
+	return &FactoryServiceProvider{}
+}
+
 // Register registers the factory service in the container
 func (p *FactoryServiceProvider) Register(app *framework.Application) error {
 	// Register factory service as a singleton

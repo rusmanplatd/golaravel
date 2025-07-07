@@ -3,6 +3,7 @@ package providers
 import (
 	"github.com/rusman-plat-d/golaravel/app/repositories"
 	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/broadcasting"
 	"github.com/rusman-plat-d/golaravel/internal/email"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
@@ -73,6 +74,22 @@ func (p *AppServiceProvider) Register(app *framework.Application) error {
 		)
 	})
 
+	// Register broadcaster first (needed by other services)
+	app.Singleton("broadcaster", func() interface{} {
+		internalLogger, _ := app.Make("internal.logger")
+		return broadcasting.NewBroadcastManager(internalLogger.(logger.Logger))
+	})
+
+	// Register websocket handler
+	app.Singleton("websocket.handler", func() interface{} {
+		broadcaster, _ := app.Make("broadcaster")
+		internalLogger, _ := app.Make("internal.logger")
+		return broadcasting.NewWebSocketHandler(
+			broadcaster.(broadcasting.Broadcaster),
+			internalLogger.(logger.Logger),
+		)
+	})
+
 	// Register services
 	app.Singleton("auth.service", func() interface{} {
 		config := app.GetConfig()
@@ -124,6 +141,22 @@ func (p *AppServiceProvider) Register(app *framework.Application) error {
 			internalLogger.(logger.Logger),
 			tenantRepo.(repositories.TenantRepositoryInterface),
 			userRepo.(repositories.UserRepositoryInterface),
+		)
+	})
+
+	// Register notification service (needs broadcaster, dispatcher, queue manager)
+	app.Singleton("notification.service", func() interface{} {
+		broadcaster, _ := app.Make("broadcaster")
+		internalLogger, _ := app.Make("internal.logger")
+
+		// For now, create minimal notification service with nil dependencies
+		// This can be enhanced later when event dispatcher and queue manager are implemented
+		return services.NewNotificationService(
+			app.GetDatabase().Default(),
+			broadcaster.(broadcasting.Broadcaster),
+			nil, // dispatcher - can be nil for now
+			nil, // queueManager - can be nil for now
+			internalLogger.(logger.Logger),
 		)
 	})
 

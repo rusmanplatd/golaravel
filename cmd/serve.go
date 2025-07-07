@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/cobra"
 
+	"github.com/rusman-plat-d/golaravel/app/providers"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/router"
 )
@@ -57,7 +58,16 @@ func runServe(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Register routes
+	// Register all service providers
+	app.RegisterProvider(providers.NewAppServiceProvider())
+	app.RegisterProvider(providers.NewRouteServiceProvider())
+	app.RegisterProvider(providers.NewFacadeServiceProvider())
+	app.RegisterProvider(providers.NewEventServiceProvider())
+	app.RegisterProvider(providers.NewObserverServiceProvider())
+	app.RegisterProvider(providers.NewStorageServiceProvider())
+	app.RegisterProvider(providers.NewFactoryServiceProvider())
+
+	// Register basic health check routes (these will be added to the existing routes)
 	app.RegisterRoutes(func(r *router.Router) {
 		// Add basic health check route
 		r.GET("/health", func(c *gin.Context) {
@@ -71,7 +81,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		})
 	})
 
-	// Boot application
+	// Boot application (this will register and boot all providers)
 	if err := app.Boot(); err != nil {
 		printError(fmt.Sprintf("Failed to boot application: %v", err))
 		return err

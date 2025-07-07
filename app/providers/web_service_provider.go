@@ -5,7 +5,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
 	"github.com/rusman-plat-d/golaravel/internal/router"
-	"github.com/rusman-plat-d/golaravel/routes"
+	routesWeb "github.com/rusman-plat-d/golaravel/routes/web"
 )
 
 // WebServiceProvider provides web-specific services and routes
@@ -81,7 +81,7 @@ func (p *WebServiceProvider) Boot(app *framework.Application) error {
 	}
 
 	// Register all web routes with all required services
-	routes.RegisterWebRoutes(
+	routesWeb.RegisterWebRoutes(
 		router,
 		tenantService,
 		rolePermissionService,
