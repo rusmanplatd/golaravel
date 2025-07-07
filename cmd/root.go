@@ -47,6 +47,17 @@ func init() {
 	rootCmd.AddCommand(dbCmd)
 	rootCmd.AddCommand(viewCmd)
 	rootCmd.AddCommand(notificationCmd)
+	rootCmd.AddCommand(downCmd)
+	rootCmd.AddCommand(upCmd)
+	rootCmd.AddCommand(optimizeCmd)
+	rootCmd.AddCommand(optimizeClearCmd)
+	rootCmd.AddCommand(aboutCmd)
+	rootCmd.AddCommand(envCmd)
+	rootCmd.AddCommand(scheduleCmd)
+	rootCmd.AddCommand(vendorCmd)
+	rootCmd.AddCommand(eventCmd)
+	rootCmd.AddCommand(langCmd)
+	rootCmd.AddCommand(packageCmd)
 }
 
 // getVerbose returns whether verbose mode is enabled

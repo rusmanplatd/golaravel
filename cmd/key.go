@@ -60,7 +60,7 @@ func runKeyGenerate(cmd *cobra.Command, args []string) error {
 	if !checkFileExists(envFile) {
 		// Create .env file from .env.example if it exists
 		if checkFileExists(".env.example") {
-			if err := copyFile(".env.example", envFile); err != nil {
+			if err := copyFile(".env.example", envFile, false); err != nil {
 				printError(fmt.Sprintf("Failed to create .env file: %v", err))
 				return err
 			}
@@ -95,14 +95,6 @@ func generateKey() ([]byte, error) {
 	key := make([]byte, 32)
 	_, err := rand.Read(key)
 	return key, err
-}
-
-func copyFile(src, dst string) error {
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(dst, data, 0644)
 }
 
 func createBasicEnvFile(filename string) error {
