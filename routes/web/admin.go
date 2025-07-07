@@ -61,7 +61,7 @@ func RegisterAdminRoutes(
 		}
 
 		// Tenant user management
-		tenantUserGroup := tenantGroup.Group("/:tenantId/users")
+		tenantUserGroup := tenantGroup.Group("/:id/users")
 		tenantUserGroup.Use(middleware.PermissionMiddleware("tenants.edit"))
 		{
 			tenantUserGroup.GET("/", adminController.ShowTenantUsers)
@@ -150,17 +150,19 @@ func RegisterAdminRoutes(
 	userGroup := adminGroup.Group("/users")
 	userGroup.Use(middleware.PermissionMiddleware("users.view"))
 	{
-		// List and view users
+		// List users
 		userGroup.GET("/", adminController.ShowUsers)
-		userGroup.GET("/:id", adminController.ShowUser)
 
-		// Create user (requires create permission)
+		// Create user (requires create permission) - must come before /:id routes
 		createUserGroup := userGroup.Group("")
 		createUserGroup.Use(middleware.PermissionMiddleware("users.create"))
 		{
 			createUserGroup.GET("/create", adminController.ShowCreateUser)
 			createUserGroup.POST("/", adminController.CreateUser)
 		}
+
+		// View single user
+		userGroup.GET("/:id", adminController.ShowUser)
 
 		// Edit user (requires edit permission)
 		editUserGroup := userGroup.Group("")
@@ -177,24 +179,26 @@ func RegisterAdminRoutes(
 		{
 			deleteUserGroup.DELETE("/:id", adminController.DeleteUser)
 		}
+	}
 
-		// User role management
-		userRoleGroup := userGroup.Group("/:userId/roles")
-		userRoleGroup.Use(middleware.PermissionMiddleware("users.edit"))
-		{
-			userRoleGroup.GET("/", adminController.ShowUserRoles)
-			userRoleGroup.POST("/", adminController.AssignUserRole)
-			userRoleGroup.DELETE("/:roleId", adminController.RemoveUserRole)
-		}
+	// User Role Management Routes (separate group to avoid route conflicts)
+	userRoleGroup := adminGroup.Group("/user-roles")
+	userRoleGroup.Use(middleware.PermissionMiddleware("users.view"))
+	userRoleGroup.Use(middleware.PermissionMiddleware("users.edit"))
+	{
+		userRoleGroup.GET("/:userId", adminController.ShowUserRoles)
+		userRoleGroup.POST("/:userId", adminController.AssignUserRole)
+		userRoleGroup.DELETE("/:userId/:roleId", adminController.RemoveUserRole)
+	}
 
-		// User permission management
-		userPermissionGroup := userGroup.Group("/:userId/permissions")
-		userPermissionGroup.Use(middleware.PermissionMiddleware("users.edit"))
-		{
-			userPermissionGroup.GET("/", adminController.ShowUserPermissions)
-			userPermissionGroup.POST("/", adminController.AssignUserPermission)
-			userPermissionGroup.DELETE("/:permissionId", adminController.RemoveUserPermission)
-		}
+	// User Permission Management Routes (separate group to avoid route conflicts)
+	userPermissionGroup := adminGroup.Group("/user-permissions")
+	userPermissionGroup.Use(middleware.PermissionMiddleware("users.view"))
+	userPermissionGroup.Use(middleware.PermissionMiddleware("users.edit"))
+	{
+		userPermissionGroup.GET("/:userId", adminController.ShowUserPermissions)
+		userPermissionGroup.POST("/:userId", adminController.AssignUserPermission)
+		userPermissionGroup.DELETE("/:userId/:permissionId", adminController.RemoveUserPermission)
 	}
 
 	// Activity Log Routes

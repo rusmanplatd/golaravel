@@ -158,6 +158,13 @@ func (app *Application) Boot() error {
 		}
 	}
 
+	// Boot all providers after registration
+	for _, provider := range app.providers {
+		if err := provider.Boot(app); err != nil {
+			return fmt.Errorf("failed to boot provider: %w", err)
+		}
+	}
+
 	// Boot middleware after services are registered
 	if err := app.httpKernel.BootMiddleware(); err != nil {
 		return fmt.Errorf("failed to boot middleware: %w", err)

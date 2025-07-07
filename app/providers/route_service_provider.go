@@ -1,7 +1,6 @@
 package providers
 
 import (
-	"github.com/rusman-plat-d/golaravel/app/controllers/api"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/broadcasting"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
@@ -93,13 +92,8 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 	}
 	app.GetLogger().Info("RouteServiceProvider: Logger resolved successfully")
 
-	// Create controllers
-	app.GetLogger().Info("RouteServiceProvider: Creating controllers...")
-	authController := api.NewAuthController(authService)
-	userController := api.NewUserController(userService)
-	tenantController := api.NewTenantController(tenantService)
-	oauthController := api.NewOAuthController(oauthService)
-	app.GetLogger().Info("RouteServiceProvider: Controllers created successfully")
+	// Note: Controllers are created within the route registration functions
+	app.GetLogger().Info("RouteServiceProvider: Controllers will be created during route registration")
 
 	// Register API routes with all dependencies
 	app.GetLogger().Info("RouteServiceProvider: Registering API routes...")
@@ -127,33 +121,8 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 	)
 	app.GetLogger().Info("RouteServiceProvider: Web routes registered successfully")
 
-	// Register additional route groups with proper controllers
-	app.GetLogger().Info("RouteServiceProvider: Setting up additional route groups...")
-	routesWeb.SetupAuthRoutes(
-		app.GetRouter().GetEngine(),
-		authController,
-		oauthService,
-	)
-
-	routesWeb.SetupOAuthAPIRoutes(
-		app.GetRouter().GetEngine(),
-		oauthController,
-		oauthService,
-	)
-
-	routesWeb.RegisterTenantRoutes(
-		app.GetRouter().GetEngine(),
-		tenantController,
-		tenantService,
-		oauthService,
-		logger,
-	)
-
-	routesWeb.RegisterUserRoutes(
-		app.GetRouter().GetEngine(),
-		userController,
-		oauthService,
-	)
+	// Note: All routes are now registered through the comprehensive API and Web route registration above
+	// No need for additional route groups as they are already included
 
 	app.GetLogger().Info("RouteServiceProvider: All routes registered successfully")
 	return nil

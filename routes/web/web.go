@@ -2,7 +2,6 @@ package web
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/rusman-plat-d/golaravel/app/controllers/api"
 	"github.com/rusman-plat-d/golaravel/app/controllers/web"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
@@ -36,8 +35,7 @@ func RegisterWebRoutes(
 		oauthService,
 	)
 
-	// OAuth routes
-	RegisterOAuthRoutes(r, oauthService)
+	// Note: OAuth routes are registered in API routes to avoid conflicts
 }
 
 // RegisterPublicRoutes registers public web routes (no authentication required)
@@ -83,13 +81,4 @@ func RegisterProtectedRoutes(r *router.Router, authController *web.AuthControlle
 		// Logout
 		protected.POST("/logout", authController.Logout)
 	}
-}
-
-// RegisterOAuthRoutes registers OAuth web routes
-func RegisterOAuthRoutes(r *router.Router, oauthService oauth.OAuthServiceInterface) {
-	// Create OAuth controller
-	oauthController := api.NewOAuthController(oauthService)
-
-	// Register OAuth web routes
-	SetupOAuthWebRoutes(r.GetEngine(), oauthController, oauthService)
 }
