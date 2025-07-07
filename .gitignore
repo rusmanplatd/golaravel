@@ -16,9 +16,9 @@ golaravel
 go.work
 
 # Environment files
-.env
-.env.local
-.env.*.local
+# .env
+# .env.local
+# .env.*.local
 
 # IDE files
 .vscode/

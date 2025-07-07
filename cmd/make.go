@@ -67,7 +67,7 @@ var makeSeederCmd = &cobra.Command{
 }
 
 var makeMigrationCmd = &cobra.Command{
-	Use:   "migration [name]",
+	Use:   "make:migration [name]",
 	Short: "Generate a database migration",
 	Args:  cobra.ExactArgs(1),
 	RunE:  runMakeMigration,
@@ -155,11 +155,15 @@ func init() {
 	makeCmd.AddCommand(makeNotificationCmd)
 	makeCmd.AddCommand(makeCommandCmd)
 
+	// Add make:migration as a separate root command
+	rootCmd.AddCommand(makeMigrationCmd)
+
 	makeModelCmd.Flags().BoolP("migration", "m", false, "Generate migration file")
 	makeControllerCmd.Flags().BoolP("resource", "r", false, "Generate resource controller")
 	makeControllerCmd.Flags().BoolP("api", "a", false, "Generate API controller")
 	makeResourceCmd.Flags().BoolP("collection", "c", false, "Generate collection resource")
 	makeMigrationCmd.Flags().StringP("table", "t", "", "Table name for migration")
+	makeMigrationCmd.Flags().BoolP("create", "c", false, "Create a new table")
 	makeJobCmd.Flags().BoolP("sync", "s", false, "Generate synchronous job")
 	makeListenerCmd.Flags().StringP("event", "e", "", "Event class that listener handles")
 	makeProviderCmd.Flags().BoolP("defer", "d", false, "Generate deferred service provider")
@@ -272,16 +276,138 @@ func runMakeSeeder(cmd *cobra.Command, args []string) error {
 func runMakeMigration(cmd *cobra.Command, args []string) error {
 	name := args[0]
 	table, _ := cmd.Flags().GetString("table")
+	create, _ := cmd.Flags().GetBool("create")
 
-	// Generate timestamp prefix
+	// Generate timestamp prefix for migration file
 	timestamp := time.Now().Format("20060102_150405")
-	filename := fmt.Sprintf("%s_%s.go", timestamp, strings.ToLower(name))
 
-	return generateFile("database/migrations", filename, migrationTemplate, map[string]interface{}{
-		"Name":      name,
-		"Table":     table,
-		"Timestamp": timestamp,
-	})
+	// Clean and format the migration name
+	migrationName := strings.ToLower(strings.ReplaceAll(name, " ", "_"))
+	filename := fmt.Sprintf("%s_%s.sql", timestamp, migrationName)
+
+	// Determine migration type and content
+	var templateData map[string]interface{}
+	var template string
+
+	// Determine migration type
+	migrationType := detectMigrationType(migrationName)
+
+	if create || migrationType == "create_table" {
+		// Creating a new table
+		if table == "" {
+			table = extractTableName(migrationName)
+		}
+		template = createTableMigrationTemplate
+		templateData = map[string]interface{}{
+			"Name":      name,
+			"Table":     table,
+			"Timestamp": timestamp,
+		}
+	} else if migrationType == "add_column" {
+		// Adding column(s) to existing table
+		if table == "" {
+			table = extractTableName(migrationName)
+		}
+		template = addColumnMigrationTemplate
+		templateData = map[string]interface{}{
+			"Name":      name,
+			"Table":     table,
+			"Timestamp": timestamp,
+		}
+	} else if migrationType == "drop_column" {
+		// Dropping column(s) from existing table
+		if table == "" {
+			table = extractTableName(migrationName)
+		}
+		template = dropColumnMigrationTemplate
+		templateData = map[string]interface{}{
+			"Name":      name,
+			"Table":     table,
+			"Timestamp": timestamp,
+		}
+	} else if migrationType == "add_index" {
+		// Adding index to existing table
+		if table == "" {
+			table = extractTableName(migrationName)
+		}
+		template = addIndexMigrationTemplate
+		templateData = map[string]interface{}{
+			"Name":      name,
+			"Table":     table,
+			"Timestamp": timestamp,
+		}
+	} else {
+		// Generic migration
+		template = genericMigrationTemplate
+		templateData = map[string]interface{}{
+			"Name":      name,
+			"Timestamp": timestamp,
+		}
+	}
+
+	// Generate the migration file
+	err := generateFile("database/migrations", filename, template, templateData)
+	if err != nil {
+		return err
+	}
+
+	printSuccess(fmt.Sprintf("Created migration: %s", filename))
+	return nil
+}
+
+// detectMigrationType detects the type of migration based on the name
+func detectMigrationType(migrationName string) string {
+	if strings.HasPrefix(migrationName, "create_") && strings.HasSuffix(migrationName, "_table") {
+		return "create_table"
+	}
+
+	if strings.HasPrefix(migrationName, "add_") && strings.Contains(migrationName, "_to_") {
+		return "add_column"
+	}
+
+	if strings.HasPrefix(migrationName, "remove_") && strings.Contains(migrationName, "_from_") {
+		return "drop_column"
+	}
+
+	if strings.HasPrefix(migrationName, "drop_") && strings.Contains(migrationName, "_from_") {
+		return "drop_column"
+	}
+
+	if strings.HasPrefix(migrationName, "add_index_") || strings.Contains(migrationName, "_index") {
+		return "add_index"
+	}
+
+	return "generic"
+}
+
+// extractTableName tries to extract table name from migration name
+func extractTableName(migrationName string) string {
+	// Handle common patterns like "create_users_table", "add_column_to_users", etc.
+	if strings.HasPrefix(migrationName, "create_") && strings.HasSuffix(migrationName, "_table") {
+		// Extract table name from "create_users_table"
+		tableName := strings.TrimPrefix(migrationName, "create_")
+		tableName = strings.TrimSuffix(tableName, "_table")
+		return tableName
+	}
+
+	if strings.Contains(migrationName, "_to_") {
+		// Extract table name from "add_column_to_users"
+		parts := strings.Split(migrationName, "_to_")
+		if len(parts) > 1 {
+			return parts[len(parts)-1]
+		}
+	}
+
+	if strings.Contains(migrationName, "_from_") {
+		// Extract table name from "remove_column_from_users"
+		parts := strings.Split(migrationName, "_from_")
+		if len(parts) > 1 {
+			return parts[len(parts)-1]
+		}
+	}
+
+	// Default fallback
+	return "table_name"
 }
 
 func runMakeObserver(cmd *cobra.Command, args []string) error {
@@ -1002,19 +1128,116 @@ func (m *{{.Name}}) Down(db *gorm.DB) error {
 	{{end}}
 }
 
-// Description returns the migration description
-func (m *{{.Name}}) Description() string {
-	{{if .Table}}
-	return "Create {{.Table}} table"
-	{{else}}
-	return "{{.Name}} migration"
-	{{end}}
+// GetName returns the migration name
+func (m *{{.Name}}) GetName() string {
+	return "{{.Timestamp}}_{{.Name}}"
 }
+`
 
-// Timestamp returns the migration timestamp
-func (m *{{.Name}}) Timestamp() string {
-	return "{{.Timestamp}}"
-}
+// SQL Migration Templates
+const createTableMigrationTemplate = `-- {{.Name}} migration
+-- Created: {{.Timestamp}}
+
+-- Up migration
+CREATE TABLE IF NOT EXISTS {{.Table}} (
+    id CHAR(26) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    is_active BOOLEAN DEFAULT TRUE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by CHAR(26) NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_by CHAR(26) NULL,
+    deleted_at TIMESTAMP NULL,
+    deleted_by CHAR(26) NULL
+);
+
+-- Create indexes for better performance
+CREATE INDEX IF NOT EXISTS idx_{{.Table}}_is_active ON {{.Table}}(is_active);
+CREATE INDEX IF NOT EXISTS idx_{{.Table}}_created_at ON {{.Table}}(created_at);
+CREATE INDEX IF NOT EXISTS idx_{{.Table}}_deleted_at ON {{.Table}}(deleted_at);
+
+-- Add comments
+COMMENT ON TABLE {{.Table}} IS '{{.Name}} table';
+COMMENT ON COLUMN {{.Table}}.id IS 'ULID primary key';
+COMMENT ON COLUMN {{.Table}}.name IS 'Name of the {{.Table}} record';
+COMMENT ON COLUMN {{.Table}}.description IS 'Description of the {{.Table}} record';
+COMMENT ON COLUMN {{.Table}}.is_active IS 'Whether the record is active';
+COMMENT ON COLUMN {{.Table}}.created_at IS 'When the record was created';
+COMMENT ON COLUMN {{.Table}}.created_by IS 'Who created the record (user ID)';
+COMMENT ON COLUMN {{.Table}}.updated_at IS 'When the record was last updated';
+COMMENT ON COLUMN {{.Table}}.updated_by IS 'Who last updated the record (user ID)';
+COMMENT ON COLUMN {{.Table}}.deleted_at IS 'When the record was soft deleted';
+COMMENT ON COLUMN {{.Table}}.deleted_by IS 'Who soft deleted the record (user ID)';
+
+-- Down migration
+DROP TABLE IF EXISTS {{.Table}};
+`
+
+const genericMigrationTemplate = `-- {{.Name}} migration
+-- Created: {{.Timestamp}}
+
+-- Up migration
+-- Add your migration SQL here
+-- Example: CREATE TABLE example (id CHAR(26) PRIMARY KEY);
+-- Example: ALTER TABLE users ADD COLUMN new_field VARCHAR(255);
+-- Example: CREATE INDEX idx_users_email ON users (email);
+
+-- Down migration
+-- Add your rollback SQL here
+-- Example: DROP TABLE IF EXISTS example;
+-- Example: ALTER TABLE users DROP COLUMN new_field;
+-- Example: DROP INDEX idx_users_email;
+`
+
+const addColumnMigrationTemplate = `-- {{.Name}} migration
+-- Created: {{.Timestamp}}
+
+-- Up migration
+-- Add column(s) to {{.Table}} table
+ALTER TABLE {{.Table}} ADD COLUMN status VARCHAR(50) DEFAULT 'active' NOT NULL;
+ALTER TABLE {{.Table}} ADD COLUMN status_updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+
+-- Create index for new column
+CREATE INDEX IF NOT EXISTS idx_{{.Table}}_status ON {{.Table}}(status);
+
+-- Add comment
+COMMENT ON COLUMN {{.Table}}.status IS 'Status of the {{.Table}} record';
+COMMENT ON COLUMN {{.Table}}.status_updated_at IS 'When the status was last updated';
+
+-- Down migration
+-- Remove column(s) from {{.Table}} table
+-- DROP INDEX IF EXISTS idx_{{.Table}}_status;
+-- ALTER TABLE {{.Table}} DROP COLUMN status_updated_at;
+-- ALTER TABLE {{.Table}} DROP COLUMN status;
+`
+
+const dropColumnMigrationTemplate = `-- {{.Name}} migration
+-- Created: {{.Timestamp}}
+
+-- Up migration
+-- Remove column(s) from {{.Table}} table
+-- DROP INDEX IF EXISTS idx_{{.Table}}_column_name;
+-- ALTER TABLE {{.Table}} DROP COLUMN column_name;
+
+-- Down migration
+-- Add column(s) back to {{.Table}} table
+-- ALTER TABLE {{.Table}} ADD COLUMN column_name VARCHAR(255);
+-- CREATE INDEX IF NOT EXISTS idx_{{.Table}}_column_name ON {{.Table}}(column_name);
+`
+
+const addIndexMigrationTemplate = `-- {{.Name}} migration
+-- Created: {{.Timestamp}}
+
+-- Up migration
+-- Add index(es) to {{.Table}} table
+CREATE INDEX IF NOT EXISTS idx_{{.Table}}_column_name ON {{.Table}}(column_name);
+-- CREATE INDEX IF NOT EXISTS idx_{{.Table}}_composite ON {{.Table}}(column1, column2);
+
+-- Down migration
+-- Remove index(es) from {{.Table}} table
+-- DROP INDEX IF EXISTS idx_{{.Table}}_column_name;
+-- DROP INDEX IF EXISTS idx_{{.Table}}_composite;
 `
 
 const observerTemplate = `package observers
