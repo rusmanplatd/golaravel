@@ -39,6 +39,7 @@ type Notification interface {
 	ToSlack() (*SlackMessage, error)
 	ToWebhook() (*WebhookMessage, error)
 	ToPush() (*PushMessage, error)
+	ToSMS() (*SMSMessage, error)
 	ToDatabase() (map[string]interface{}, error)
 }
 
@@ -240,4 +241,12 @@ type ChannelConfig struct {
 	Name     string                 `json:"name"`
 	Enabled  bool                   `json:"enabled"`
 	Settings map[string]interface{} `json:"settings"`
+}
+
+// SMSMessage represents an SMS notification
+type SMSMessage struct {
+	To       string `json:"to"`
+	From     string `json:"from"`
+	Body     string `json:"body"`
+	MediaURL string `json:"media_url,omitempty"` // For MMS
 }

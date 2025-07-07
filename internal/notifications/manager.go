@@ -696,6 +696,13 @@ func (n *BaseNotification) ToPush() (*channels.PushMessage, error) {
 	}, nil
 }
 
+// ToSMS converts to SMS message (default implementation)
+func (n *BaseNotification) ToSMS() (*channels.SMSMessage, error) {
+	return &channels.SMSMessage{
+		Body: fmt.Sprintf("%s: %s", n.title, n.message),
+	}, nil
+}
+
 // ToDatabase converts to database data (default implementation)
 func (n *BaseNotification) ToDatabase() (map[string]interface{}, error) {
 	return map[string]interface{}{
