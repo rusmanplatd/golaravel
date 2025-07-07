@@ -1,0 +1,1026 @@
+package queue
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+	"gorm.io/gorm"
+)
+
+// JobChain represents a chain of jobs with execution flow control
+type JobChain struct {
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	Description string                 `json:"description"`
+	Steps       []*ChainStep           `json:"steps"`
+	Status      ChainStatus            `json:"status"`
+	CreatedAt   time.Time              `json:"created_at"`
+	UpdatedAt   time.Time              `json:"updated_at"`
+	StartedAt   *time.Time             `json:"started_at,omitempty"`
+	CompletedAt *time.Time             `json:"completed_at,omitempty"`
+	FailedAt    *time.Time             `json:"failed_at,omitempty"`
+	Metadata    map[string]interface{} `json:"metadata"`
+	Config      *ChainConfig           `json:"config"`
+
+	// Runtime state
+	currentStep   int
+	sharedContext map[string]interface{}
+	mutex         sync.RWMutex
+}
+
+// ChainStatus represents the status of a job chain
+type ChainStatus string
+
+const (
+	ChainStatusPending   ChainStatus = "pending"
+	ChainStatusRunning   ChainStatus = "running"
+	ChainStatusCompleted ChainStatus = "completed"
+	ChainStatusFailed    ChainStatus = "failed"
+	ChainStatusCancelled ChainStatus = "cancelled"
+	ChainStatusPaused    ChainStatus = "paused"
+)
+
+// ChainStep represents a step in a job chain
+type ChainStep struct {
+	ID           string                 `json:"id"`
+	Name         string                 `json:"name"`
+	Type         StepType               `json:"type"`
+	Jobs         []*Job                 `json:"jobs,omitempty"`
+	Condition    *StepCondition         `json:"condition,omitempty"`
+	OnSuccess    *StepAction            `json:"on_success,omitempty"`
+	OnFailure    *StepAction            `json:"on_failure,omitempty"`
+	Timeout      time.Duration          `json:"timeout,omitempty"`
+	Retries      int                    `json:"retries"`
+	Status       StepStatus             `json:"status"`
+	StartedAt    *time.Time             `json:"started_at,omitempty"`
+	CompletedAt  *time.Time             `json:"completed_at,omitempty"`
+	FailedAt     *time.Time             `json:"failed_at,omitempty"`
+	Error        string                 `json:"error,omitempty"`
+	Metadata     map[string]interface{} `json:"metadata"`
+	Dependencies []string               `json:"dependencies,omitempty"`
+
+	// Parallel execution
+	ParallelJobs []*Job `json:"parallel_jobs,omitempty"`
+
+	// Conditional execution
+	ConditionalBranches []*ConditionalBranch `json:"conditional_branches,omitempty"`
+}
+
+// StepType defines the type of chain step
+type StepType string
+
+const (
+	StepTypeSequential  StepType = "sequential"
+	StepTypeParallel    StepType = "parallel"
+	StepTypeConditional StepType = "conditional"
+	StepTypeDelay       StepType = "delay"
+	StepTypeCallback    StepType = "callback"
+)
+
+// StepStatus represents the status of a chain step
+type StepStatus string
+
+const (
+	StepStatusPending   StepStatus = "pending"
+	StepStatusRunning   StepStatus = "running"
+	StepStatusCompleted StepStatus = "completed"
+	StepStatusFailed    StepStatus = "failed"
+	StepStatusSkipped   StepStatus = "skipped"
+)
+
+// StepCondition defines conditions for step execution
+type StepCondition struct {
+	Type     ConditionType          `json:"type"`
+	Field    string                 `json:"field,omitempty"`
+	Operator ConditionOperator      `json:"operator,omitempty"`
+	Value    interface{}            `json:"value,omitempty"`
+	Script   string                 `json:"script,omitempty"`
+	Metadata map[string]interface{} `json:"metadata,omitempty"`
+}
+
+// ConditionType defines the type of condition
+type ConditionType string
+
+const (
+	ConditionTypeField  ConditionType = "field"
+	ConditionTypeScript ConditionType = "script"
+	ConditionTypeCustom ConditionType = "custom"
+)
+
+// ConditionOperator defines condition operators
+type ConditionOperator string
+
+const (
+	OperatorEquals      ConditionOperator = "equals"
+	OperatorNotEquals   ConditionOperator = "not_equals"
+	OperatorGreaterThan ConditionOperator = "greater_than"
+	OperatorLessThan    ConditionOperator = "less_than"
+	OperatorContains    ConditionOperator = "contains"
+	OperatorExists      ConditionOperator = "exists"
+	OperatorNotExists   ConditionOperator = "not_exists"
+)
+
+// StepAction defines actions to take after step completion
+type StepAction struct {
+	Type     ActionType             `json:"type"`
+	StepID   string                 `json:"step_id,omitempty"`
+	Metadata map[string]interface{} `json:"metadata,omitempty"`
+}
+
+// ActionType defines the type of action
+type ActionType string
+
+const (
+	ActionTypeContinue ActionType = "continue"
+	ActionTypeGoto     ActionType = "goto"
+	ActionTypeStop     ActionType = "stop"
+	ActionTypeRetry    ActionType = "retry"
+	ActionTypeFail     ActionType = "fail"
+)
+
+// ConditionalBranch represents a conditional branch in a step
+type ConditionalBranch struct {
+	Condition *StepCondition `json:"condition"`
+	Jobs      []*Job         `json:"jobs"`
+	NextStep  string         `json:"next_step,omitempty"`
+}
+
+// ChainConfig represents configuration for a job chain
+type ChainConfig struct {
+	MaxRetries          int           `json:"max_retries"`
+	RetryDelay          time.Duration `json:"retry_delay"`
+	Timeout             time.Duration `json:"timeout"`
+	FailurePolicy       FailurePolicy `json:"failure_policy"`
+	ConcurrencyLimit    int           `json:"concurrency_limit"`
+	AllowPartialFailure bool          `json:"allow_partial_failure"`
+	SaveProgress        bool          `json:"save_progress"`
+	NotifyOnFailure     bool          `json:"notify_on_failure"`
+	NotifyOnSuccess     bool          `json:"notify_on_success"`
+}
+
+// FailurePolicy defines how to handle chain failures
+type FailurePolicy string
+
+const (
+	FailurePolicyStopOnFirstFailure FailurePolicy = "stop_on_first_failure"
+	FailurePolicyContinueOnFailure  FailurePolicy = "continue_on_failure"
+	FailurePolicyRetryFailedSteps   FailurePolicy = "retry_failed_steps"
+)
+
+// JobChainExecutor executes job chains
+type JobChainExecutor struct {
+	queueManager *QueueManager
+	storage      ChainStorage
+	eventBus     *ChainEventBus
+
+	// Runtime state
+	runningChains map[string]*JobChain
+	mutex         sync.RWMutex
+}
+
+// NewJobChainExecutor creates a new job chain executor
+func NewJobChainExecutor(queueManager *QueueManager, storage ChainStorage) *JobChainExecutor {
+	return &JobChainExecutor{
+		queueManager:  queueManager,
+		storage:       storage,
+		eventBus:      NewChainEventBus(),
+		runningChains: make(map[string]*JobChain),
+	}
+}
+
+// Execute executes a job chain
+func (e *JobChainExecutor) Execute(ctx context.Context, chain *JobChain) error {
+	e.mutex.Lock()
+	e.runningChains[chain.ID] = chain
+	e.mutex.Unlock()
+
+	defer func() {
+		e.mutex.Lock()
+		delete(e.runningChains, chain.ID)
+		e.mutex.Unlock()
+	}()
+
+	// Initialize chain execution
+	chain.Status = ChainStatusRunning
+	now := time.Now()
+	chain.StartedAt = &now
+	chain.UpdatedAt = now
+
+	// Save initial state
+	if err := e.storage.SaveChain(ctx, chain); err != nil {
+		return fmt.Errorf("failed to save chain state: %w", err)
+	}
+
+	// Emit chain started event
+	e.eventBus.Emit(&ChainEvent{
+		Type:      ChainEventStarted,
+		ChainID:   chain.ID,
+		Timestamp: time.Now(),
+		Metadata:  map[string]interface{}{"chain_name": chain.Name},
+	})
+
+	// Execute chain steps
+	if err := e.executeChainSteps(ctx, chain); err != nil {
+		return e.handleChainFailure(ctx, chain, err)
+	}
+
+	// Mark chain as completed
+	chain.Status = ChainStatusCompleted
+	completedAt := time.Now()
+	chain.CompletedAt = &completedAt
+	chain.UpdatedAt = completedAt
+
+	// Save final state
+	if err := e.storage.SaveChain(ctx, chain); err != nil {
+		return fmt.Errorf("failed to save completed chain state: %w", err)
+	}
+
+	// Emit chain completed event
+	e.eventBus.Emit(&ChainEvent{
+		Type:      ChainEventCompleted,
+		ChainID:   chain.ID,
+		Timestamp: time.Now(),
+		Metadata:  map[string]interface{}{"duration": completedAt.Sub(*chain.StartedAt)},
+	})
+
+	return nil
+}
+
+func (e *JobChainExecutor) executeChainSteps(ctx context.Context, chain *JobChain) error {
+	for i, step := range chain.Steps {
+		// Check if step should be executed based on dependencies
+		if !e.shouldExecuteStep(chain, step) {
+			step.Status = StepStatusSkipped
+			continue
+		}
+
+		// Check step condition
+		if step.Condition != nil {
+			shouldExecute, err := e.evaluateCondition(chain, step.Condition)
+			if err != nil {
+				return fmt.Errorf("failed to evaluate step condition: %w", err)
+			}
+
+			if !shouldExecute {
+				step.Status = StepStatusSkipped
+				continue
+			}
+		}
+
+		// Execute step with retries
+		if err := e.executeStepWithRetries(ctx, chain, step); err != nil {
+			if chain.Config.FailurePolicy == FailurePolicyStopOnFirstFailure {
+				return fmt.Errorf("step %s failed: %w", step.Name, err)
+			}
+
+			// Handle step failure based on policy
+			if err := e.handleStepFailure(ctx, chain, step, err); err != nil {
+				return err
+			}
+		}
+
+		// Handle step success actions
+		if step.OnSuccess != nil {
+			if err := e.handleStepAction(ctx, chain, step.OnSuccess); err != nil {
+				return fmt.Errorf("failed to handle step success action: %w", err)
+			}
+		}
+
+		// Update chain progress
+		chain.currentStep = i + 1
+		chain.UpdatedAt = time.Now()
+
+		// Save progress if configured
+		if chain.Config.SaveProgress {
+			if err := e.storage.SaveChain(ctx, chain); err != nil {
+				return fmt.Errorf("failed to save chain progress: %w", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+func (e *JobChainExecutor) executeStepWithRetries(ctx context.Context, chain *JobChain, step *ChainStep) error {
+	maxRetries := step.Retries
+	if maxRetries == 0 {
+		maxRetries = chain.Config.MaxRetries
+	}
+
+	var lastError error
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		if attempt > 0 {
+			// Wait before retry
+			time.Sleep(chain.Config.RetryDelay)
+		}
+
+		if err := e.executeStep(ctx, chain, step); err != nil {
+			lastError = err
+
+			// Emit step retry event
+			e.eventBus.Emit(&ChainEvent{
+				Type:      ChainEventStepRetry,
+				ChainID:   chain.ID,
+				StepID:    step.ID,
+				Timestamp: time.Now(),
+				Metadata:  map[string]interface{}{"attempt": attempt + 1, "error": err.Error()},
+			})
+
+			continue
+		}
+
+		// Step succeeded
+		return nil
+	}
+
+	return fmt.Errorf("step failed after %d retries: %w", maxRetries, lastError)
+}
+
+func (e *JobChainExecutor) executeStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
+	// Mark step as running
+	step.Status = StepStatusRunning
+	now := time.Now()
+	step.StartedAt = &now
+
+	// Emit step started event
+	e.eventBus.Emit(&ChainEvent{
+		Type:      ChainEventStepStarted,
+		ChainID:   chain.ID,
+		StepID:    step.ID,
+		Timestamp: time.Now(),
+		Metadata:  map[string]interface{}{"step_name": step.Name, "step_type": step.Type},
+	})
+
+	// Execute step based on type
+	var err error
+	switch step.Type {
+	case StepTypeSequential:
+		err = e.executeSequentialStep(ctx, chain, step)
+	case StepTypeParallel:
+		err = e.executeParallelStep(ctx, chain, step)
+	case StepTypeConditional:
+		err = e.executeConditionalStep(ctx, chain, step)
+	case StepTypeDelay:
+		err = e.executeDelayStep(ctx, chain, step)
+	case StepTypeCallback:
+		err = e.executeCallbackStep(ctx, chain, step)
+	default:
+		err = fmt.Errorf("unknown step type: %s", step.Type)
+	}
+
+	if err != nil {
+		// Mark step as failed
+		step.Status = StepStatusFailed
+		step.Error = err.Error()
+		failedAt := time.Now()
+		step.FailedAt = &failedAt
+
+		// Emit step failed event
+		e.eventBus.Emit(&ChainEvent{
+			Type:      ChainEventStepFailed,
+			ChainID:   chain.ID,
+			StepID:    step.ID,
+			Timestamp: time.Now(),
+			Metadata:  map[string]interface{}{"error": err.Error()},
+		})
+
+		return err
+	}
+
+	// Mark step as completed
+	step.Status = StepStatusCompleted
+	completedAt := time.Now()
+	step.CompletedAt = &completedAt
+
+	// Emit step completed event
+	e.eventBus.Emit(&ChainEvent{
+		Type:      ChainEventStepCompleted,
+		ChainID:   chain.ID,
+		StepID:    step.ID,
+		Timestamp: time.Now(),
+		Metadata:  map[string]interface{}{"duration": completedAt.Sub(*step.StartedAt)},
+	})
+
+	return nil
+}
+
+func (e *JobChainExecutor) executeSequentialStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
+	// Execute jobs one by one
+	for _, job := range step.Jobs {
+		if err := e.executeJob(ctx, chain, job); err != nil {
+			return fmt.Errorf("sequential job failed: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (e *JobChainExecutor) executeParallelStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
+	jobs := step.Jobs
+	if len(step.ParallelJobs) > 0 {
+		jobs = step.ParallelJobs
+	}
+
+	// Execute jobs in parallel
+	errCh := make(chan error, len(jobs))
+	var wg sync.WaitGroup
+
+	// Apply concurrency limit
+	concurrencyLimit := chain.Config.ConcurrencyLimit
+	if concurrencyLimit <= 0 {
+		concurrencyLimit = len(jobs)
+	}
+
+	semaphore := make(chan struct{}, concurrencyLimit)
+
+	for _, job := range jobs {
+		wg.Add(1)
+		go func(j *Job) {
+			defer wg.Done()
+
+			// Acquire semaphore
+			semaphore <- struct{}{}
+			defer func() { <-semaphore }()
+
+			if err := e.executeJob(ctx, chain, j); err != nil {
+				errCh <- fmt.Errorf("parallel job %s failed: %w", j.ID, err)
+			}
+		}(job)
+	}
+
+	// Wait for all jobs to complete
+	wg.Wait()
+	close(errCh)
+
+	// Check for errors
+	var errors []error
+	for err := range errCh {
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		if !chain.Config.AllowPartialFailure {
+			return fmt.Errorf("parallel step failed with %d errors: %v", len(errors), errors[0])
+		}
+
+		// Log errors but continue if partial failure is allowed
+		for _, err := range errors {
+			// Log error (in a real implementation, use proper logging)
+			fmt.Printf("Parallel job error (allowed): %v\n", err)
+		}
+	}
+
+	return nil
+}
+
+func (e *JobChainExecutor) executeConditionalStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
+	// Execute conditional branches
+	for _, branch := range step.ConditionalBranches {
+		shouldExecute, err := e.evaluateCondition(chain, branch.Condition)
+		if err != nil {
+			return fmt.Errorf("failed to evaluate branch condition: %w", err)
+		}
+
+		if shouldExecute {
+			// Execute jobs in this branch
+			for _, job := range branch.Jobs {
+				if err := e.executeJob(ctx, chain, job); err != nil {
+					return fmt.Errorf("conditional job failed: %w", err)
+				}
+			}
+
+			// Handle next step if specified
+			if branch.NextStep != "" {
+				// Find and execute next step
+				for _, nextStep := range chain.Steps {
+					if nextStep.ID == branch.NextStep {
+						return e.executeStep(ctx, chain, nextStep)
+					}
+				}
+			}
+
+			// Only execute the first matching branch
+			break
+		}
+	}
+
+	return nil
+}
+
+func (e *JobChainExecutor) executeDelayStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
+	// Extract delay duration from step metadata
+	if delayMs, ok := step.Metadata["delay_ms"].(float64); ok {
+		delay := time.Duration(delayMs) * time.Millisecond
+		time.Sleep(delay)
+	} else if step.Timeout > 0 {
+		time.Sleep(step.Timeout)
+	}
+
+	return nil
+}
+
+func (e *JobChainExecutor) executeCallbackStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
+	// Execute callback function if specified in metadata
+	if callbackName, ok := step.Metadata["callback"].(string); ok {
+		// In a real implementation, you would have a registry of callback functions
+		// For now, we'll just simulate the callback execution
+		fmt.Printf("Executing callback: %s\n", callbackName)
+	}
+
+	return nil
+}
+
+func (e *JobChainExecutor) executeJob(ctx context.Context, chain *JobChain, job *Job) error {
+	// Get appropriate queue
+	queue := e.queueManager.Get(job.Queue)
+	if queue == nil {
+		return fmt.Errorf("queue not found: %s", job.Queue)
+	}
+
+	// Execute job synchronously
+	// In a real implementation, you might want to push to queue and wait for completion
+	// For now, we'll simulate job execution
+
+	// Add job context from chain
+	if job.Context == nil {
+		job.Context = make(map[string]interface{})
+	}
+	job.Context["chain_id"] = chain.ID
+	job.Context["shared_context"] = chain.sharedContext
+
+	// Push job to queue
+	if err := queue.Push(ctx, job); err != nil {
+		return fmt.Errorf("failed to push job to queue: %w", err)
+	}
+
+	// In a real implementation, you would wait for job completion
+	// For now, we'll simulate success
+	return nil
+}
+
+func (e *JobChainExecutor) shouldExecuteStep(chain *JobChain, step *ChainStep) bool {
+	// Check if all dependencies are completed
+	for _, depID := range step.Dependencies {
+		for _, chainStep := range chain.Steps {
+			if chainStep.ID == depID && chainStep.Status != StepStatusCompleted {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func (e *JobChainExecutor) evaluateCondition(chain *JobChain, condition *StepCondition) (bool, error) {
+	switch condition.Type {
+	case ConditionTypeField:
+		return e.evaluateFieldCondition(chain, condition)
+	case ConditionTypeScript:
+		return e.evaluateScriptCondition(chain, condition)
+	case ConditionTypeCustom:
+		return e.evaluateCustomCondition(chain, condition)
+	default:
+		return false, fmt.Errorf("unknown condition type: %s", condition.Type)
+	}
+}
+
+func (e *JobChainExecutor) evaluateFieldCondition(chain *JobChain, condition *StepCondition) (bool, error) {
+	// Get field value from shared context
+	chain.mutex.RLock()
+	fieldValue, exists := chain.sharedContext[condition.Field]
+	chain.mutex.RUnlock()
+
+	switch condition.Operator {
+	case OperatorExists:
+		return exists, nil
+	case OperatorNotExists:
+		return !exists, nil
+	case OperatorEquals:
+		return fieldValue == condition.Value, nil
+	case OperatorNotEquals:
+		return fieldValue != condition.Value, nil
+	// Add more operators as needed
+	default:
+		return false, fmt.Errorf("unknown operator: %s", condition.Operator)
+	}
+}
+
+func (e *JobChainExecutor) evaluateScriptCondition(chain *JobChain, condition *StepCondition) (bool, error) {
+	// In a real implementation, you would execute the script
+	// For now, we'll return true
+	return true, nil
+}
+
+func (e *JobChainExecutor) evaluateCustomCondition(chain *JobChain, condition *StepCondition) (bool, error) {
+	// In a real implementation, you would have custom condition evaluators
+	// For now, we'll return true
+	return true, nil
+}
+
+func (e *JobChainExecutor) handleStepAction(ctx context.Context, chain *JobChain, action *StepAction) error {
+	switch action.Type {
+	case ActionTypeContinue:
+		// Continue to next step (default behavior)
+		return nil
+	case ActionTypeGoto:
+		// Jump to specific step
+		for i, step := range chain.Steps {
+			if step.ID == action.StepID {
+				chain.currentStep = i
+				return nil
+			}
+		}
+		return fmt.Errorf("step not found: %s", action.StepID)
+	case ActionTypeStop:
+		// Stop chain execution
+		chain.Status = ChainStatusCompleted
+		return nil
+	case ActionTypeRetry:
+		// Retry current step
+		return fmt.Errorf("retry action not implemented")
+	case ActionTypeFail:
+		// Fail the chain
+		return fmt.Errorf("chain failed due to step action")
+	default:
+		return fmt.Errorf("unknown action type: %s", action.Type)
+	}
+}
+
+func (e *JobChainExecutor) handleStepFailure(ctx context.Context, chain *JobChain, step *ChainStep, err error) error {
+	// Handle step failure action
+	if step.OnFailure != nil {
+		return e.handleStepAction(ctx, chain, step.OnFailure)
+	}
+
+	// Default failure handling based on chain policy
+	switch chain.Config.FailurePolicy {
+	case FailurePolicyStopOnFirstFailure:
+		return err
+	case FailurePolicyContinueOnFailure:
+		// Continue to next step
+		return nil
+	case FailurePolicyRetryFailedSteps:
+		// Retry the step (this would be handled by the retry mechanism)
+		return err
+	default:
+		return err
+	}
+}
+
+func (e *JobChainExecutor) handleChainFailure(ctx context.Context, chain *JobChain, err error) error {
+	// Mark chain as failed
+	chain.Status = ChainStatusFailed
+	failedAt := time.Now()
+	chain.FailedAt = &failedAt
+	chain.UpdatedAt = failedAt
+
+	// Save failed state
+	if saveErr := e.storage.SaveChain(ctx, chain); saveErr != nil {
+		return fmt.Errorf("failed to save failed chain state: %w", saveErr)
+	}
+
+	// Emit chain failed event
+	e.eventBus.Emit(&ChainEvent{
+		Type:      ChainEventFailed,
+		ChainID:   chain.ID,
+		Timestamp: time.Now(),
+		Metadata:  map[string]interface{}{"error": err.Error()},
+	})
+
+	return err
+}
+
+// ChainStorage interface for persisting chain state
+type ChainStorage interface {
+	SaveChain(ctx context.Context, chain *JobChain) error
+	LoadChain(ctx context.Context, chainID string) (*JobChain, error)
+	DeleteChain(ctx context.Context, chainID string) error
+	ListChains(ctx context.Context, filter *ChainFilter) ([]*JobChain, error)
+}
+
+// ChainFilter for filtering chains
+type ChainFilter struct {
+	Status    []ChainStatus `json:"status,omitempty"`
+	Name      string        `json:"name,omitempty"`
+	CreatedAt *time.Time    `json:"created_at,omitempty"`
+	Limit     int           `json:"limit,omitempty"`
+}
+
+// DatabaseChainStorage implements ChainStorage using database
+type DatabaseChainStorage struct {
+	db *gorm.DB
+}
+
+// NewDatabaseChainStorage creates a new database chain storage
+func NewDatabaseChainStorage(db *gorm.DB) *DatabaseChainStorage {
+	return &DatabaseChainStorage{db: db}
+}
+
+func (s *DatabaseChainStorage) SaveChain(ctx context.Context, chain *JobChain) error {
+	// Serialize chain to JSON
+	chainData, err := json.Marshal(chain)
+	if err != nil {
+		return fmt.Errorf("failed to serialize chain: %w", err)
+	}
+
+	// Save to database (simplified implementation)
+	// In a real implementation, you would have a proper chain table
+	return s.db.WithContext(ctx).Exec(
+		"INSERT INTO job_chains (id, name, status, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET status = ?, data = ?, updated_at = ?",
+		chain.ID, chain.Name, chain.Status, string(chainData), chain.CreatedAt, chain.UpdatedAt,
+		chain.Status, string(chainData), chain.UpdatedAt,
+	).Error
+}
+
+func (s *DatabaseChainStorage) LoadChain(ctx context.Context, chainID string) (*JobChain, error) {
+	var chainData string
+	if err := s.db.WithContext(ctx).Raw("SELECT data FROM job_chains WHERE id = ?", chainID).Scan(&chainData).Error; err != nil {
+		return nil, fmt.Errorf("failed to load chain: %w", err)
+	}
+
+	var chain JobChain
+	if err := json.Unmarshal([]byte(chainData), &chain); err != nil {
+		return nil, fmt.Errorf("failed to deserialize chain: %w", err)
+	}
+
+	return &chain, nil
+}
+
+func (s *DatabaseChainStorage) DeleteChain(ctx context.Context, chainID string) error {
+	return s.db.WithContext(ctx).Exec("DELETE FROM job_chains WHERE id = ?", chainID).Error
+}
+
+func (s *DatabaseChainStorage) ListChains(ctx context.Context, filter *ChainFilter) ([]*JobChain, error) {
+	// Simplified implementation
+	var chainDataList []string
+	query := s.db.WithContext(ctx).Table("job_chains").Select("data")
+
+	if filter != nil {
+		if len(filter.Status) > 0 {
+			query = query.Where("status IN ?", filter.Status)
+		}
+		if filter.Name != "" {
+			query = query.Where("name LIKE ?", "%"+filter.Name+"%")
+		}
+		if filter.Limit > 0 {
+			query = query.Limit(filter.Limit)
+		}
+	}
+
+	if err := query.Find(&chainDataList).Error; err != nil {
+		return nil, fmt.Errorf("failed to list chains: %w", err)
+	}
+
+	var chains []*JobChain
+	for _, chainData := range chainDataList {
+		var chain JobChain
+		if err := json.Unmarshal([]byte(chainData), &chain); err != nil {
+			continue // Skip invalid chains
+		}
+		chains = append(chains, &chain)
+	}
+
+	return chains, nil
+}
+
+// ChainEventBus handles chain events
+type ChainEventBus struct {
+	listeners map[ChainEventType][]ChainEventListener
+	mutex     sync.RWMutex
+}
+
+// ChainEventType represents types of chain events
+type ChainEventType string
+
+const (
+	ChainEventStarted       ChainEventType = "chain_started"
+	ChainEventCompleted     ChainEventType = "chain_completed"
+	ChainEventFailed        ChainEventType = "chain_failed"
+	ChainEventStepStarted   ChainEventType = "step_started"
+	ChainEventStepCompleted ChainEventType = "step_completed"
+	ChainEventStepFailed    ChainEventType = "step_failed"
+	ChainEventStepRetry     ChainEventType = "step_retry"
+)
+
+// ChainEvent represents a chain event
+type ChainEvent struct {
+	Type      ChainEventType         `json:"type"`
+	ChainID   string                 `json:"chain_id"`
+	StepID    string                 `json:"step_id,omitempty"`
+	Timestamp time.Time              `json:"timestamp"`
+	Metadata  map[string]interface{} `json:"metadata,omitempty"`
+}
+
+// ChainEventListener handles chain events
+type ChainEventListener func(event *ChainEvent)
+
+// NewChainEventBus creates a new chain event bus
+func NewChainEventBus() *ChainEventBus {
+	return &ChainEventBus{
+		listeners: make(map[ChainEventType][]ChainEventListener),
+	}
+}
+
+// Subscribe subscribes to chain events
+func (b *ChainEventBus) Subscribe(eventType ChainEventType, listener ChainEventListener) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+
+	b.listeners[eventType] = append(b.listeners[eventType], listener)
+}
+
+// Emit emits a chain event
+func (b *ChainEventBus) Emit(event *ChainEvent) {
+	b.mutex.RLock()
+	listeners := b.listeners[event.Type]
+	b.mutex.RUnlock()
+
+	for _, listener := range listeners {
+		go listener(event)
+	}
+}
+
+// JobChainBuilder provides a fluent interface for building job chains
+type JobChainBuilder struct {
+	chain *JobChain
+}
+
+// NewJobChainBuilder creates a new job chain builder
+func NewJobChainBuilder(name string) *JobChainBuilder {
+	return &JobChainBuilder{
+		chain: &JobChain{
+			ID:            ulid.Make().String(),
+			Name:          name,
+			Status:        ChainStatusPending,
+			CreatedAt:     time.Now(),
+			UpdatedAt:     time.Now(),
+			Steps:         make([]*ChainStep, 0),
+			Metadata:      make(map[string]interface{}),
+			sharedContext: make(map[string]interface{}),
+			Config: &ChainConfig{
+				MaxRetries:          3,
+				RetryDelay:          5 * time.Second,
+				Timeout:             30 * time.Minute,
+				FailurePolicy:       FailurePolicyStopOnFirstFailure,
+				ConcurrencyLimit:    10,
+				AllowPartialFailure: false,
+				SaveProgress:        true,
+				NotifyOnFailure:     true,
+				NotifyOnSuccess:     true,
+			},
+		},
+	}
+}
+
+// WithDescription sets the chain description
+func (b *JobChainBuilder) WithDescription(description string) *JobChainBuilder {
+	b.chain.Description = description
+	return b
+}
+
+// WithConfig sets the chain configuration
+func (b *JobChainBuilder) WithConfig(config *ChainConfig) *JobChainBuilder {
+	b.chain.Config = config
+	return b
+}
+
+// WithMetadata sets chain metadata
+func (b *JobChainBuilder) WithMetadata(metadata map[string]interface{}) *JobChainBuilder {
+	b.chain.Metadata = metadata
+	return b
+}
+
+// AddSequentialStep adds a sequential step
+func (b *JobChainBuilder) AddSequentialStep(name string, jobs ...*Job) *JobChainBuilder {
+	step := &ChainStep{
+		ID:       ulid.Make().String(),
+		Name:     name,
+		Type:     StepTypeSequential,
+		Jobs:     jobs,
+		Status:   StepStatusPending,
+		Metadata: make(map[string]interface{}),
+	}
+
+	b.chain.Steps = append(b.chain.Steps, step)
+	return b
+}
+
+// AddParallelStep adds a parallel step
+func (b *JobChainBuilder) AddParallelStep(name string, jobs ...*Job) *JobChainBuilder {
+	step := &ChainStep{
+		ID:           ulid.Make().String(),
+		Name:         name,
+		Type:         StepTypeParallel,
+		ParallelJobs: jobs,
+		Status:       StepStatusPending,
+		Metadata:     make(map[string]interface{}),
+	}
+
+	b.chain.Steps = append(b.chain.Steps, step)
+	return b
+}
+
+// AddConditionalStep adds a conditional step
+func (b *JobChainBuilder) AddConditionalStep(name string, branches ...*ConditionalBranch) *JobChainBuilder {
+	step := &ChainStep{
+		ID:                  ulid.Make().String(),
+		Name:                name,
+		Type:                StepTypeConditional,
+		ConditionalBranches: branches,
+		Status:              StepStatusPending,
+		Metadata:            make(map[string]interface{}),
+	}
+
+	b.chain.Steps = append(b.chain.Steps, step)
+	return b
+}
+
+// AddDelayStep adds a delay step
+func (b *JobChainBuilder) AddDelayStep(name string, delay time.Duration) *JobChainBuilder {
+	step := &ChainStep{
+		ID:       ulid.Make().String(),
+		Name:     name,
+		Type:     StepTypeDelay,
+		Timeout:  delay,
+		Status:   StepStatusPending,
+		Metadata: map[string]interface{}{"delay_ms": delay.Milliseconds()},
+	}
+
+	b.chain.Steps = append(b.chain.Steps, step)
+	return b
+}
+
+// Build builds the job chain
+func (b *JobChainBuilder) Build() *JobChain {
+	return b.chain
+}
+
+// ConditionalBranchBuilder provides a fluent interface for building conditional branches
+type ConditionalBranchBuilder struct {
+	branch *ConditionalBranch
+}
+
+// NewConditionalBranchBuilder creates a new conditional branch builder
+func NewConditionalBranchBuilder() *ConditionalBranchBuilder {
+	return &ConditionalBranchBuilder{
+		branch: &ConditionalBranch{
+			Jobs: make([]*Job, 0),
+		},
+	}
+}
+
+// WithCondition sets the branch condition
+func (b *ConditionalBranchBuilder) WithCondition(condition *StepCondition) *ConditionalBranchBuilder {
+	b.branch.Condition = condition
+	return b
+}
+
+// WithJobs sets the branch jobs
+func (b *ConditionalBranchBuilder) WithJobs(jobs ...*Job) *ConditionalBranchBuilder {
+	b.branch.Jobs = jobs
+	return b
+}
+
+// WithNextStep sets the next step
+func (b *ConditionalBranchBuilder) WithNextStep(stepID string) *ConditionalBranchBuilder {
+	b.branch.NextStep = stepID
+	return b
+}
+
+// Build builds the conditional branch
+func (b *ConditionalBranchBuilder) Build() *ConditionalBranch {
+	return b.branch
+}
+
+// Helper functions for creating conditions
+
+// FieldEquals creates a field equals condition
+func FieldEquals(field string, value interface{}) *StepCondition {
+	return &StepCondition{
+		Type:     ConditionTypeField,
+		Field:    field,
+		Operator: OperatorEquals,
+		Value:    value,
+	}
+}
+
+// FieldExists creates a field exists condition
+func FieldExists(field string) *StepCondition {
+	return &StepCondition{
+		Type:     ConditionTypeField,
+		Field:    field,
+		Operator: OperatorExists,
+	}
+}
+
+// ScriptCondition creates a script condition
+func ScriptCondition(script string) *StepCondition {
+	return &StepCondition{
+		Type:   ConditionTypeScript,
+		Script: script,
+	}
+}
