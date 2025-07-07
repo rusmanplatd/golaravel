@@ -32,6 +32,7 @@ func (Migration) TableName() string {
 type MigrationManager struct {
 	db             *Database
 	migrationsPath string
+	isolated       bool
 }
 
 // NewMigrationManager creates a new migration manager
@@ -39,6 +40,7 @@ func NewMigrationManager(db *Database, migrationsPath string) *MigrationManager 
 	return &MigrationManager{
 		db:             db,
 		migrationsPath: migrationsPath,
+		isolated:       false,
 	}
 }
 
@@ -431,22 +433,195 @@ func (m *MigrationManager) getNextBatchNumber() (int, error) {
 
 // FreshMigrations drops all tables and runs all migrations
 func (m *MigrationManager) FreshMigrations() error {
-	// Get all table names
-	var tables []string
-	if err := m.db.Default().Raw("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").Scan(&tables).Error; err != nil {
-		return fmt.Errorf("failed to get table names: %w", err)
+	// Wipe database first
+	if err := m.WipeDatabase(false, false); err != nil {
+		return fmt.Errorf("failed to wipe database: %w", err)
 	}
 
-	// Drop all tables
+	// Run all migrations
+	return m.RunMigrations()
+}
+
+// SetIsolated sets whether migrations should run in isolated transactions
+func (m *MigrationManager) SetIsolated(isolated bool) {
+	m.isolated = isolated
+}
+
+// RunMigrationsWithProgress runs migrations with progress callback
+func (m *MigrationManager) RunMigrationsWithProgress(migrations []*MigrationFile, progressCallback func(*MigrationFile, int, int)) error {
+	// Ensure migrations table exists
+	if err := m.CreateMigrationsTable(); err != nil {
+		return fmt.Errorf("failed to create migrations table: %w", err)
+	}
+
+	// Get next batch number
+	batch, err := m.getNextBatchNumber()
+	if err != nil {
+		return fmt.Errorf("failed to get next batch number: %w", err)
+	}
+
+	// Run migrations
+	if m.isolated {
+		// Run each migration in its own transaction
+		for i, migration := range migrations {
+			if progressCallback != nil {
+				progressCallback(migration, i, len(migrations))
+			}
+
+			if err := m.db.Default().Transaction(func(tx *gorm.DB) error {
+				return m.runSingleMigration(tx, migration, batch)
+			}); err != nil {
+				return fmt.Errorf("failed to run migration %s: %w", migration.Name, err)
+			}
+		}
+	} else {
+		// Run all migrations in a single transaction
+		return m.db.Default().Transaction(func(tx *gorm.DB) error {
+			for i, migration := range migrations {
+				if progressCallback != nil {
+					progressCallback(migration, i, len(migrations))
+				}
+
+				if err := m.runSingleMigration(tx, migration, batch); err != nil {
+					return fmt.Errorf("failed to run migration %s: %w", migration.Name, err)
+				}
+			}
+			return nil
+		})
+	}
+
+	return nil
+}
+
+// GetMigrationsToRollback gets migrations to rollback
+func (m *MigrationManager) GetMigrationsToRollback(steps int) ([]*Migration, error) {
+	if steps <= 0 {
+		steps = 1
+	}
+
+	// Get distinct batch numbers in descending order
+	var batches []int
+	if err := m.db.Default().Model(&Migration{}).
+		Select("DISTINCT batch").
+		Order("batch DESC").
+		Limit(steps).
+		Pluck("batch", &batches).Error; err != nil {
+		return nil, fmt.Errorf("failed to get migration batches: %w", err)
+	}
+
+	if len(batches) == 0 {
+		return nil, nil
+	}
+
+	// Get migrations from these batches
+	var migrations []*Migration
+	if err := m.db.Default().Where("batch IN ?", batches).
+		Order("batch DESC, created_at DESC").
+		Find(&migrations).Error; err != nil {
+		return nil, fmt.Errorf("failed to get migrations to rollback: %w", err)
+	}
+
+	return migrations, nil
+}
+
+// RollbackMigrationsWithProgress rolls back migrations with progress callback
+func (m *MigrationManager) RollbackMigrationsWithProgress(migrations []*Migration, progressCallback func(*Migration, int, int)) error {
+	if len(migrations) == 0 {
+		return nil
+	}
+
+	// Group by batch and rollback in reverse order
+	batchGroups := make(map[int][]*Migration)
+	for _, migration := range migrations {
+		batchGroups[migration.Batch] = append(batchGroups[migration.Batch], migration)
+	}
+
+	// Sort batches in descending order
+	var batches []int
+	for batch := range batchGroups {
+		batches = append(batches, batch)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(batches)))
+
+	// Rollback batches
+	totalProcessed := 0
+	for _, batch := range batches {
+		batchMigrations := batchGroups[batch]
+
+		// Sort migrations in reverse order within batch
+		sort.Slice(batchMigrations, func(i, j int) bool {
+			return batchMigrations[i].CreatedAt.After(batchMigrations[j].CreatedAt)
+		})
+
+		// Rollback this batch
+		if err := m.db.Default().Transaction(func(tx *gorm.DB) error {
+			for _, migration := range batchMigrations {
+				if progressCallback != nil {
+					progressCallback(migration, totalProcessed, len(migrations))
+				}
+
+				if err := m.rollbackSingleMigration(tx, migration); err != nil {
+					return fmt.Errorf("failed to rollback migration %s: %w", migration.Migration, err)
+				}
+				totalProcessed++
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// GetMigrationFileByName gets a migration file by name (public method)
+func (m *MigrationManager) GetMigrationFileByName(name string) (*MigrationFile, error) {
+	return m.getMigrationFileByName(name)
+}
+
+// WipeDatabase drops all tables, views, and types
+func (m *MigrationManager) WipeDatabase(dropViews, dropTypes bool) error {
 	return m.db.Default().Transaction(func(tx *gorm.DB) error {
-		// For PostgreSQL, we use CASCADE to handle foreign key constraints
+		// Drop all tables
+		var tables []string
+		if err := tx.Raw("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").Scan(&tables).Error; err != nil {
+			return fmt.Errorf("failed to get table names: %w", err)
+		}
+
 		for _, table := range tables {
 			if err := tx.Exec(fmt.Sprintf("DROP TABLE IF EXISTS %s CASCADE", table)).Error; err != nil {
 				return fmt.Errorf("failed to drop table %s: %w", table, err)
 			}
 		}
 
-		// Run all migrations
-		return m.RunMigrations()
+		// Drop views if requested
+		if dropViews {
+			var views []string
+			if err := tx.Raw("SELECT viewname FROM pg_views WHERE schemaname = 'public'").Scan(&views).Error; err != nil {
+				return fmt.Errorf("failed to get view names: %w", err)
+			}
+
+			for _, view := range views {
+				if err := tx.Exec(fmt.Sprintf("DROP VIEW IF EXISTS %s CASCADE", view)).Error; err != nil {
+					return fmt.Errorf("failed to drop view %s: %w", view, err)
+				}
+			}
+		}
+
+		// Drop types if requested
+		if dropTypes {
+			var types []string
+			if err := tx.Raw("SELECT typname FROM pg_type WHERE typnamespace = (SELECT oid FROM pg_namespace WHERE nspname = 'public') AND typtype = 'e'").Scan(&types).Error; err != nil {
+				return fmt.Errorf("failed to get type names: %w", err)
+			}
+
+			for _, typeName := range types {
+				if err := tx.Exec(fmt.Sprintf("DROP TYPE IF EXISTS %s CASCADE", typeName)).Error; err != nil {
+					return fmt.Errorf("failed to drop type %s: %w", typeName, err)
+				}
+			}
+		}
+
+		return nil
 	})
 }
