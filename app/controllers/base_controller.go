@@ -204,7 +204,7 @@ func (bc *BaseController) Forbidden(ctx *gin.Context, message ...string) {
 
 // ValidationError returns a validation error response
 func (bc *BaseController) ValidationError(ctx *gin.Context, errors interface{}) {
-	response.ValidationError(ctx, errors)
+	response.JSONValidationError(ctx, errors)
 }
 
 // InternalServerError returns a 500 response
@@ -221,7 +221,7 @@ func (bc *BaseController) Paginated(ctx *gin.Context, data interface{}, paginati
 	if len(message) > 0 {
 		response.PaginatedWithMessage(ctx, message[0], data, pagination)
 	} else {
-		response.Paginated(ctx, data, pagination)
+		response.JSONPaginated(ctx, data, pagination)
 	}
 }
 
