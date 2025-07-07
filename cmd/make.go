@@ -67,7 +67,7 @@ var makeSeederCmd = &cobra.Command{
 }
 
 var makeMigrationCmd = &cobra.Command{
-	Use:   "make:migration [name]",
+	Use:   "migration [name]",
 	Short: "Generate a database migration",
 	Args:  cobra.ExactArgs(1),
 	RunE:  runMakeMigration,
@@ -155,8 +155,7 @@ func init() {
 	makeCmd.AddCommand(makeNotificationCmd)
 	makeCmd.AddCommand(makeCommandCmd)
 
-	// Add make:migration as a separate root command
-	rootCmd.AddCommand(makeMigrationCmd)
+	// make:migration is already added as a subcommand above
 
 	makeModelCmd.Flags().BoolP("migration", "m", false, "Generate migration file")
 	makeControllerCmd.Flags().BoolP("resource", "r", false, "Generate resource controller")

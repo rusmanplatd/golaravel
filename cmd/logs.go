@@ -96,7 +96,6 @@ var logsExportCmd = &cobra.Command{
 }
 
 func init() {
-	rootCmd.AddCommand(logsCmd)
 	logsCmd.AddCommand(logsClearCmd)
 	logsCmd.AddCommand(logsTailCmd)
 	logsCmd.AddCommand(logsShowCmd)

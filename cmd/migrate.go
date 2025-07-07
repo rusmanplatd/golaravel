@@ -20,48 +20,56 @@ var migrateCmd = &cobra.Command{
 }
 
 var migrateRollbackCmd = &cobra.Command{
-	Use:   "migrate:rollback",
+	Use:   "rollback",
 	Short: "Rollback migrations",
 	Long:  `Rollback the last batch of migrations.`,
 	RunE:  runMigrateRollback,
 }
 
 var migrateStatusCmd = &cobra.Command{
-	Use:   "migrate:status",
+	Use:   "status",
 	Short: "Show migration status",
 	Long:  `Show the status of all migrations.`,
 	RunE:  runMigrateStatus,
 }
 
 var migrateFreshCmd = &cobra.Command{
-	Use:   "migrate:fresh",
+	Use:   "fresh",
 	Short: "Drop all tables and re-run migrations",
 	Long:  `Drop all tables and re-run all migrations from the beginning.`,
 	RunE:  runMigrateFresh,
 }
 
 var migrateRefreshCmd = &cobra.Command{
-	Use:   "migrate:refresh",
+	Use:   "refresh",
 	Short: "Rollback and re-run migrations",
 	Long:  `Rollback all migrations and re-run them.`,
 	RunE:  runMigrateRefresh,
 }
 
 var migrateResetCmd = &cobra.Command{
-	Use:   "migrate:reset",
+	Use:   "reset",
 	Short: "Rollback all migrations",
 	Long:  `Rollback all migrations.`,
 	RunE:  runMigrateReset,
 }
 
 var migrateInstallCmd = &cobra.Command{
-	Use:   "migrate:install",
+	Use:   "install",
 	Short: "Create the migration repository",
 	Long:  `Create the migration repository (migrations table).`,
 	RunE:  runMigrateInstall,
 }
 
 func init() {
+	// Add subcommands
+	migrateCmd.AddCommand(migrateRollbackCmd)
+	migrateCmd.AddCommand(migrateStatusCmd)
+	migrateCmd.AddCommand(migrateFreshCmd)
+	migrateCmd.AddCommand(migrateRefreshCmd)
+	migrateCmd.AddCommand(migrateResetCmd)
+	migrateCmd.AddCommand(migrateInstallCmd)
+
 	// Add migrate command flags
 	migrateCmd.Flags().BoolP("seed", "s", false, "Run database seeders after migration")
 	migrateCmd.Flags().BoolP("force", "f", false, "Force migration in production")

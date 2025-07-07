@@ -75,7 +75,6 @@ var scheduleFinishCmd = &cobra.Command{
 }
 
 func init() {
-	rootCmd.AddCommand(scheduleCmd)
 	scheduleCmd.AddCommand(scheduleRunCmd)
 	scheduleCmd.AddCommand(scheduleWorkCmd)
 	scheduleCmd.AddCommand(scheduleListCmd)
