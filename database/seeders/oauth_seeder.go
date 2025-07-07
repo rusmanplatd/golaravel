@@ -28,6 +28,12 @@ func NewOAuthSeeder(logger logger.Logger) *OAuthSeeder {
 func (os *OAuthSeeder) Run(db *gorm.DB) error {
 	os.logger.Info("Starting OAuth seeding...")
 
+	// Get admin user for created_by field
+	var adminUser models.User
+	if err := db.Where("email = ?", "admin@example.com").First(&adminUser).Error; err != nil {
+		return fmt.Errorf("admin user not found: %w", err)
+	}
+
 	// Create OAuth clients
 	clients := []models.OAuthClient{
 		{
@@ -81,8 +87,8 @@ func (os *OAuthSeeder) Run(db *gorm.DB) error {
 		}
 
 		client.ID = ulid.Make().String()
-		client.CreatedBy = "system"
-		client.UpdatedBy = "system"
+		client.CreatedBy = adminUser.ID
+		client.UpdatedBy = adminUser.ID
 
 		// Generate secret for non-personal clients
 		if !client.PersonalAccessClient {
@@ -114,8 +120,8 @@ func (os *OAuthSeeder) Run(db *gorm.DB) error {
 				ClientID: client.ID,
 			}
 			personalClient.ID = ulid.Make().String()
-			personalClient.CreatedBy = "system"
-			personalClient.UpdatedBy = "system"
+			personalClient.CreatedBy = adminUser.ID
+			personalClient.UpdatedBy = adminUser.ID
 
 			if err := db.Create(&personalClient).Error; err != nil {
 				return fmt.Errorf("failed to create personal access client record: %w", err)

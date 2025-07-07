@@ -43,14 +43,24 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 	}
 
 	// Create sample activity logs
+	// Helper variables for string literals that need to be pointers
+	systemSubjectID := "application"
+	databaseSubjectID := "database"
+	apiEndpointSubjectID := "/api/v1/users"
+
+	// Generate ULIDs for subjects that need them
+	oauthClientSubjectID := ulid.Make().String()
+	notificationSubjectID := ulid.Make().String()
+	fileSubjectID := ulid.Make().String()
+
 	activities := []models.ActivityLog{
 		{
 			LogName:     "system_events",
 			Description: "System started successfully",
 			SubjectType: "System",
-			SubjectID:   "application",
+			SubjectID:   &systemSubjectID,
 			CauserType:  "System",
-			CauserID:    "",
+			CauserID:    nil, // System events have no causer
 			Event:       "system_start",
 			Properties: models.JSON{
 				"version":     "1.0.0",
@@ -64,9 +74,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "user_management",
 			Description: "Admin user logged in",
 			SubjectType: "User",
-			SubjectID:   adminUser.ID,
+			SubjectID:   &adminUser.ID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID,
+			CauserID:    &adminUser.ID, // User events have a causer
 			Event:       "login",
 			Properties: models.JSON{
 				"ip_address": "127.0.0.1",
@@ -80,9 +90,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "user_management",
 			Description: "User profile updated",
 			SubjectType: "User",
-			SubjectID:   adminUser.ID,
+			SubjectID:   &adminUser.ID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID,
+			CauserID:    &adminUser.ID, // User events have a causer
 			Event:       "updated",
 			Properties: models.JSON{
 				"old": map[string]interface{}{
@@ -105,9 +115,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "tenant_management",
 			Description: "Default tenant created",
 			SubjectType: "Tenant",
-			SubjectID:   defaultTenant.ID,
+			SubjectID:   &defaultTenant.ID,
 			CauserType:  "System",
-			CauserID:    "",
+			CauserID:    nil, // System events have no causer
 			Event:       "created",
 			Properties: models.JSON{
 				"attributes": map[string]interface{}{
@@ -125,9 +135,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "authentication",
 			Description: "OAuth client created",
 			SubjectType: "OAuthClient",
-			SubjectID:   ulid.Make().String(),
+			SubjectID:   &oauthClientSubjectID,
 			CauserType:  "System",
-			CauserID:    "",
+			CauserID:    nil, // System events have no causer
 			Event:       "created",
 			Properties: models.JSON{
 				"client_name": "GoLaravel Web App",
@@ -140,9 +150,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "data_changes",
 			Description: "Database seeding completed",
 			SubjectType: "System",
-			SubjectID:   "database",
+			SubjectID:   &databaseSubjectID,
 			CauserType:  "System",
-			CauserID:    "",
+			CauserID:    nil, // System events have no causer
 			Event:       "seeding_completed",
 			Properties: models.JSON{
 				"tables_seeded": []string{
@@ -161,9 +171,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "security_events",
 			Description: "Failed login attempt",
 			SubjectType: "User",
-			SubjectID:   adminUser.ID,
+			SubjectID:   &adminUser.ID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID,
+			CauserID:    &adminUser.ID, // User events have a causer
 			Event:       "login_failed",
 			Properties: models.JSON{
 				"ip_address":     "192.168.1.100",
@@ -177,9 +187,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "api_usage",
 			Description: "API endpoint accessed",
 			SubjectType: "APIEndpoint",
-			SubjectID:   "/api/v1/users",
+			SubjectID:   &apiEndpointSubjectID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID,
+			CauserID:    &adminUser.ID, // User events have a causer
 			Event:       "api_request",
 			Properties: models.JSON{
 				"method":        "GET",
@@ -195,9 +205,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "notifications",
 			Description: "Welcome notification sent",
 			SubjectType: "Notification",
-			SubjectID:   ulid.Make().String(),
+			SubjectID:   &notificationSubjectID,
 			CauserType:  "System",
-			CauserID:    "",
+			CauserID:    nil, // System events have no causer
 			Event:       "notification_sent",
 			Properties: models.JSON{
 				"recipient":         adminUser.Email,
@@ -212,9 +222,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "file_operations",
 			Description: "File uploaded",
 			SubjectType: "File",
-			SubjectID:   ulid.Make().String(),
+			SubjectID:   &fileSubjectID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID,
+			CauserID:    &adminUser.ID, // User events have a causer
 			Event:       "file_uploaded",
 			Properties: models.JSON{
 				"filename":     "avatar.jpg",

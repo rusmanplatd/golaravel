@@ -255,7 +255,7 @@ func (r *PermissionRepository) AssignToUser(userID, permissionID string, teamID 
 	}
 
 	if len(teamID) > 0 && teamID[0] != "" {
-		userPermission.TeamID = teamID[0]
+		userPermission.TeamID = &teamID[0]
 	}
 
 	return db.Create(&userPermission).Error
@@ -621,7 +621,7 @@ func (r *PermissionRepository) SyncUserPermissions(userID string, permissionIDs 
 			}
 
 			if len(teamID) > 0 && teamID[0] != "" {
-				userPermission.TeamID = teamID[0]
+				userPermission.TeamID = &teamID[0]
 			}
 
 			if err := tx.Create(&userPermission).Error; err != nil {
@@ -691,7 +691,7 @@ func (r *PermissionRepository) BulkAssignToUsers(userIDs []string, permissionIDs
 					}
 
 					if len(teamID) > 0 && teamID[0] != "" {
-						userPermission.TeamID = teamID[0]
+						userPermission.TeamID = &teamID[0]
 					}
 
 					if err := tx.Create(&userPermission).Error; err != nil {

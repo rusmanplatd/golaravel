@@ -466,7 +466,7 @@ func (s *RolePermissionService) AssignRoleToUser(userID, roleID string, teamID .
 	}
 
 	if team != "" {
-		userRole.TeamID = team
+		userRole.TeamID = &team
 	}
 
 	err = s.db.Default().Create(userRole).Error
@@ -547,7 +547,9 @@ func (s *RolePermissionService) SyncUserRoles(userID string, roleIDs []string, t
 		userRole := &models.UserRole{
 			UserID: userID,
 			RoleID: roleID,
-			TeamID: team,
+		}
+		if team != "" {
+			userRole.TeamID = &team
 		}
 
 		err = s.db.Default().Create(userRole).Error
@@ -593,7 +595,9 @@ func (s *RolePermissionService) GivePermissionToUser(userID, permissionID string
 	userPermission := &models.UserPermission{
 		UserID:       userID,
 		PermissionID: permissionID,
-		TeamID:       team,
+	}
+	if team != "" {
+		userPermission.TeamID = &team
 	}
 
 	err = s.db.Default().Create(userPermission).Error
@@ -660,7 +664,9 @@ func (s *RolePermissionService) SyncUserPermissions(userID string, permissionIDs
 		userPermission := &models.UserPermission{
 			UserID:       userID,
 			PermissionID: permissionID,
-			TeamID:       team,
+		}
+		if team != "" {
+			userPermission.TeamID = &team
 		}
 
 		err = s.db.Default().Create(userPermission).Error

@@ -8,9 +8,8 @@ import (
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 
-	"github.com/rusman-plat-d/golaravel/config"
 	"github.com/rusman-plat-d/golaravel/database/seeders"
-	"github.com/rusman-plat-d/golaravel/internal/database"
+	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
@@ -87,23 +86,29 @@ func runSeed(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Load configuration
-	cfg, err := config.LoadConfig()
+	// Create application (same as migrate command)
+	app, err := framework.NewApplication()
 	if err != nil {
-		fmt.Printf("Error loading config: %v\n", err)
+		fmt.Printf("Error creating application: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Connect to database
-	db, err := database.NewDatabase(&cfg.Database, cfg.IsDebug())
-	if err != nil {
-		fmt.Printf("Error connecting to database: %v\n", err)
+	// Boot application (same as migrate command)
+	if err := app.Boot(); err != nil {
+		fmt.Printf("Error booting application: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Get database from application (same as migrate command)
+	db := app.GetDatabase()
+	if db == nil {
+		fmt.Printf("Error getting database connection from application\n")
 		os.Exit(1)
 	}
 
 	gormDB := db.Default()
 	if gormDB == nil {
-		fmt.Printf("Error getting database connection\n")
+		fmt.Printf("Error getting GORM database connection\n")
 		os.Exit(1)
 	}
 

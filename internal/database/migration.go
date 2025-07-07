@@ -307,22 +307,27 @@ func (m *MigrationManager) parseMigrationContent(content string) (string, string
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
+		lowerLine := strings.ToLower(line)
 
-		// Check for section markers
-		if strings.Contains(strings.ToLower(line), "up migration") ||
-			strings.Contains(strings.ToLower(line), "-- up") {
+		// Check for section markers (support both custom and goose formats)
+		if strings.Contains(lowerLine, "up migration") ||
+			strings.Contains(lowerLine, "-- up") ||
+			strings.Contains(lowerLine, "-- +goose up") {
 			currentSection = &upSQL
 			continue
-		} else if strings.Contains(strings.ToLower(line), "down migration") ||
-			strings.Contains(strings.ToLower(line), "-- down") ||
-			strings.Contains(strings.ToLower(line), "rollback") {
+		} else if strings.Contains(lowerLine, "down migration") ||
+			strings.Contains(lowerLine, "-- down") ||
+			strings.Contains(lowerLine, "-- +goose down") ||
+			strings.Contains(lowerLine, "rollback") {
 			currentSection = &downSQL
 			continue
 		}
 
-		// Skip empty lines and comments at the beginning
-		if line == "" || strings.HasPrefix(line, "--") {
-			if currentSection != nil {
+		// Skip goose control comments and empty lines
+		if line == "" ||
+			strings.HasPrefix(line, "-- +goose") ||
+			(strings.HasPrefix(line, "--") && currentSection == nil) {
+			if currentSection != nil && !strings.HasPrefix(line, "-- +goose") {
 				currentSection.WriteString(line + "\n")
 			}
 			continue
@@ -344,7 +349,8 @@ func (m *MigrationManager) runSingleMigration(tx *gorm.DB, migration *MigrationF
 	// Execute up SQL
 	if migration.UpSQL != "" {
 		if err := tx.Exec(migration.UpSQL).Error; err != nil {
-			return fmt.Errorf("failed to execute up migration: %w", err)
+			return fmt.Errorf("failed to execute up migration '%s': %w\nSQL:\n%s",
+				migration.Name, err, migration.UpSQL)
 		}
 	}
 
@@ -357,7 +363,7 @@ func (m *MigrationManager) runSingleMigration(tx *gorm.DB, migration *MigrationF
 	}
 
 	if err := tx.Create(&migrationRecord).Error; err != nil {
-		return fmt.Errorf("failed to record migration: %w", err)
+		return fmt.Errorf("failed to record migration '%s': %w", migration.Name, err)
 	}
 
 	return nil

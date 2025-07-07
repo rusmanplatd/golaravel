@@ -43,12 +43,12 @@ func (Permission) TableName() string {
 
 // UserRole represents the many-to-many relationship between users and roles
 type UserRole struct {
-	UserID string `json:"user_id" gorm:"primaryKey;type:char(26)"`
-	RoleID string `json:"role_id" gorm:"primaryKey;type:char(26)"`
-	TeamID string `json:"team_id,omitempty" gorm:"type:char(26)"`
-	User   User   `json:"user,omitempty" gorm:"foreignKey:UserID"`
-	Role   Role   `json:"role,omitempty" gorm:"foreignKey:RoleID"`
-	Team   Tenant `json:"team,omitempty" gorm:"foreignKey:TeamID"`
+	UserID string  `json:"user_id" gorm:"primaryKey;type:char(26)"`
+	RoleID string  `json:"role_id" gorm:"primaryKey;type:char(26)"`
+	TeamID *string `json:"team_id,omitempty" gorm:"type:char(26)"`
+	User   User    `json:"user,omitempty" gorm:"foreignKey:UserID"`
+	Role   Role    `json:"role,omitempty" gorm:"foreignKey:RoleID"`
+	Team   Tenant  `json:"team,omitempty" gorm:"foreignKey:TeamID"`
 }
 
 // TableName returns the table name for the UserRole model
@@ -60,7 +60,7 @@ func (UserRole) TableName() string {
 type UserPermission struct {
 	UserID       string     `json:"user_id" gorm:"primaryKey;type:char(26)"`
 	PermissionID string     `json:"permission_id" gorm:"primaryKey;type:char(26)"`
-	TeamID       string     `json:"team_id,omitempty" gorm:"type:char(26)"`
+	TeamID       *string    `json:"team_id,omitempty" gorm:"type:char(26)"`
 	User         User       `json:"user,omitempty" gorm:"foreignKey:UserID"`
 	Permission   Permission `json:"permission,omitempty" gorm:"foreignKey:PermissionID"`
 	Team         Tenant     `json:"team,omitempty" gorm:"foreignKey:TeamID"`

@@ -11,9 +11,9 @@ type ActivityLog struct {
 	LogName     string  `json:"log_name" gorm:"index"`
 	Description string  `json:"description"`
 	SubjectType string  `json:"subject_type" gorm:"index"`
-	SubjectID   string  `json:"subject_id" gorm:"type:char(26);index"`
+	SubjectID   *string `json:"subject_id" gorm:"type:char(26);index"`
 	CauserType  string  `json:"causer_type" gorm:"index"`
-	CauserID    string  `json:"causer_id" gorm:"type:char(26);index"`
+	CauserID    *string `json:"causer_id" gorm:"type:char(26);index"`
 	Properties  JSON    `json:"properties" gorm:"type:jsonb"`
 	Event       string  `json:"event" gorm:"index"`
 	BatchID     *string `json:"batch_id,omitempty" gorm:"type:char(26);index"`

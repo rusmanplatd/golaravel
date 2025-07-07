@@ -258,6 +258,7 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 			colorBold(migration.Name))
 	}); err != nil {
 		printError(fmt.Sprintf("Migration failed: %v", err))
+		printError("Migration stopped due to error. Please fix the issue and try again.")
 		return err
 	}
 
@@ -563,6 +564,7 @@ func runMigrateFresh(cmd *cobra.Command, args []string) error {
 			colorBold(migration.Name))
 	}); err != nil {
 		printError(fmt.Sprintf("Migration failed: %v", err))
+		printError("Fresh migration stopped due to error. Please fix the issue and try again.")
 		return err
 	}
 
@@ -769,12 +771,15 @@ func runSeeders(app *framework.Application) error {
 
 	db := app.GetDatabase()
 	if db == nil {
+		printError("Database not available")
 		return fmt.Errorf("database not available")
 	}
 
 	// Create and run the main database seeder
 	databaseSeeder := seeders.NewDatabaseSeeder(db)
 	if err := databaseSeeder.Run(); err != nil {
+		printError(fmt.Sprintf("Database seeding failed: %v", err))
+		printError("Seeding stopped due to error. Please fix the issue and try again.")
 		return fmt.Errorf("failed to run database seeder: %w", err)
 	}
 

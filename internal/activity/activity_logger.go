@@ -116,7 +116,7 @@ func (b *ActivityBuilder) Save() error {
 }
 
 // extractModelInfo extracts type and ID from a model
-func extractModelInfo(model interface{}) (string, string) {
+func extractModelInfo(model interface{}) (string, *string) {
 	v := reflect.ValueOf(model)
 	t := reflect.TypeOf(model)
 
@@ -139,10 +139,10 @@ func extractModelInfo(model interface{}) (string, string) {
 		}
 	}
 
-	var modelID string
+	var modelID *string
 	if idField.IsValid() && idField.CanInterface() {
-		if id, ok := idField.Interface().(string); ok {
-			modelID = id
+		if id, ok := idField.Interface().(string); ok && id != "" {
+			modelID = &id
 		}
 	}
 
