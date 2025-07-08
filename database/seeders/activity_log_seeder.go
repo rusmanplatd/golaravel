@@ -10,6 +10,7 @@ import (
 	"github.com/oklog/ulid/v2"
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // ActivityLogSeeder handles seeding of activity logs
@@ -60,8 +61,8 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "System",
 			SubjectID:   systemSubjectID,
 			CauserType:  "System",
-			CauserID:    "", // System events have no causer
-			Event:       "system_start",
+			// CauserID is left empty for system events (will be set to empty string later)
+			Event: "system_start",
 			Properties: map[string]interface{}{
 				"version":     "1.0.0",
 				"environment": "development",
@@ -76,7 +77,7 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "User",
 			SubjectID:   adminUser.ID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID, // User events have a causer
+			CauserID:    helpers.StringPtr(adminUser.ID), // User events have a causer
 			Event:       "login",
 			Properties: map[string]interface{}{
 				"ip_address": "127.0.0.1",
@@ -92,7 +93,7 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "User",
 			SubjectID:   adminUser.ID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID, // User events have a causer
+			CauserID:    helpers.StringPtr(adminUser.ID), // User events have a causer
 			Event:       "updated",
 			Properties: map[string]interface{}{
 				"old": map[string]interface{}{
@@ -117,8 +118,8 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "Tenant",
 			SubjectID:   defaultTenant.ID,
 			CauserType:  "System",
-			CauserID:    "", // System events have no causer
-			Event:       "created",
+			// CauserID is left empty for system events
+			Event: "created",
 			Properties: map[string]interface{}{
 				"attributes": map[string]interface{}{
 					"name":       defaultTenant.Name,
@@ -137,8 +138,8 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "OAuthClient",
 			SubjectID:   oauthClientSubjectID,
 			CauserType:  "System",
-			CauserID:    "", // System events have no causer
-			Event:       "created",
+			// CauserID is left empty for system events
+			Event: "created",
 			Properties: map[string]interface{}{
 				"client_name": "GoLaravel Web App",
 				"client_type": "web_application",
@@ -152,8 +153,8 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "System",
 			SubjectID:   databaseSubjectID,
 			CauserType:  "System",
-			CauserID:    "", // System events have no causer
-			Event:       "seeding_completed",
+			// CauserID is left empty for system events
+			Event: "seeding_completed",
 			Properties: map[string]interface{}{
 				"tables_seeded": []string{
 					"users", "roles", "permissions", "tenants",
@@ -173,7 +174,7 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "User",
 			SubjectID:   adminUser.ID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID, // User events have a causer
+			CauserID:    helpers.StringPtr(adminUser.ID), // User events have a causer
 			Event:       "login_failed",
 			Properties: map[string]interface{}{
 				"ip_address":     "192.168.1.100",
@@ -189,7 +190,7 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "APIEndpoint",
 			SubjectID:   apiEndpointSubjectID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID, // User events have a causer
+			CauserID:    helpers.StringPtr(adminUser.ID), // User events have a causer
 			Event:       "api_request",
 			Properties: map[string]interface{}{
 				"method":        "GET",
@@ -207,8 +208,8 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "Notification",
 			SubjectID:   notificationSubjectID,
 			CauserType:  "System",
-			CauserID:    "", // System events have no causer
-			Event:       "notification_sent",
+			// CauserID is left empty for system events
+			Event: "notification_sent",
 			Properties: map[string]interface{}{
 				"recipient":         adminUser.Email,
 				"notification_type": "welcome",
@@ -224,7 +225,7 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			SubjectType: "File",
 			SubjectID:   fileSubjectID,
 			CauserType:  "User",
-			CauserID:    adminUser.ID, // User events have a causer
+			CauserID:    helpers.StringPtr(adminUser.ID), // User events have a causer
 			Event:       "file_uploaded",
 			Properties: map[string]interface{}{
 				"filename":     "avatar.jpg",
@@ -248,6 +249,9 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 		activity.ID = ulid.Make().String()
 		activity.CreatedBy = adminUser.ID
 		activity.UpdatedBy = adminUser.ID
+
+		// Fix foreign key constraint: leave CauserID empty (zero value) for system events
+		// The zero value for string in Go is "", which should work with the nullable foreign key
 
 		if err := db.Create(&activity).Error; err != nil {
 			return fmt.Errorf("failed to create activity log: %w", err)

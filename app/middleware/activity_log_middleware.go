@@ -11,6 +11,7 @@ import (
 
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/repositories"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // ActivityLogConfig holds configuration for activity logging
@@ -237,7 +238,7 @@ func logActivity(c *gin.Context, config *ActivityLogConfig, startTime time.Time,
 		Event:       getEventName(c),
 		Properties:  properties,
 		CauserType:  "User",
-		CauserID:    userID,
+		CauserID:    helpers.StringPtr(userID),
 		SubjectType: getSubjectType(c),
 		SubjectID:   getSubjectID(c),
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/app/repositories"
 	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // ActivityLogServiceInterface defines the contract for activity log management
@@ -134,7 +135,7 @@ func (b *ActivityBuilder) CausedBy(causer interface{}) *ActivityBuilder {
 	if causer != nil {
 		b.log.CauserType = fmt.Sprintf("%T", causer)
 		if model, ok := causer.(models.BaseModel); ok {
-			b.log.CauserID = model.ID
+			b.log.CauserID = helpers.StringPtr(model.ID)
 		}
 	}
 	return b

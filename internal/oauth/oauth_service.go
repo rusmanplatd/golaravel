@@ -3,6 +3,7 @@ package oauth
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/database"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // OAuthServiceInterface defines OAuth2 service methods similar to Laravel Passport
@@ -48,9 +50,14 @@ type OAuthServiceInterface interface {
 
 	// Authorization code flow
 	CreateAuthorizationCode(userID, clientID string, scopes []string, expiresAt *time.Time) (*models.OAuthAuthCode, error)
+	CreateAuthorizationCodeWithPKCE(userID, clientID string, scopes []string, codeChallenge, codeChallengeMethod string, expiresAt *time.Time) (*models.OAuthAuthCode, error)
 	GetAuthorizationCode(code string) (*models.OAuthAuthCode, error)
 	RevokeAuthorizationCode(code string) error
 	ExchangeAuthorizationCode(code, clientID, clientSecret string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error)
+	ExchangeAuthorizationCodeWithPKCE(code, clientID, codeVerifier string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error)
+
+	// PKCE support
+	ValidatePKCE(codeChallenge, codeChallengeMethod, codeVerifier string) error
 
 	// Token refresh
 	RefreshAccessToken(refreshTokenID string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error)
@@ -58,12 +65,19 @@ type OAuthServiceInterface interface {
 	// Scope management
 	ValidateScopes(scopes []string) error
 	GetAvailableScopes() []string
+	GetScopeDefinitions(scopes []string) ([]*ScopeDefinition, error)
+	GetScopeCategories() []*ScopeCategory
+	GetDefaultScopes() []*ScopeDefinition
+	GetScopePermissions(scopes []string) ([]string, error)
 
 	// Introspection
 	IntrospectToken(token string) (*TokenIntrospectionResponse, error)
 
 	// Revocation
 	RevokeToken(token string) error
+
+	// JWKS
+	GetJWKS() (*JWKSResponse, error)
 }
 
 // TokenIntrospectionResponse represents the response from token introspection
@@ -82,19 +96,36 @@ type TokenIntrospectionResponse struct {
 	JTI       string `json:"jti,omitempty"`
 }
 
+// JWKSResponse represents JSON Web Key Set response
+type JWKSResponse struct {
+	Keys []JWK `json:"keys"`
+}
+
+// JWK represents a JSON Web Key
+type JWK struct {
+	KeyType   string `json:"kty"`
+	KeyID     string `json:"kid"`
+	Use       string `json:"use"`
+	Algorithm string `json:"alg"`
+	Modulus   string `json:"n"`
+	Exponent  string `json:"e"`
+}
+
 // OAuthService implements OAuth2 functionality similar to Laravel Passport
 type OAuthService struct {
-	db         *database.Database
-	privateKey *rsa.PrivateKey
-	publicKey  *rsa.PublicKey
-	issuer     string
+	db            *database.Database
+	privateKey    *rsa.PrivateKey
+	publicKey     *rsa.PublicKey
+	issuer        string
+	scopesService *ScopesService
 }
 
 // NewOAuthService creates a new OAuth2 service instance
 func NewOAuthService(db *database.Database, privateKeyPEM, publicKeyPEM, issuer string) (*OAuthService, error) {
 	service := &OAuthService{
-		db:     db,
-		issuer: issuer,
+		db:            db,
+		issuer:        issuer,
+		scopesService: NewScopesService(),
 	}
 
 	// Parse private key
@@ -584,6 +615,41 @@ func (s *OAuthService) CreateAuthorizationCode(userID, clientID string, scopes [
 	return code, nil
 }
 
+// CreateAuthorizationCodeWithPKCE creates an authorization code with PKCE
+func (s *OAuthService) CreateAuthorizationCodeWithPKCE(userID, clientID string, scopes []string, codeChallenge, codeChallengeMethod string, expiresAt *time.Time) (*models.OAuthAuthCode, error) {
+	// Validate scopes
+	if err := s.ValidateScopes(scopes); err != nil {
+		return nil, fmt.Errorf("invalid scopes: %w", err)
+	}
+
+	// Set default expiration if not provided
+	if expiresAt == nil {
+		defaultExpiration := time.Now().Add(models.DefaultAuthCodeExpiration)
+		expiresAt = &defaultExpiration
+	}
+
+	var scopesPtr *string
+	if len(scopes) > 0 {
+		scopesStr := strings.Join(scopes, " ")
+		scopesPtr = &scopesStr
+	}
+
+	code := &models.OAuthAuthCode{
+		UserID:              userID,
+		ClientID:            clientID,
+		Scopes:              scopesPtr,
+		ExpiresAt:           expiresAt,
+		CodeChallenge:       helpers.StringPtr(codeChallenge),
+		CodeChallengeMethod: helpers.StringPtr(codeChallengeMethod),
+	}
+
+	if err := s.db.Default().Create(code).Error; err != nil {
+		return nil, fmt.Errorf("failed to create authorization code: %w", err)
+	}
+
+	return code, nil
+}
+
 // GetAuthorizationCode retrieves an authorization code
 func (s *OAuthService) GetAuthorizationCode(code string) (*models.OAuthAuthCode, error) {
 	var authCode models.OAuthAuthCode
@@ -652,6 +718,89 @@ func (s *OAuthService) ExchangeAuthorizationCode(code, clientID, clientSecret st
 	return accessToken, refreshToken, nil
 }
 
+// ExchangeAuthorizationCodeWithPKCE exchanges an authorization code with PKCE for tokens
+func (s *OAuthService) ExchangeAuthorizationCodeWithPKCE(code, clientID, codeVerifier string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error) {
+	// Get authorization code
+	authCode, err := s.GetAuthorizationCode(code)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid authorization code: %w", err)
+	}
+
+	// Validate authorization code
+	if !authCode.IsValid() {
+		return nil, nil, errors.New("authorization code is invalid or expired")
+	}
+
+	if authCode.ClientID != clientID {
+		return nil, nil, errors.New("authorization code does not belong to client")
+	}
+
+	// Validate PKCE
+	if authCode.HasPKCE() {
+		if err := s.ValidatePKCE(authCode.GetCodeChallenge(), authCode.GetCodeChallengeMethod(), codeVerifier); err != nil {
+			return nil, nil, fmt.Errorf("PKCE validation failed: %w", err)
+		}
+	}
+
+	// Create access token
+	scopes := authCode.GetScopes()
+	accessToken, err := s.CreateAccessToken(&authCode.UserID, authCode.ClientID, "Authorization Code Token", scopes, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Create refresh token
+	refreshToken, err := s.CreateRefreshToken(accessToken.ID, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Revoke authorization code
+	if err := s.RevokeAuthorizationCode(code); err != nil {
+		return nil, nil, err
+	}
+
+	return accessToken, refreshToken, nil
+}
+
+// ValidatePKCE validates the PKCE code challenge and verifier
+func (s *OAuthService) ValidatePKCE(codeChallenge, codeChallengeMethod, codeVerifier string) error {
+	if codeVerifier == "" {
+		return errors.New("code verifier cannot be empty")
+	}
+
+	if codeChallenge == "" {
+		return errors.New("code challenge cannot be empty")
+	}
+
+	// Default method is "plain"
+	if codeChallengeMethod == "" {
+		codeChallengeMethod = "plain"
+	}
+
+	switch codeChallengeMethod {
+	case "plain":
+		// For plain method, the verifier and challenge should be the same
+		if codeVerifier != codeChallenge {
+			return errors.New("code verifier does not match code challenge")
+		}
+	case "S256":
+		// For S256 method, hash the verifier and compare with challenge
+		hasher := sha256.New()
+		hasher.Write([]byte(codeVerifier))
+		hashed := hasher.Sum(nil)
+		expectedChallenge := base64.RawURLEncoding.EncodeToString(hashed)
+
+		if expectedChallenge != codeChallenge {
+			return errors.New("code verifier does not match code challenge")
+		}
+	default:
+		return fmt.Errorf("unsupported code challenge method: %s", codeChallengeMethod)
+	}
+
+	return nil
+}
+
 // RefreshAccessToken refreshes an access token using a refresh token
 func (s *OAuthService) RefreshAccessToken(refreshTokenID string) (*models.OAuthAccessToken, *models.OAuthRefreshToken, error) {
 	// Get refresh token
@@ -702,32 +851,39 @@ func (s *OAuthService) RefreshAccessToken(refreshTokenID string) (*models.OAuthA
 
 // ValidateScopes validates if the provided scopes are valid
 func (s *OAuthService) ValidateScopes(scopes []string) error {
-	availableScopes := s.GetAvailableScopes()
-
+	// Allow "*" scope for backward compatibility
 	for _, scope := range scopes {
 		if scope == models.ScopeAll {
-			continue // "*" scope is always valid
-		}
-
-		found := false
-		for _, availableScope := range availableScopes {
-			if scope == availableScope {
-				found = true
-				break
-			}
-		}
-
-		if !found {
-			return fmt.Errorf("invalid scope: %s", scope)
+			continue
 		}
 	}
 
-	return nil
+	return s.scopesService.ValidateScopes(scopes)
 }
 
 // GetAvailableScopes returns all available OAuth scopes
 func (s *OAuthService) GetAvailableScopes() []string {
-	return models.DefaultOAuthScopes
+	return s.scopesService.GetScopeNames()
+}
+
+// GetScopeDefinitions returns detailed scope definitions for the given scopes
+func (s *OAuthService) GetScopeDefinitions(scopes []string) ([]*ScopeDefinition, error) {
+	return s.scopesService.GetScopes(scopes)
+}
+
+// GetScopeCategories returns all scope categories
+func (s *OAuthService) GetScopeCategories() []*ScopeCategory {
+	return s.scopesService.GetCategories()
+}
+
+// GetDefaultScopes returns all default scopes
+func (s *OAuthService) GetDefaultScopes() []*ScopeDefinition {
+	return s.scopesService.GetDefaultScopes()
+}
+
+// GetScopePermissions returns all permissions for the given scopes
+func (s *OAuthService) GetScopePermissions(scopes []string) ([]string, error) {
+	return s.scopesService.GetPermissions(scopes)
 }
 
 // IntrospectToken introspects a token and returns its details
@@ -814,6 +970,30 @@ func (s *OAuthService) RevokeToken(tokenString string) error {
 	}
 
 	return fmt.Errorf("token not found or invalid")
+}
+
+// GetJWKS returns the JSON Web Key Set for token verification
+func (s *OAuthService) GetJWKS() (*JWKSResponse, error) {
+	if s.publicKey == nil {
+		return nil, errors.New("public key not available")
+	}
+
+	// Convert RSA public key to JWK format
+	modulus := base64.RawURLEncoding.EncodeToString(s.publicKey.N.Bytes())
+	exponent := base64.RawURLEncoding.EncodeToString([]byte{0x01, 0x00, 0x01}) // 65537 in bytes
+
+	jwk := JWK{
+		KeyType:   "RSA",
+		KeyID:     "oauth-key-1",
+		Use:       "sig",
+		Algorithm: "RS256",
+		Modulus:   modulus,
+		Exponent:  exponent,
+	}
+
+	return &JWKSResponse{
+		Keys: []JWK{jwk},
+	}, nil
 }
 
 // generateRandomString generates a random string of specified length

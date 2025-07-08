@@ -3,11 +3,13 @@ package providers
 import (
 	"github.com/rusman-plat-d/golaravel/app/repositories"
 	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/activity"
 	"github.com/rusman-plat-d/golaravel/internal/broadcasting"
 	"github.com/rusman-plat-d/golaravel/internal/email"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
+	"github.com/rusman-plat-d/golaravel/internal/storage"
 )
 
 // AppServiceProvider registers core application services
@@ -27,6 +29,10 @@ func (p *AppServiceProvider) Register(app *framework.Application) error {
 
 	app.Singleton("tenant.repository", func() interface{} {
 		return repositories.NewTenantRepository(app.GetDatabase())
+	})
+
+	app.Singleton("activity_log.repository", func() interface{} {
+		return repositories.NewActivityLogRepository(app.GetDatabase())
 	})
 
 	// Register OAuth service
@@ -88,6 +94,34 @@ func (p *AppServiceProvider) Register(app *framework.Application) error {
 			broadcaster.(broadcasting.Broadcaster),
 			internalLogger.(logger.Logger),
 		)
+	})
+
+	// Register activity log service
+	app.Singleton("activity_log.service", func() interface{} {
+		return activity.NewActivityLogService(app.GetDatabase())
+	})
+
+	// Register storage service
+	app.Singleton("storage.service", func() interface{} {
+		storageManager, err := storage.NewStorageManager(&storage.Config{
+			Default: "local",
+			Disks: map[string]storage.DiskConfig{
+				"local": {
+					Driver: "local",
+					Root:   "storage/app",
+				},
+				"public": {
+					Driver: "local",
+					Root:   "storage/app/public",
+					URL:    "/storage",
+				},
+			},
+		})
+		if err != nil {
+			app.GetLogger().Error("Failed to create storage manager: " + err.Error())
+			return nil
+		}
+		return storageManager.Default()
 	})
 
 	// Register services

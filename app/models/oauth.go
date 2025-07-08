@@ -133,6 +133,10 @@ type OAuthAuthCode struct {
 	Revoked   bool       `json:"revoked" gorm:"default:false"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty" gorm:"index"`
 
+	// PKCE support
+	CodeChallenge       *string `json:"code_challenge,omitempty" gorm:"size:128"`
+	CodeChallengeMethod *string `json:"code_challenge_method,omitempty" gorm:"size:10"`
+
 	// Relationships
 	User   *User        `json:"user,omitempty" gorm:"foreignKey:UserID"`
 	Client *OAuthClient `json:"client,omitempty" gorm:"foreignKey:ClientID"`
@@ -162,6 +166,27 @@ func (c *OAuthAuthCode) GetScopes() []string {
 		return []string{}
 	}
 	return splitScopes(*c.Scopes)
+}
+
+// HasPKCE checks if the authorization code uses PKCE
+func (c *OAuthAuthCode) HasPKCE() bool {
+	return c.CodeChallenge != nil && *c.CodeChallenge != ""
+}
+
+// GetCodeChallenge returns the code challenge
+func (c *OAuthAuthCode) GetCodeChallenge() string {
+	if c.CodeChallenge == nil {
+		return ""
+	}
+	return *c.CodeChallenge
+}
+
+// GetCodeChallengeMethod returns the code challenge method (defaults to "plain")
+func (c *OAuthAuthCode) GetCodeChallengeMethod() string {
+	if c.CodeChallengeMethod == nil {
+		return "plain"
+	}
+	return *c.CodeChallengeMethod
 }
 
 // OAuthPersonalAccessClient represents a personal access client

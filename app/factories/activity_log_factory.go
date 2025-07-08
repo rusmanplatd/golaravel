@@ -8,6 +8,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/rusman-plat-d/golaravel/app/models"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // ActivityLogFactory provides factory methods for creating ActivityLog models
@@ -202,15 +203,23 @@ func (f *ActivityLogFactory) getCauserType() string {
 	return "System"
 }
 
-func (f *ActivityLogFactory) getCauserID() string {
-	if val, exists := f.attributes["causer_id"]; exists {
-		return val.(string)
+// getCauserID returns a random user ID or empty string for system events
+func (f *ActivityLogFactory) getCauserID() *string {
+	// 20% chance of system event (no causer)
+	if rand.Float32() < 0.2 {
+		return nil
 	}
-	// Only if causer type is not system
-	if f.getCauserType() != "System" {
-		return ulid.Make().String()
+
+	// Return a random user ID
+	userIDs := []string{
+		"01JGQM123456789ABCDEFGHIJ",
+		"01JGQM234567890BCDEFGHIJK",
+		"01JGQM345678901CDEFGHIJKL",
+		"01JGQM456789012DEFGHIJKLM",
+		"01JGQM567890123EFGHIJKLMN",
 	}
-	return ""
+
+	return helpers.StringPtr(userIDs[rand.Intn(len(userIDs))])
 }
 
 func (f *ActivityLogFactory) getProperties() map[string]interface{} {
@@ -265,7 +274,13 @@ func (f *ActivityLogFactory) applyCustomAttributes(activity *models.ActivityLog,
 		case "subject_id":
 			activity.SubjectID = fn(index).(string)
 		case "causer_id":
-			activity.CauserID = fn(index).(string)
+			if result := fn(index); result != nil {
+				if str, ok := result.(string); ok {
+					activity.CauserID = helpers.StringPtr(str)
+				}
+			} else {
+				activity.CauserID = nil
+			}
 		}
 	}
 
@@ -283,7 +298,11 @@ func (f *ActivityLogFactory) applyCustomAttributes(activity *models.ActivityLog,
 		case "causer_type":
 			activity.CauserType = value.(string)
 		case "causer_id":
-			activity.CauserID = value.(string)
+			if value == nil {
+				activity.CauserID = nil
+			} else if str, ok := value.(string); ok {
+				activity.CauserID = helpers.StringPtr(str)
+			}
 		case "event":
 			activity.Event = value.(string)
 		}
@@ -297,11 +316,11 @@ func (f *ActivityLogFactory) applyStates(activity *models.ActivityLog) {
 		case "user_action":
 			activity.LogName = "user"
 			activity.CauserType = "User"
-			activity.CauserID = ulid.Make().String()
+			activity.CauserID = helpers.StringPtr(ulid.Make().String())
 		case "system_action":
 			activity.LogName = "system"
 			activity.CauserType = "System"
-			activity.CauserID = ""
+			activity.CauserID = nil
 		case "security":
 			activity.LogName = "security"
 			activity.Event = randomString([]string{"login", "logout", "password_change", "2fa_enabled", "2fa_disabled"})
@@ -373,4 +392,30 @@ func (f *ActivityLogFactory) WithLogName(logName string) *ActivityLogFactory {
 // WithBatch creates activity logs with specific batch ID
 func (f *ActivityLogFactory) WithBatch(batchID string) *ActivityLogFactory {
 	return f.With(map[string]interface{}{"batch_id": batchID})
+}
+
+// WithCauserID sets the causer ID using a sequence function
+func (f *ActivityLogFactory) WithCauserID(fn func(int) interface{}) *ActivityLogFactory {
+	f.sequences["causer_id"] = fn
+	return f
+}
+
+// WithCauserIDValue sets a specific causer ID value
+func (f *ActivityLogFactory) WithCauserIDValue(value interface{}) *ActivityLogFactory {
+	f.attributes["causer_id"] = value
+	return f
+}
+
+// WithRandomCauserID sets a random causer ID
+func (f *ActivityLogFactory) WithRandomCauserID() *ActivityLogFactory {
+	f.sequences["causer_id"] = func(index int) interface{} {
+		return ulid.Make().String()
+	}
+	return f
+}
+
+// WithNoCauser sets causer to nil (system event)
+func (f *ActivityLogFactory) WithNoCauser() *ActivityLogFactory {
+	f.attributes["causer_id"] = nil
+	return f
 }

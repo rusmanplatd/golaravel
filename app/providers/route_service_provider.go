@@ -3,6 +3,7 @@ package providers
 import (
 	"github.com/gin-gonic/gin"
 
+	apiControllers "github.com/rusman-plat-d/golaravel/app/controllers/api"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/activity"
 	"github.com/rusman-plat-d/golaravel/internal/broadcasting"
@@ -96,6 +97,18 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 	// Register admin routes
 	app.GetLogger().Info("Registering admin routes...")
 	web.AdminRoutes(ginEngine, userService, rolePermissionService, tenantService, oauthService)
+
+	// Add OAuth2 discovery and well-known endpoints
+	app.GetLogger().Info("Registering OAuth2 discovery endpoints...")
+	oauthController := apiControllers.NewOAuthController(oauthService, userService)
+
+	// Well-known endpoints
+	ginEngine.GET("/.well-known/openid_configuration", oauthController.Discovery)
+	ginEngine.GET("/.well-known/jwks.json", oauthController.GetJWKS)
+	ginEngine.GET("/oauth/scopes", oauthController.GetScopes)
+
+	// Authorization consent screen
+	ginEngine.GET("/oauth/authorize", oauthController.AuthorizeGET)
 
 	// Add a welcome route
 	ginEngine.GET("/", func(c *gin.Context) {

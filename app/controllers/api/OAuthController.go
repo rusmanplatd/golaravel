@@ -36,6 +36,9 @@ type AuthorizeRequest struct {
 	RedirectURI  string `json:"redirect_uri" binding:"required" example:"https://example.com/callback"`
 	Scope        string `json:"scope" example:"read write"`
 	State        string `json:"state" example:"random_state"`
+	// PKCE support
+	CodeChallenge       string `json:"code_challenge" example:"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"`
+	CodeChallengeMethod string `json:"code_challenge_method" example:"S256"`
 }
 
 // TokenRequest represents an OAuth2 token request
@@ -49,6 +52,8 @@ type TokenRequest struct {
 	Password     string `json:"password" example:"password"`
 	RefreshToken string `json:"refresh_token" example:"refresh_token"`
 	Scope        string `json:"scope" example:"read write"`
+	// PKCE support
+	CodeVerifier string `json:"code_verifier" example:"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"`
 }
 
 // RevokeRequest represents an OAuth2 token revocation request
@@ -101,13 +106,30 @@ func (c *OAuthController) Authorize(ctx *gin.Context) {
 		scopes = strings.Fields(req.Scope)
 	}
 
-	// Create authorization code
-	authCode, err := c.oauthService.CreateAuthorizationCode(
-		userModel.ID,
-		req.ClientID,
-		scopes,
-		nil, // Use default expiration
-	)
+	// Create authorization code with PKCE support
+	var authCode *models.OAuthAuthCode
+	var err error
+
+	if req.CodeChallenge != "" {
+		// Use PKCE if code challenge is provided
+		authCode, err = c.oauthService.CreateAuthorizationCodeWithPKCE(
+			userModel.ID,
+			req.ClientID,
+			scopes,
+			req.CodeChallenge,
+			req.CodeChallengeMethod,
+			nil, // Use default expiration
+		)
+	} else {
+		// Traditional authorization code flow
+		authCode, err = c.oauthService.CreateAuthorizationCode(
+			userModel.ID,
+			req.ClientID,
+			scopes,
+			nil, // Use default expiration
+		)
+	}
+
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to generate authorization code", err.Error())
 		return
@@ -461,14 +483,440 @@ func (c *OAuthController) GetTokens(ctx *gin.Context) {
 	})
 }
 
+// Discovery returns the OpenID Connect discovery document
+// @Summary OAuth2 Discovery
+// @Description Get OAuth2/OpenID Connect discovery configuration
+// @Tags OAuth2
+// @Accept json
+// @Produce json
+// @Success 200 {object} map[string]interface{} "Discovery configuration"
+// @Router /.well-known/openid_configuration [get]
+func (c *OAuthController) Discovery(ctx *gin.Context) {
+	// Get the base URL from the request
+	scheme := "http"
+	if ctx.Request.TLS != nil {
+		scheme = "https"
+	}
+	baseURL := scheme + "://" + ctx.Request.Host
+
+	// OAuth2/OpenID Connect discovery configuration
+	config := map[string]interface{}{
+		"issuer":                        baseURL,
+		"authorization_endpoint":        baseURL + "/oauth/authorize",
+		"token_endpoint":                baseURL + "/api/v1/oauth/token",
+		"userinfo_endpoint":             baseURL + "/api/v1/oauth/user",
+		"revocation_endpoint":           baseURL + "/api/v1/oauth/revoke",
+		"jwks_uri":                      baseURL + "/.well-known/jwks.json",
+		"introspection_endpoint":        baseURL + "/api/v1/oauth/introspect",
+		"device_authorization_endpoint": baseURL + "/api/v1/oauth/device",
+		"registration_endpoint":         baseURL + "/api/v1/oauth/clients",
+
+		// Supported response types
+		"response_types_supported": []string{
+			"code",
+			"token",
+			"id_token",
+			"code token",
+			"code id_token",
+			"token id_token",
+			"code token id_token",
+		},
+
+		// Supported grant types
+		"grant_types_supported": []string{
+			"authorization_code",
+			"implicit",
+			"password",
+			"client_credentials",
+			"refresh_token",
+			"urn:ietf:params:oauth:grant-type:device_code",
+		},
+
+		// Supported scopes
+		"scopes_supported": []string{
+			"openid",
+			"profile",
+			"email",
+			"read",
+			"write",
+			"admin",
+		},
+
+		// Supported authentication methods
+		"token_endpoint_auth_methods_supported": []string{
+			"client_secret_basic",
+			"client_secret_post",
+			"private_key_jwt",
+			"client_secret_jwt",
+		},
+
+		// PKCE support
+		"code_challenge_methods_supported": []string{
+			"plain",
+			"S256",
+		},
+
+		// Subject types
+		"subject_types_supported": []string{
+			"public",
+			"pairwise",
+		},
+
+		// ID Token signing algorithms
+		"id_token_signing_alg_values_supported": []string{
+			"RS256",
+			"HS256",
+		},
+
+		// Claims supported
+		"claims_supported": []string{
+			"iss",
+			"sub",
+			"aud",
+			"exp",
+			"iat",
+			"auth_time",
+			"nonce",
+			"email",
+			"email_verified",
+			"name",
+			"given_name",
+			"family_name",
+			"picture",
+			"locale",
+		},
+
+		// Additional features
+		"request_parameter_supported":           true,
+		"request_uri_parameter_supported":       false,
+		"require_request_uri_registration":      false,
+		"claims_parameter_supported":            true,
+		"frontchannel_logout_supported":         true,
+		"frontchannel_logout_session_supported": true,
+		"backchannel_logout_supported":          true,
+		"backchannel_logout_session_supported":  true,
+	}
+
+	helpers.SuccessResponse(ctx, config)
+}
+
+// GetJWKS returns the JSON Web Key Set for token verification
+// @Summary Get JWKS
+// @Description Get JSON Web Key Set for token verification
+// @Tags OAuth2
+// @Accept json
+// @Produce json
+// @Success 200 {object} map[string]interface{} "JWKS"
+// @Router /.well-known/jwks.json [get]
+func (c *OAuthController) GetJWKS(ctx *gin.Context) {
+	jwks, err := c.oauthService.GetJWKS()
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get JWKS", err.Error())
+		return
+	}
+
+	helpers.SuccessResponse(ctx, jwks)
+}
+
+// GetScopes returns available OAuth2 scopes with detailed information
+// @Summary Get Available Scopes
+// @Description Returns all available OAuth2 scopes with detailed information
+// @Tags OAuth2
+// @Produce json
+// @Success 200 {object} map[string]interface{} "Scopes response"
+// @Router /api/v1/oauth/scopes [get]
+func (c *OAuthController) GetScopes(ctx *gin.Context) {
+	categories := c.oauthService.GetScopeCategories()
+	defaultScopes := c.oauthService.GetDefaultScopes()
+
+	// Group scopes by category
+	scopesByCategory := make(map[string][]*oauth.ScopeDefinition)
+	for _, category := range categories {
+		scopes := make([]*oauth.ScopeDefinition, 0)
+
+		// Get all scopes for this category
+		allScopes := c.oauthService.GetAvailableScopes()
+		for _, scopeName := range allScopes {
+			if scopeDef, err := c.oauthService.GetScopeDefinitions([]string{scopeName}); err == nil && len(scopeDef) > 0 {
+				if scopeDef[0].Category == category.Name {
+					scopes = append(scopes, scopeDef[0])
+				}
+			}
+		}
+
+		scopesByCategory[category.Name] = scopes
+	}
+
+	helpers.SuccessResponse(ctx, gin.H{
+		"categories":         categories,
+		"default_scopes":     defaultScopes,
+		"scopes_by_category": scopesByCategory,
+	})
+}
+
+// Authorize handles OAuth2 authorization requests with PKCE support
+// @Summary OAuth2 Authorization with PKCE
+// @Description Handle OAuth2 authorization requests with PKCE support
+// @Tags OAuth2
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param response_type query string true "Response type" Enums(code,token)
+// @Param client_id query string true "Client ID"
+// @Param redirect_uri query string true "Redirect URI"
+// @Param scope query string false "Requested scopes"
+// @Param state query string false "State parameter"
+// @Param code_challenge query string false "PKCE code challenge"
+// @Param code_challenge_method query string false "PKCE code challenge method" Enums(plain,S256)
+// @Success 302 {string} string "Redirect to authorization page"
+// @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Router /oauth/authorize [get]
+func (c *OAuthController) AuthorizeGET(ctx *gin.Context) {
+	// Extract query parameters
+	responseType := ctx.Query("response_type")
+	clientID := ctx.Query("client_id")
+	redirectURI := ctx.Query("redirect_uri")
+	scope := ctx.Query("scope")
+	state := ctx.Query("state")
+	codeChallenge := ctx.Query("code_challenge")
+	codeChallengeMethod := ctx.Query("code_challenge_method")
+
+	// Validate required parameters
+	if responseType == "" || clientID == "" || redirectURI == "" {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Missing required parameters", "response_type, client_id, and redirect_uri are required")
+		return
+	}
+
+	// Get authenticated user
+	user, exists := ctx.Get("user")
+	if !exists {
+		// Redirect to login page with return URL
+		loginURL := "/auth/login?redirect_to=" + ctx.Request.URL.String()
+		ctx.Redirect(http.StatusFound, loginURL)
+		return
+	}
+
+	userModel := user.(*models.User)
+
+	// Validate client
+	client, err := c.oauthService.GetClient(clientID)
+	if err != nil {
+		// Redirect back to client with error
+		errorURL := redirectURI + "?error=invalid_client"
+		if state != "" {
+			errorURL += "&state=" + state
+		}
+		ctx.Redirect(http.StatusFound, errorURL)
+		return
+	}
+
+	// Parse scopes for display
+	scopeList := strings.Fields(scope)
+
+	// Get detailed scope definitions
+	scopeDefinitions, err := c.oauthService.GetScopeDefinitions(scopeList)
+	if err != nil {
+		// If some scopes are invalid, create basic definitions
+		scopeDefinitions = make([]*oauth.ScopeDefinition, 0, len(scopeList))
+		for _, scopeName := range scopeList {
+			scopeDefinitions = append(scopeDefinitions, &oauth.ScopeDefinition{
+				Name:        scopeName,
+				DisplayName: scopeName,
+				Description: "Access to " + scopeName,
+				Category:    "general",
+				Icon:        "key",
+			})
+		}
+	}
+
+	// Get scope categories for better organization
+	categories := c.oauthService.GetScopeCategories()
+
+	// Show consent screen
+	ctx.HTML(http.StatusOK, "oauth/consent", gin.H{
+		"title":                 "Authorize Application",
+		"client":                client,
+		"user":                  userModel,
+		"response_type":         responseType,
+		"client_id":             clientID,
+		"redirect_uri":          redirectURI,
+		"scope":                 scope,
+		"state":                 state,
+		"code_challenge":        codeChallenge,
+		"code_challenge_method": codeChallengeMethod,
+		"requested_scopes":      scopeList,
+		"scope_definitions":     scopeDefinitions,
+		"scope_categories":      categories,
+	})
+}
+
+// AuthorizePOST handles OAuth2 authorization consent form submission
+// @Summary OAuth2 Authorization Consent
+// @Description Handle OAuth2 authorization consent form submission
+// @Tags OAuth2
+// @Accept application/x-www-form-urlencoded
+// @Produce json
+// @Security BearerAuth
+// @Param response_type formData string true "Response type" Enums(code,token)
+// @Param client_id formData string true "Client ID"
+// @Param redirect_uri formData string true "Redirect URI"
+// @Param scope formData string false "Requested scopes"
+// @Param state formData string false "State parameter"
+// @Param code_challenge formData string false "PKCE code challenge"
+// @Param code_challenge_method formData string false "PKCE code challenge method" Enums(plain,S256)
+// @Param action formData string true "User action" Enums(authorize,deny)
+// @Success 302 {string} string "Redirect to client with authorization code"
+// @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Router /oauth/authorize [post]
+func (c *OAuthController) AuthorizePOST(ctx *gin.Context) {
+	// Get form values
+	responseType := ctx.PostForm("response_type")
+	clientID := ctx.PostForm("client_id")
+	redirectURI := ctx.PostForm("redirect_uri")
+	scope := ctx.PostForm("scope")
+	state := ctx.PostForm("state")
+	codeChallenge := ctx.PostForm("code_challenge")
+	codeChallengeMethod := ctx.PostForm("code_challenge_method")
+	action := ctx.PostForm("action")
+
+	// Validate required parameters
+	if responseType == "" || clientID == "" || redirectURI == "" {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Missing required parameters", "response_type, client_id, and redirect_uri are required")
+		return
+	}
+
+	// Check if user denied authorization
+	if action == "deny" {
+		// Redirect back to client with error
+		errorURL := redirectURI + "?error=access_denied"
+		if state != "" {
+			errorURL += "&state=" + state
+		}
+		ctx.Redirect(http.StatusFound, errorURL)
+		return
+	}
+
+	// Get authenticated user
+	user, exists := ctx.Get("user")
+	if !exists {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
+		return
+	}
+
+	userModel := user.(*models.User)
+
+	// Validate client
+	_, err := c.oauthService.GetClient(clientID)
+	if err != nil {
+		// Redirect back to client with error
+		errorURL := redirectURI + "?error=invalid_client"
+		if state != "" {
+			errorURL += "&state=" + state
+		}
+		ctx.Redirect(http.StatusFound, errorURL)
+		return
+	}
+
+	// Parse scopes
+	var scopes []string
+	if scope != "" {
+		scopes = strings.Fields(scope)
+	}
+
+	// Create authorization code with PKCE support
+	var authCode *models.OAuthAuthCode
+
+	if codeChallenge != "" {
+		// Use PKCE if code challenge is provided
+		authCode, err = c.oauthService.CreateAuthorizationCodeWithPKCE(
+			userModel.ID,
+			clientID,
+			scopes,
+			codeChallenge,
+			codeChallengeMethod,
+			nil, // Use default expiration
+		)
+	} else {
+		// Traditional authorization code flow
+		authCode, err = c.oauthService.CreateAuthorizationCode(
+			userModel.ID,
+			clientID,
+			scopes,
+			nil, // Use default expiration
+		)
+	}
+
+	if err != nil {
+		// Redirect back to client with error
+		errorURL := redirectURI + "?error=server_error"
+		if state != "" {
+			errorURL += "&state=" + state
+		}
+		ctx.Redirect(http.StatusFound, errorURL)
+		return
+	}
+
+	// Build successful redirect URL
+	successURL := redirectURI + "?code=" + authCode.ID
+	if state != "" {
+		successURL += "&state=" + state
+	}
+
+	ctx.Redirect(http.StatusFound, successURL)
+}
+
+// Introspect handles OAuth2 token introspection
+// @Summary OAuth2 Token Introspection
+// @Description Introspect an OAuth2 token
+// @Tags OAuth2
+// @Accept json
+// @Produce json
+// @Param token formData string true "Token to introspect"
+// @Param token_type_hint formData string false "Token type hint"
+// @Success 200 {object} map[string]interface{} "Token introspection result"
+// @Failure 400 {object} map[string]interface{} "Bad request"
+// @Router /api/v1/oauth/introspect [post]
+func (c *OAuthController) Introspect(ctx *gin.Context) {
+	token := ctx.PostForm("token")
+	if token == "" {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Token is required", "")
+		return
+	}
+
+	introspection, err := c.oauthService.IntrospectToken(token)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Token introspection failed", err.Error())
+		return
+	}
+
+	helpers.SuccessResponse(ctx, introspection)
+}
+
 // Helper methods for different grant types
 
 func (c *OAuthController) handleAuthorizationCodeGrant(req TokenRequest) (map[string]interface{}, error) {
-	accessToken, refreshToken, err := c.oauthService.ExchangeAuthorizationCode(
-		req.Code,
-		req.ClientID,
-		req.ClientSecret,
-	)
+	var accessToken *models.OAuthAccessToken
+	var refreshToken *models.OAuthRefreshToken
+	var err error
+
+	if req.CodeVerifier != "" {
+		// Use PKCE flow if code verifier is provided
+		accessToken, refreshToken, err = c.oauthService.ExchangeAuthorizationCodeWithPKCE(
+			req.Code,
+			req.ClientID,
+			req.CodeVerifier,
+		)
+	} else {
+		// Traditional flow with client secret
+		accessToken, refreshToken, err = c.oauthService.ExchangeAuthorizationCode(
+			req.Code,
+			req.ClientID,
+			req.ClientSecret,
+		)
+	}
+
 	if err != nil {
 		return nil, err
 	}

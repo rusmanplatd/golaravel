@@ -11,6 +11,7 @@ import (
 
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/eloquent"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // UserObserver handles user model events
@@ -466,7 +467,7 @@ func (o *UserObserver) logActivity(user *models.User, event string, properties m
 	if user != nil {
 		activity.SubjectID = user.ID
 		activity.CauserType = "User"
-		activity.CauserID = user.ID
+		activity.CauserID = helpers.StringPtr(user.ID)
 	}
 
 	// Generate ULID for activity

@@ -20,8 +20,8 @@ type ActivityLog struct {
 	SubjectID   string `json:"subject_id" gorm:"type:char(26);index"`
 
 	// Causer information (who performed the action)
-	CauserType string `json:"causer_type" gorm:"index"`
-	CauserID   string `json:"causer_id" gorm:"type:char(26);index"`
+	CauserType string  `json:"causer_type" gorm:"index"`
+	CauserID   *string `json:"causer_id,omitempty" gorm:"type:char(26);index"`
 
 	// Additional data
 	Properties map[string]interface{} `json:"properties" gorm:"type:jsonb"`
@@ -49,7 +49,10 @@ func (al *ActivityLog) IsForSubject(subjectType, subjectID string) bool {
 
 // IsCausedBy checks if the activity log was caused by a specific causer
 func (al *ActivityLog) IsCausedBy(causerType, causerID string) bool {
-	return al.CauserType == causerType && al.CauserID == causerID
+	if al.CauserID == nil {
+		return causerID == ""
+	}
+	return al.CauserType == causerType && *al.CauserID == causerID
 }
 
 // IsInLog checks if the activity log is in a specific log

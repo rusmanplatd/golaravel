@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/rusman-plat-d/golaravel/app/models"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // Observer interface defines the contract for model observers
@@ -54,7 +55,10 @@ func (o *BaseObserver) LogActivityWithCauser(subject interface{}, causer interfa
 	// Set causer information
 	if causer != nil {
 		activity.CauserType = o.getModelType(causer)
-		activity.CauserID = o.getModelID(causer)
+		causerID := o.getModelID(causer)
+		if causerID != "" {
+			activity.CauserID = helpers.StringPtr(causerID)
+		}
 	}
 
 	// Generate ULID and timestamps
@@ -92,7 +96,10 @@ func (o *BaseObserver) LogBatchActivity(activities []ActivityData) {
 		// Set causer information
 		if activityData.Causer != nil {
 			activity.CauserType = o.getModelType(activityData.Causer)
-			activity.CauserID = o.getModelID(activityData.Causer)
+			causerID := o.getModelID(activityData.Causer)
+			if causerID != "" {
+				activity.CauserID = helpers.StringPtr(causerID)
+			}
 		}
 
 		// Generate ULID and timestamps

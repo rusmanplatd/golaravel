@@ -11,6 +11,7 @@ import (
 
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/database"
+	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // ActivityLoggerInterface defines the activity logger contract
@@ -111,7 +112,9 @@ func (b *ActivityBuilder) Save() error {
 	if b.causer != nil {
 		causerType, causerID := extractModelInfo(b.causer)
 		activityLog.CauserType = causerType
-		activityLog.CauserID = causerID
+		if causerID != "" {
+			activityLog.CauserID = helpers.StringPtr(causerID)
+		}
 	}
 
 	return b.logger.db.Default().Create(activityLog).Error
