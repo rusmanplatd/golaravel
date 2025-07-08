@@ -15,6 +15,10 @@ import (
 )
 
 // TenantController handles API requests for tenant management
+// @Tags Tenants
+// @Description Tenant management endpoints for multi-tenancy support, user assignments, and settings
+// @BasePath /api/v1
+// @Security BearerAuth
 type TenantController struct {
 	*controllers.BaseController
 	tenantService services.TenantServiceInterface
@@ -34,18 +38,24 @@ func NewTenantController(
 }
 
 // Index returns a paginated list of tenants
-// @Summary List tenants
-// @Description Get a paginated list of tenants
-// @Tags tenants
+// @Summary Get tenants list
+// @Description Get paginated list of tenants with optional filters and search capabilities
+// @Tags Tenants
 // @Accept json
 // @Produce json
-// @Param page query int false "Page number"
-// @Param limit query int false "Items per page"
-// @Param search query string false "Search term"
-// @Success 200 {object} response.PaginatedResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param page query int false "Page number" default(1) minimum(1)
+// @Param limit query int false "Items per page" default(10) minimum(1) maximum(100)
+// @Param search query string false "Search term for tenant name, description, or slug"
+// @Param status query string false "Tenant status filter" Enums(active,inactive,suspended,all) default("active")
+// @Param sort query string false "Sort field" Enums(name,created_at,updated_at,slug) default("name")
+// @Param order query string false "Sort order" Enums(asc,desc) default("asc")
+// @Param include_stats query bool false "Include tenant statistics" default(false)
+// @Success 200 {object} response.PaginatedResponse{data=[]models.Tenant} "Tenants retrieved successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to view tenants"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"data": [{"id": "01H8XYZ123456789ABCDEF0123", "name": "Acme Corp", "slug": "acme-corp", "description": "Main corporate tenant", "status": "active", "created_at": "2024-01-01T00:00:00Z"}], "pagination": {"current_page": 1, "per_page": 10, "total": 25, "total_pages": 3}}
 // @Router /api/v1/tenants [get]
 func (c *TenantController) Index(ctx *gin.Context) {
 	// Check authorization
@@ -102,17 +112,22 @@ func (c *TenantController) Index(ctx *gin.Context) {
 }
 
 // Show returns a specific tenant by ID
-// @Summary Get tenant by ID
-// @Description Get a specific tenant by ID
-// @Tags tenants
+// @Summary Get tenant details
+// @Description Retrieve detailed information about a specific tenant including settings and statistics
+// @Tags Tenants
 // @Accept json
 // @Produce json
-// @Param id path string true "Tenant ID"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Tenant ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param include_users query bool false "Include tenant users in response" default(false)
+// @Param include_settings query bool false "Include tenant settings" default(false)
+// @Param include_stats query bool false "Include tenant statistics" default(false)
+// @Success 200 {object} response.SuccessResponse{data=models.Tenant} "Tenant details retrieved successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to view tenant details"
+// @Failure 404 {object} response.ErrorResponse "Tenant not found"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "Acme Corp", "slug": "acme-corp", "description": "Main corporate tenant", "settings": {}, "users_count": 150}}
 // @Router /api/v1/tenants/{id} [get]
 func (c *TenantController) Show(ctx *gin.Context) {
 	// Check authorization
@@ -132,18 +147,22 @@ func (c *TenantController) Show(ctx *gin.Context) {
 }
 
 // Store creates a new tenant
-// @Summary Create tenant
-// @Description Create a new tenant
-// @Tags tenants
+// @Summary Create new tenant
+// @Description Create a new tenant with specified configuration and initial settings
+// @Tags Tenants
 // @Accept json
 // @Produce json
-// @Param tenant body services.CreateTenantRequest true "Tenant data"
-// @Success 201 {object} response.SuccessResponse
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 422 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param tenant body services.CreateTenantRequest true "Tenant creation data"
+// @Success 201 {object} response.SuccessResponse{data=models.Tenant} "Tenant created successfully"
+// @Failure 400 {object} response.ErrorResponse "Bad request - invalid JSON or missing required fields"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to create tenants"
+// @Failure 409 {object} response.ErrorResponse "Conflict - tenant with this name or slug already exists"
+// @Failure 422 {object} response.ValidationErrorResponse "Validation failed - invalid input data"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example request {"name": "New Company", "slug": "new-company", "description": "A new company tenant", "domain": "newcompany.example.com", "settings": {"max_users": 100}}
+// @Example response 201 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "New Company", "slug": "new-company", "status": "active", "created_at": "2024-01-01T00:00:00Z"}}
 // @Router /api/v1/tenants [post]
 func (c *TenantController) Store(ctx *gin.Context) {
 	// Check authorization
@@ -172,19 +191,23 @@ func (c *TenantController) Store(ctx *gin.Context) {
 
 // Update updates an existing tenant
 // @Summary Update tenant
-// @Description Update an existing tenant
-// @Tags tenants
+// @Description Update an existing tenant's information, settings, or configuration
+// @Tags Tenants
 // @Accept json
 // @Produce json
-// @Param id path string true "Tenant ID"
-// @Param tenant body services.UpdateTenantRequest true "Tenant data"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 422 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Tenant ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param tenant body services.UpdateTenantRequest true "Tenant update data"
+// @Success 200 {object} response.SuccessResponse{data=models.Tenant} "Tenant updated successfully"
+// @Failure 400 {object} response.ErrorResponse "Bad request - invalid JSON or missing required fields"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to update tenants"
+// @Failure 404 {object} response.ErrorResponse "Tenant not found"
+// @Failure 409 {object} response.ErrorResponse "Conflict - tenant name or slug already exists"
+// @Failure 422 {object} response.ValidationErrorResponse "Validation failed - invalid input data"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example request {"name": "Updated Company Name", "description": "Updated description", "settings": {"max_users": 200}}
+// @Example response 200 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "Updated Company Name", "description": "Updated description", "updated_at": "2024-01-01T00:00:00Z"}}
 // @Router /api/v1/tenants/{id} [put]
 func (c *TenantController) Update(ctx *gin.Context) {
 	// Check authorization

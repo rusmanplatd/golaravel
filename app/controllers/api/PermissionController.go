@@ -15,6 +15,10 @@ import (
 )
 
 // PermissionController handles API requests for permission management
+// @Tags Permissions
+// @Description Permission management endpoints for CRUD operations, role assignments, and user management
+// @BasePath /api/v1
+// @Security BearerAuth
 type PermissionController struct {
 	*controllers.BaseController
 	rolePermissionService services.RolePermissionServiceInterface
@@ -31,18 +35,24 @@ func NewPermissionController(
 }
 
 // Index returns a paginated list of permissions
-// @Summary List permissions
-// @Description Get a paginated list of permissions
-// @Tags permissions
+// @Summary Get permissions list
+// @Description Get paginated list of permissions with optional filters and search capabilities
+// @Tags Permissions
 // @Accept json
 // @Produce json
-// @Param page query int false "Page number"
-// @Param limit query int false "Items per page"
-// @Param search query string false "Search term"
-// @Success 200 {object} response.PaginatedResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param page query int false "Page number" default(1) minimum(1)
+// @Param limit query int false "Items per page" default(10) minimum(1) maximum(100)
+// @Param search query string false "Search term for permission name or description"
+// @Param guard_name query string false "Guard name filter" default("web")
+// @Param category query string false "Permission category filter"
+// @Param sort query string false "Sort field" Enums(name,created_at,updated_at) default("name")
+// @Param order query string false "Sort order" Enums(asc,desc) default("asc")
+// @Success 200 {object} response.PaginatedResponse{data=[]models.Permission} "Permissions retrieved successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to view permissions"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"data": [{"id": "01H8XYZ123456789ABCDEF0123", "name": "users.create", "guard_name": "web", "description": "Create users", "created_at": "2024-01-01T00:00:00Z"}], "pagination": {"current_page": 1, "per_page": 10, "total": 50, "total_pages": 5}}
 // @Router /api/v1/permissions [get]
 func (c *PermissionController) Index(ctx *gin.Context) {
 	// Check authorization
@@ -98,17 +108,21 @@ func (c *PermissionController) Index(ctx *gin.Context) {
 }
 
 // Show returns a specific permission by ID
-// @Summary Get permission by ID
-// @Description Get a specific permission by ID
-// @Tags permissions
+// @Summary Get permission details
+// @Description Retrieve detailed information about a specific permission including roles and users
+// @Tags Permissions
 // @Accept json
 // @Produce json
-// @Param id path string true "Permission ID"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Permission ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param include_roles query bool false "Include roles that have this permission" default(false)
+// @Param include_users_count query bool false "Include count of users with this permission" default(false)
+// @Success 200 {object} response.SuccessResponse{data=models.Permission} "Permission details retrieved successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to view permission details"
+// @Failure 404 {object} response.ErrorResponse "Permission not found"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "users.create", "guard_name": "web", "description": "Create users", "roles": [], "users_count": 15}}
 // @Router /api/v1/permissions/{id} [get]
 func (c *PermissionController) Show(ctx *gin.Context) {
 	// Check authorization
@@ -128,18 +142,22 @@ func (c *PermissionController) Show(ctx *gin.Context) {
 }
 
 // Store creates a new permission
-// @Summary Create permission
-// @Description Create a new permission
-// @Tags permissions
+// @Summary Create new permission
+// @Description Create a new permission with specified name, guard, and description
+// @Tags Permissions
 // @Accept json
 // @Produce json
-// @Param permission body object true "Permission data"
-// @Success 201 {object} response.SuccessResponse
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 422 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param permission body requests.CreatePermissionRequest true "Permission creation data"
+// @Success 201 {object} response.SuccessResponse{data=models.Permission} "Permission created successfully"
+// @Failure 400 {object} response.ErrorResponse "Bad request - invalid JSON or missing required fields"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to create permissions"
+// @Failure 409 {object} response.ErrorResponse "Conflict - permission with this name already exists"
+// @Failure 422 {object} response.ValidationErrorResponse "Validation failed - invalid input data"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example request {"name": "posts.publish", "guard_name": "web", "description": "Publish posts and articles", "category": "content"}
+// @Example response 201 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "posts.publish", "guard_name": "web", "description": "Publish posts", "created_at": "2024-01-01T00:00:00Z"}}
 // @Router /api/v1/permissions [post]
 func (c *PermissionController) Store(ctx *gin.Context) {
 	// Check authorization
@@ -179,19 +197,23 @@ func (c *PermissionController) Store(ctx *gin.Context) {
 
 // Update updates an existing permission
 // @Summary Update permission
-// @Description Update an existing permission
-// @Tags permissions
+// @Description Update an existing permission's name, description, or other properties
+// @Tags Permissions
 // @Accept json
 // @Produce json
-// @Param id path string true "Permission ID"
-// @Param permission body object true "Permission data"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 422 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Permission ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param permission body requests.UpdatePermissionRequest true "Permission update data"
+// @Success 200 {object} response.SuccessResponse{data=models.Permission} "Permission updated successfully"
+// @Failure 400 {object} response.ErrorResponse "Bad request - invalid JSON or missing required fields"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to update permissions"
+// @Failure 404 {object} response.ErrorResponse "Permission not found"
+// @Failure 409 {object} response.ErrorResponse "Conflict - permission name already exists"
+// @Failure 422 {object} response.ValidationErrorResponse "Validation failed - invalid input data"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example request {"name": "posts.publish_advanced", "description": "Advanced post publishing with scheduling"}
+// @Example response 200 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "posts.publish_advanced", "description": "Advanced publishing", "updated_at": "2024-01-01T00:00:00Z"}}
 // @Router /api/v1/permissions/{id} [put]
 func (c *PermissionController) Update(ctx *gin.Context) {
 	// Check authorization

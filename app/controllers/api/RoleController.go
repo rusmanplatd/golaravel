@@ -15,6 +15,10 @@ import (
 )
 
 // RoleController handles API requests for role management
+// @Tags Roles
+// @Description Role management endpoints for CRUD operations, permissions, and hierarchy management
+// @BasePath /api/v1
+// @Security BearerAuth
 type RoleController struct {
 	*controllers.BaseController
 	rolePermissionService services.RolePermissionServiceInterface
@@ -34,18 +38,23 @@ func NewRoleController(
 }
 
 // Index returns a paginated list of roles
-// @Summary List roles
-// @Description Get a paginated list of roles
-// @Tags roles
+// @Summary Get roles list
+// @Description Get paginated list of roles with optional filters and search capabilities
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param page query int false "Page number"
-// @Param limit query int false "Items per page"
-// @Param search query string false "Search term"
-// @Success 200 {object} response.PaginatedResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param page query int false "Page number" default(1) minimum(1)
+// @Param limit query int false "Items per page" default(10) minimum(1) maximum(100)
+// @Param search query string false "Search term for role name or description"
+// @Param guard_name query string false "Guard name filter" default("web")
+// @Param sort query string false "Sort field" Enums(name,created_at,updated_at) default("name")
+// @Param order query string false "Sort order" Enums(asc,desc) default("asc")
+// @Success 200 {object} response.PaginatedResponse{data=[]models.Role} "Roles retrieved successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to view roles"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"data": [{"id": "01H8XYZ123456789ABCDEF0123", "name": "admin", "guard_name": "web", "description": "Administrator role", "created_at": "2024-01-01T00:00:00Z"}], "pagination": {"current_page": 1, "per_page": 10, "total": 25, "total_pages": 3}}
 // @Router /api/v1/roles [get]
 func (c *RoleController) Index(ctx *gin.Context) {
 	// Check authorization
@@ -101,17 +110,21 @@ func (c *RoleController) Index(ctx *gin.Context) {
 }
 
 // Show returns a specific role by ID
-// @Summary Get role by ID
-// @Description Get a specific role by ID
-// @Tags roles
+// @Summary Get role details
+// @Description Retrieve detailed information about a specific role including its permissions
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param id path string true "Role ID"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Role ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param include_permissions query bool false "Include role permissions in response" default(false)
+// @Param include_users_count query bool false "Include count of users with this role" default(false)
+// @Success 200 {object} response.SuccessResponse{data=models.Role} "Role details retrieved successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to view role details"
+// @Failure 404 {object} response.ErrorResponse "Role not found"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "admin", "guard_name": "web", "description": "Administrator role", "permissions": [], "users_count": 5}}
 // @Router /api/v1/roles/{id} [get]
 func (c *RoleController) Show(ctx *gin.Context) {
 	// Check authorization
@@ -131,18 +144,22 @@ func (c *RoleController) Show(ctx *gin.Context) {
 }
 
 // Store creates a new role
-// @Summary Create role
-// @Description Create a new role
-// @Tags roles
+// @Summary Create new role
+// @Description Create a new role with specified name, guard, and description
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param role body object true "Role data"
-// @Success 201 {object} response.SuccessResponse
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 422 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param role body requests.CreateRoleRequest true "Role creation data"
+// @Success 201 {object} response.SuccessResponse{data=models.Role} "Role created successfully"
+// @Failure 400 {object} response.ErrorResponse "Bad request - invalid JSON or missing required fields"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to create roles"
+// @Failure 409 {object} response.ErrorResponse "Conflict - role with this name already exists"
+// @Failure 422 {object} response.ValidationErrorResponse "Validation failed - invalid input data"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example request {"name": "content_manager", "guard_name": "web", "description": "Content management role with editing permissions"}
+// @Example response 201 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "content_manager", "guard_name": "web", "description": "Content management role", "created_at": "2024-01-01T00:00:00Z"}}
 // @Router /api/v1/roles [post]
 func (c *RoleController) Store(ctx *gin.Context) {
 	// Check authorization
@@ -182,19 +199,23 @@ func (c *RoleController) Store(ctx *gin.Context) {
 
 // Update updates an existing role
 // @Summary Update role
-// @Description Update an existing role
-// @Tags roles
+// @Description Update an existing role's name, description, or other properties
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param id path string true "Role ID"
-// @Param role body object true "Role data"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 422 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Role ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param role body requests.UpdateRoleRequest true "Role update data"
+// @Success 200 {object} response.SuccessResponse{data=models.Role} "Role updated successfully"
+// @Failure 400 {object} response.ErrorResponse "Bad request - invalid JSON or missing required fields"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to update roles"
+// @Failure 404 {object} response.ErrorResponse "Role not found"
+// @Failure 409 {object} response.ErrorResponse "Conflict - role name already exists"
+// @Failure 422 {object} response.ValidationErrorResponse "Validation failed - invalid input data"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example request {"name": "senior_editor", "description": "Senior editor with advanced content permissions"}
+// @Example response 200 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "senior_editor", "description": "Senior editor role", "updated_at": "2024-01-01T00:00:00Z"}}
 // @Router /api/v1/roles/{id} [put]
 func (c *RoleController) Update(ctx *gin.Context) {
 	// Check authorization
@@ -226,16 +247,19 @@ func (c *RoleController) Update(ctx *gin.Context) {
 
 // Destroy deletes a role
 // @Summary Delete role
-// @Description Delete a role
-// @Tags roles
+// @Description Delete an existing role and remove all associated permissions and user assignments
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param id path string true "Role ID"
-// @Success 204 {object} response.SuccessResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Role ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param force query bool false "Force delete even if role has assigned users" default(false)
+// @Success 204 "Role deleted successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to delete roles"
+// @Failure 404 {object} response.ErrorResponse "Role not found"
+// @Failure 409 {object} response.ErrorResponse "Conflict - role cannot be deleted because it has assigned users"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
 // @Router /api/v1/roles/{id} [delete]
 func (c *RoleController) Destroy(ctx *gin.Context) {
 	// Check authorization
@@ -256,16 +280,20 @@ func (c *RoleController) Destroy(ctx *gin.Context) {
 
 // GetPermissions returns permissions for a role
 // @Summary Get role permissions
-// @Description Get permissions assigned to a role
-// @Tags roles
+// @Description Retrieve all permissions assigned to a specific role
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param id path string true "Role ID"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Role ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param include_inherited query bool false "Include permissions inherited from parent roles" default(false)
+// @Param group_by_category query bool false "Group permissions by category" default(false)
+// @Success 200 {object} response.SuccessResponse{data=[]models.Permission} "Role permissions retrieved successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to view role permissions"
+// @Failure 404 {object} response.ErrorResponse "Role not found"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"data": [{"id": "01H8XYZ123456789ABCDEF0123", "name": "users.create", "guard_name": "web", "description": "Create users"}]}
 // @Router /api/v1/roles/{id}/permissions [get]
 func (c *RoleController) GetPermissions(ctx *gin.Context) {
 	// Check authorization
@@ -286,18 +314,22 @@ func (c *RoleController) GetPermissions(ctx *gin.Context) {
 
 // AssignPermission assigns a permission to a role
 // @Summary Assign permission to role
-// @Description Assign a permission to a role
-// @Tags roles
+// @Description Assign a specific permission to a role, granting that capability to all users with the role
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param id path string true "Role ID"
-// @Param permission body object true "Permission data"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Role ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param permission body requests.AssignPermissionRequest true "Permission assignment data"
+// @Success 200 {object} response.SuccessResponse "Permission assigned successfully"
+// @Failure 400 {object} response.ErrorResponse "Bad request - invalid JSON or missing required fields"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to modify role permissions"
+// @Failure 404 {object} response.ErrorResponse "Role or permission not found"
+// @Failure 409 {object} response.ErrorResponse "Conflict - permission already assigned to role"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example request {"permission_id": "01H8XYZ123456789ABCDEF0123"}
+// @Example response 200 {"message": "Permission assigned successfully", "data": {"role_id": "01H8XYZ123456789ABCDEF0123", "permission_id": "01H8XYZ123456789ABCDEF0123"}}
 // @Router /api/v1/roles/{id}/permissions [post]
 func (c *RoleController) AssignPermission(ctx *gin.Context) {
 	// Check authorization
@@ -330,17 +362,20 @@ func (c *RoleController) AssignPermission(ctx *gin.Context) {
 
 // RevokePermission revokes a permission from a role
 // @Summary Revoke permission from role
-// @Description Revoke a permission from a role
-// @Tags roles
+// @Description Remove a specific permission from a role, revoking that capability from all users with the role
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param id path string true "Role ID"
-// @Param permission_id path string true "Permission ID"
-// @Success 200 {object} response.SuccessResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Role ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param permission_id path string true "Permission ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Success 200 {object} response.SuccessResponse "Permission revoked successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to modify role permissions"
+// @Failure 404 {object} response.ErrorResponse "Role or permission not found"
+// @Failure 409 {object} response.ErrorResponse "Conflict - permission not assigned to role"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"message": "Permission revoked successfully", "data": {"role_id": "01H8XYZ123456789ABCDEF0123", "permission_id": "01H8XYZ123456789ABCDEF0123"}}
 // @Router /api/v1/roles/{id}/permissions/{permission_id} [delete]
 func (c *RoleController) RevokePermission(ctx *gin.Context) {
 	// Check authorization
@@ -362,18 +397,23 @@ func (c *RoleController) RevokePermission(ctx *gin.Context) {
 
 // GetUsers returns users with a specific role
 // @Summary Get users with role
-// @Description Get users assigned to a specific role
-// @Tags roles
+// @Description Retrieve all users assigned to a specific role with pagination support
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param id path string true "Role ID"
-// @Param page query int false "Page number"
-// @Param limit query int false "Items per page"
-// @Success 200 {object} response.PaginatedResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Role ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param page query int false "Page number" default(1) minimum(1)
+// @Param limit query int false "Items per page" default(15) minimum(1) maximum(100)
+// @Param search query string false "Search term for user name or email"
+// @Param status query string false "User status filter" Enums(active,inactive,all) default("all")
+// @Param include_profile query bool false "Include user profile information" default(false)
+// @Success 200 {object} response.PaginatedResponse{data=[]models.User} "Users with role retrieved successfully"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to view role users"
+// @Failure 404 {object} response.ErrorResponse "Role not found"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example response 200 {"data": [{"id": "01H8XYZ123456789ABCDEF0123", "name": "John Doe", "email": "john@example.com", "status": "active"}], "pagination": {"current_page": 1, "per_page": 15, "total": 5}}
 // @Router /api/v1/roles/{id}/users [get]
 func (c *RoleController) GetUsers(ctx *gin.Context) {
 	// Check authorization
@@ -402,19 +442,23 @@ func (c *RoleController) GetUsers(ctx *gin.Context) {
 
 // Clone creates a copy of a role
 // @Summary Clone role
-// @Description Create a copy of an existing role
-// @Tags roles
+// @Description Create a complete copy of an existing role including all permissions and hierarchy relationships
+// @Tags Roles
 // @Accept json
 // @Produce json
-// @Param id path string true "Role ID"
-// @Param role body object true "New role data"
-// @Success 201 {object} response.SuccessResponse
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 401 {object} response.ErrorResponse
-// @Failure 403 {object} response.ErrorResponse
-// @Failure 404 {object} response.ErrorResponse
-// @Failure 422 {object} response.ErrorResponse
-// @Failure 500 {object} response.ErrorResponse
+// @Security BearerAuth
+// @Param id path string true "Role ID (ULID format)" format("ulid") example("01H8XYZ123456789ABCDEF0123")
+// @Param role body requests.CloneRoleRequest true "New role data for the cloned role"
+// @Success 201 {object} response.SuccessResponse{data=models.Role} "Role cloned successfully"
+// @Failure 400 {object} response.ErrorResponse "Bad request - invalid JSON or missing required fields"
+// @Failure 401 {object} response.ErrorResponse "Unauthorized - invalid or missing authentication token"
+// @Failure 403 {object} response.ErrorResponse "Forbidden - insufficient permissions to clone roles"
+// @Failure 404 {object} response.ErrorResponse "Source role not found"
+// @Failure 409 {object} response.ErrorResponse "Conflict - role with new name already exists"
+// @Failure 422 {object} response.ValidationErrorResponse "Validation failed - invalid input data"
+// @Failure 500 {object} response.ErrorResponse "Internal server error"
+// @Example request {"name": "content_manager_copy", "description": "Copy of content manager role", "copy_permissions": true, "copy_hierarchy": false}
+// @Example response 201 {"data": {"id": "01H8XYZ123456789ABCDEF0123", "name": "content_manager_copy", "description": "Copy of content manager role", "permissions_count": 15}}
 // @Router /api/v1/roles/{id}/clone [post]
 func (c *RoleController) Clone(ctx *gin.Context) {
 	// Check authorization
