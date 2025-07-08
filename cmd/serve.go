@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/spf13/cobra"
 
 	"github.com/rusman-plat-d/golaravel/app/providers"
@@ -161,20 +160,8 @@ func runServe(cmd *cobra.Command, args []string) error {
 
 	// Register basic debug routes for testing (these will be added to the existing routes)
 	app.RegisterRoutes(func(r *router.Router) {
-		// Add debug routes for testing
-		r.GET("/debug/text", func(c *gin.Context) {
-			c.String(200, "Hello World - Text Response")
-		})
-
-		r.GET("/debug/html", func(c *gin.Context) {
-			c.Data(200, "text/html", []byte("<h1>Hello World - HTML Response</h1>"))
-		})
-
-		r.GET("/debug/template", func(c *gin.Context) {
-			c.HTML(200, "welcome", gin.H{
-				"title": "Debug Template Test",
-			})
-		})
+		// Debug routes are now handled by WebServiceProvider
+		// This registration is intentionally left empty to avoid duplicates
 	})
 
 	// Boot application (this will register and boot all providers)
