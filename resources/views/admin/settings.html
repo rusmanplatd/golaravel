@@ -1,0 +1,518 @@
+{{template "layouts/admin.html" .}}
+
+{{define "content"}}
+<div class="p-6">
+    <!-- Header -->
+    <div class="mb-8">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-900">System Settings</h1>
+                <p class="text-gray-600 mt-2">Configure system-wide settings and preferences</p>
+            </div>
+            <div class="flex items-center space-x-4">
+                <button onclick="resetToDefaults()" 
+                        class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
+                    <i class="fas fa-undo mr-2"></i>
+                    Reset to Defaults
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Form -->
+    <form method="POST" action="/admin/settings" class="space-y-8">
+        <!-- General Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                <i class="fas fa-cog text-gray-500 mr-3"></i>
+                General Settings
+            </h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label for="app_name" class="block text-sm font-medium text-gray-700 mb-2">
+                        Application Name <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" id="app_name" name="app_name" required
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                           placeholder="Enter application name"
+                           value="{{.settings.app_name}}">
+                    <p class="mt-1 text-xs text-gray-500">Displayed in the header and emails</p>
+                </div>
+
+                <div>
+                    <label for="app_url" class="block text-sm font-medium text-gray-700 mb-2">
+                        Application URL <span class="text-red-500">*</span>
+                    </label>
+                    <input type="url" id="app_url" name="app_url" required
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                           placeholder="https://example.com"
+                           value="{{.settings.app_url}}">
+                    <p class="mt-1 text-xs text-gray-500">Base URL for the application</p>
+                </div>
+
+                <div>
+                    <label for="app_timezone" class="block text-sm font-medium text-gray-700 mb-2">
+                        Default Timezone
+                    </label>
+                    <select id="app_timezone" name="app_timezone"
+                            class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="UTC" {{if eq .settings.app_timezone "UTC"}}selected{{end}}>UTC</option>
+                        <option value="America/New_York" {{if eq .settings.app_timezone "America/New_York"}}selected{{end}}>Eastern Time</option>
+                        <option value="America/Chicago" {{if eq .settings.app_timezone "America/Chicago"}}selected{{end}}>Central Time</option>
+                        <option value="America/Denver" {{if eq .settings.app_timezone "America/Denver"}}selected{{end}}>Mountain Time</option>
+                        <option value="America/Los_Angeles" {{if eq .settings.app_timezone "America/Los_Angeles"}}selected{{end}}>Pacific Time</option>
+                        <option value="Europe/London" {{if eq .settings.app_timezone "Europe/London"}}selected{{end}}>London</option>
+                        <option value="Europe/Paris" {{if eq .settings.app_timezone "Europe/Paris"}}selected{{end}}>Paris</option>
+                        <option value="Asia/Tokyo" {{if eq .settings.app_timezone "Asia/Tokyo"}}selected{{end}}>Tokyo</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="app_locale" class="block text-sm font-medium text-gray-700 mb-2">
+                        Default Language
+                    </label>
+                    <select id="app_locale" name="app_locale"
+                            class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="en" {{if eq .settings.app_locale "en"}}selected{{end}}>English</option>
+                        <option value="es" {{if eq .settings.app_locale "es"}}selected{{end}}>Spanish</option>
+                        <option value="fr" {{if eq .settings.app_locale "fr"}}selected{{end}}>French</option>
+                        <option value="de" {{if eq .settings.app_locale "de"}}selected{{end}}>German</option>
+                        <option value="ja" {{if eq .settings.app_locale "ja"}}selected{{end}}>Japanese</option>
+                    </select>
+                </div>
+
+                <div class="md:col-span-2">
+                    <label for="app_description" class="block text-sm font-medium text-gray-700 mb-2">
+                        Application Description
+                    </label>
+                    <textarea id="app_description" name="app_description" rows="3"
+                              class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                              placeholder="Enter application description">{{.settings.app_description}}</textarea>
+                    <p class="mt-1 text-xs text-gray-500">Used in meta tags and about pages</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Authentication Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                <i class="fas fa-shield-alt text-gray-500 mr-3"></i>
+                Authentication Settings
+            </h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="flex items-center">
+                        <input type="checkbox" name="auth_registration_enabled" value="1" 
+                               {{if .settings.auth_registration_enabled}}checked{{end}}
+                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                        <span class="ml-2 text-sm text-gray-700">Enable User Registration</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500">Allow new users to register accounts</p>
+                </div>
+
+                <div>
+                    <label class="flex items-center">
+                        <input type="checkbox" name="auth_email_verification" value="1" 
+                               {{if .settings.auth_email_verification}}checked{{end}}
+                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                        <span class="ml-2 text-sm text-gray-700">Require Email Verification</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500">Users must verify email before login</p>
+                </div>
+
+                <div>
+                    <label for="auth_password_min_length" class="block text-sm font-medium text-gray-700 mb-2">
+                        Minimum Password Length
+                    </label>
+                    <input type="number" id="auth_password_min_length" name="auth_password_min_length" 
+                           min="6" max="50" value="{{.settings.auth_password_min_length}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label for="auth_session_lifetime" class="block text-sm font-medium text-gray-700 mb-2">
+                        Session Lifetime (minutes)
+                    </label>
+                    <input type="number" id="auth_session_lifetime" name="auth_session_lifetime" 
+                           min="30" max="10080" value="{{.settings.auth_session_lifetime}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label for="auth_max_login_attempts" class="block text-sm font-medium text-gray-700 mb-2">
+                        Max Login Attempts
+                    </label>
+                    <input type="number" id="auth_max_login_attempts" name="auth_max_login_attempts" 
+                           min="3" max="20" value="{{.settings.auth_max_login_attempts}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label for="auth_lockout_duration" class="block text-sm font-medium text-gray-700 mb-2">
+                        Lockout Duration (minutes)
+                    </label>
+                    <input type="number" id="auth_lockout_duration" name="auth_lockout_duration" 
+                           min="5" max="1440" value="{{.settings.auth_lockout_duration}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+            </div>
+        </div>
+
+        <!-- Email Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                <i class="fas fa-envelope text-gray-500 mr-3"></i>
+                Email Settings
+            </h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label for="mail_from_address" class="block text-sm font-medium text-gray-700 mb-2">
+                        From Email Address <span class="text-red-500">*</span>
+                    </label>
+                    <input type="email" id="mail_from_address" name="mail_from_address" required
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                           placeholder="noreply@example.com"
+                           value="{{.settings.mail_from_address}}">
+                </div>
+
+                <div>
+                    <label for="mail_from_name" class="block text-sm font-medium text-gray-700 mb-2">
+                        From Name
+                    </label>
+                    <input type="text" id="mail_from_name" name="mail_from_name"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                           placeholder="Application Name"
+                           value="{{.settings.mail_from_name}}">
+                </div>
+
+                <div>
+                    <label for="mail_driver" class="block text-sm font-medium text-gray-700 mb-2">
+                        Mail Driver
+                    </label>
+                    <select id="mail_driver" name="mail_driver"
+                            class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="smtp" {{if eq .settings.mail_driver "smtp"}}selected{{end}}>SMTP</option>
+                        <option value="sendmail" {{if eq .settings.mail_driver "sendmail"}}selected{{end}}>Sendmail</option>
+                        <option value="log" {{if eq .settings.mail_driver "log"}}selected{{end}}>Log (Development)</option>
+                    </select>
+                </div>
+
+                <div id="smtp-settings" class="md:col-span-2 {{if ne .settings.mail_driver "smtp"}}hidden{{end}}">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
+                        <div>
+                            <label for="mail_host" class="block text-sm font-medium text-gray-700 mb-2">
+                                SMTP Host
+                            </label>
+                            <input type="text" id="mail_host" name="mail_host"
+                                   class="block w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                   value="{{.settings.mail_host}}">
+                        </div>
+                        <div>
+                            <label for="mail_port" class="block text-sm font-medium text-gray-700 mb-2">
+                                SMTP Port
+                            </label>
+                            <input type="number" id="mail_port" name="mail_port"
+                                   class="block w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                   value="{{.settings.mail_port}}">
+                        </div>
+                        <div>
+                            <label for="mail_username" class="block text-sm font-medium text-gray-700 mb-2">
+                                SMTP Username
+                            </label>
+                            <input type="text" id="mail_username" name="mail_username"
+                                   class="block w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                   value="{{.settings.mail_username}}">
+                        </div>
+                        <div>
+                            <label for="mail_password" class="block text-sm font-medium text-gray-700 mb-2">
+                                SMTP Password
+                            </label>
+                            <input type="password" id="mail_password" name="mail_password"
+                                   class="block w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                   value="{{.settings.mail_password}}">
+                        </div>
+                        <div>
+                            <label for="mail_encryption" class="block text-sm font-medium text-gray-700 mb-2">
+                                Encryption
+                            </label>
+                            <select id="mail_encryption" name="mail_encryption"
+                                    class="block w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                <option value="" {{if eq .settings.mail_encryption ""}}selected{{end}}>None</option>
+                                <option value="tls" {{if eq .settings.mail_encryption "tls"}}selected{{end}}>TLS</option>
+                                <option value="ssl" {{if eq .settings.mail_encryption "ssl"}}selected{{end}}>SSL</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- System Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                <i class="fas fa-server text-gray-500 mr-3"></i>
+                System Settings
+            </h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="flex items-center">
+                        <input type="checkbox" name="system_debug_mode" value="1" 
+                               {{if .settings.system_debug_mode}}checked{{end}}
+                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                        <span class="ml-2 text-sm text-gray-700">Debug Mode</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500">Show detailed error messages (disable in production)</p>
+                </div>
+
+                <div>
+                    <label class="flex items-center">
+                        <input type="checkbox" name="system_maintenance_mode" value="1" 
+                               {{if .settings.system_maintenance_mode}}checked{{end}}
+                               class="rounded border-gray-300 text-red-600 focus:ring-red-500">
+                        <span class="ml-2 text-sm text-gray-700">Maintenance Mode</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500">Temporarily disable access for all users</p>
+                </div>
+
+                <div>
+                    <label for="system_log_level" class="block text-sm font-medium text-gray-700 mb-2">
+                        Log Level
+                    </label>
+                    <select id="system_log_level" name="system_log_level"
+                            class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="debug" {{if eq .settings.system_log_level "debug"}}selected{{end}}>Debug</option>
+                        <option value="info" {{if eq .settings.system_log_level "info"}}selected{{end}}>Info</option>
+                        <option value="warning" {{if eq .settings.system_log_level "warning"}}selected{{end}}>Warning</option>
+                        <option value="error" {{if eq .settings.system_log_level "error"}}selected{{end}}>Error</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="system_cache_ttl" class="block text-sm font-medium text-gray-700 mb-2">
+                        Cache TTL (seconds)
+                    </label>
+                    <input type="number" id="system_cache_ttl" name="system_cache_ttl" 
+                           min="60" max="86400" value="{{.settings.system_cache_ttl}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label for="system_max_upload_size" class="block text-sm font-medium text-gray-700 mb-2">
+                        Max Upload Size (MB)
+                    </label>
+                    <input type="number" id="system_max_upload_size" name="system_max_upload_size" 
+                           min="1" max="1024" value="{{.settings.system_max_upload_size}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label for="system_activity_log_retention" class="block text-sm font-medium text-gray-700 mb-2">
+                        Activity Log Retention (days)
+                    </label>
+                    <input type="number" id="system_activity_log_retention" name="system_activity_log_retention" 
+                           min="7" max="365" value="{{.settings.system_activity_log_retention}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+            </div>
+        </div>
+
+        <!-- API Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                <i class="fas fa-code text-gray-500 mr-3"></i>
+                API Settings
+            </h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="flex items-center">
+                        <input type="checkbox" name="api_enabled" value="1" 
+                               {{if .settings.api_enabled}}checked{{end}}
+                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                        <span class="ml-2 text-sm text-gray-700">Enable API</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500">Allow API access to the application</p>
+                </div>
+
+                <div>
+                    <label for="api_rate_limit" class="block text-sm font-medium text-gray-700 mb-2">
+                        Rate Limit (requests per minute)
+                    </label>
+                    <input type="number" id="api_rate_limit" name="api_rate_limit" 
+                           min="10" max="1000" value="{{.settings.api_rate_limit}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label for="api_token_ttl" class="block text-sm font-medium text-gray-700 mb-2">
+                        Token TTL (hours)
+                    </label>
+                    <input type="number" id="api_token_ttl" name="api_token_ttl" 
+                           min="1" max="8760" value="{{.settings.api_token_ttl}}"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label class="flex items-center">
+                        <input type="checkbox" name="api_require_https" value="1" 
+                               {{if .settings.api_require_https}}checked{{end}}
+                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                        <span class="ml-2 text-sm text-gray-700">Require HTTPS</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500">Force HTTPS for all API requests</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Submit Actions -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div class="flex items-center justify-between">
+                <div class="text-sm text-gray-600">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    Settings will be applied immediately
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button type="button" onclick="testEmailSettings()" 
+                            class="px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium">
+                        Test Email
+                    </button>
+                    <button type="submit" 
+                            class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium inline-flex items-center">
+                        <i class="fas fa-save mr-2"></i>
+                        Save Settings
+                    </button>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Reset Defaults Modal -->
+<div id="reset-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-yellow-100 mb-4">
+                <i class="fas fa-exclamation-triangle text-yellow-600 text-xl"></i>
+            </div>
+            <h3 class="text-lg font-medium text-gray-900 text-center mb-2">Reset to Defaults</h3>
+            <p class="text-sm text-gray-500 text-center mb-6">
+                Are you sure you want to reset all settings to their default values? This action cannot be undone.
+            </p>
+            <div class="flex items-center justify-center space-x-3">
+                <button type="button" onclick="closeResetModal()" 
+                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
+                    Cancel
+                </button>
+                <form method="POST" action="/admin/settings/reset" class="inline">
+                    <button type="submit" 
+                            class="px-4 py-2 text-sm font-medium text-white bg-yellow-600 rounded-lg hover:bg-yellow-700">
+                        Reset Settings
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function resetToDefaults() {
+    document.getElementById('reset-modal').classList.remove('hidden');
+}
+
+function closeResetModal() {
+    document.getElementById('reset-modal').classList.add('hidden');
+}
+
+function testEmailSettings() {
+    const formData = new FormData(document.querySelector('form'));
+    
+    fetch('/admin/settings/test-email', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('Test email sent successfully! Check your inbox.');
+        } else {
+            alert('Failed to send test email: ' + data.message);
+        }
+    })
+    .catch(error => {
+        alert('Error testing email settings: ' + error.message);
+    });
+}
+
+// Show/hide SMTP settings based on mail driver
+document.addEventListener('DOMContentLoaded', function() {
+    const mailDriver = document.getElementById('mail_driver');
+    const smtpSettings = document.getElementById('smtp-settings');
+    
+    mailDriver.addEventListener('change', function() {
+        if (this.value === 'smtp') {
+            smtpSettings.classList.remove('hidden');
+        } else {
+            smtpSettings.classList.add('hidden');
+        }
+    });
+    
+    // Form validation
+    const form = document.querySelector('form');
+    form.addEventListener('submit', function(e) {
+        const appName = document.getElementById('app_name').value.trim();
+        const appUrl = document.getElementById('app_url').value.trim();
+        const mailFromAddress = document.getElementById('mail_from_address').value.trim();
+        
+        if (!appName) {
+            e.preventDefault();
+            alert('Application name is required');
+            document.getElementById('app_name').focus();
+            return false;
+        }
+        
+        if (!appUrl) {
+            e.preventDefault();
+            alert('Application URL is required');
+            document.getElementById('app_url').focus();
+            return false;
+        }
+        
+        if (!mailFromAddress) {
+            e.preventDefault();
+            alert('From email address is required');
+            document.getElementById('mail_from_address').focus();
+            return false;
+        }
+        
+        // Validate email format
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(mailFromAddress)) {
+            e.preventDefault();
+            alert('Please enter a valid email address');
+            document.getElementById('mail_from_address').focus();
+            return false;
+        }
+    });
+});
+
+// Close modal when clicking outside
+window.addEventListener('click', function(event) {
+    const resetModal = document.getElementById('reset-modal');
+    
+    if (event.target === resetModal) {
+        closeResetModal();
+    }
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') {
+        closeResetModal();
+    }
+});
+</script>
+{{end}} 
