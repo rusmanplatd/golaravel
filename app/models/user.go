@@ -412,6 +412,52 @@ func (u *User) GetTenantRole(tenantID string) string {
 	return ""
 }
 
+// HasTenantRole checks if the user has a specific role in a tenant
+func (u *User) HasTenantRole(tenantID, role string) bool {
+	userRole := u.GetTenantRole(tenantID)
+	if userRole == "" {
+		return false
+	}
+
+	// Check exact role match
+	if userRole == role {
+		return true
+	}
+
+	// Check role hierarchy: owner > admin > member > viewer
+	switch role {
+	case "viewer":
+		return userRole == "member" || userRole == "admin" || userRole == "owner"
+	case "member":
+		return userRole == "admin" || userRole == "owner"
+	case "admin":
+		return userRole == "owner"
+	case "owner":
+		return userRole == "owner"
+	}
+
+	return false
+}
+
+// GetTenantRoles returns all roles for a specific tenant
+func (u *User) GetTenantRoles(tenantID string) []string {
+	role := u.GetTenantRole(tenantID)
+	if role == "" {
+		return []string{}
+	}
+	return []string{role}
+}
+
+// GetRoles returns the user's role names (for authorization interface)
+func (u *User) GetRoles() []string {
+	return u.GetRoleNames()
+}
+
+// GetPermissions returns the user's permission names (for authorization interface)
+func (u *User) GetPermissions() []string {
+	return u.GetPermissionNames()
+}
+
 // IsOwnerOfTenant checks if the user is an owner of a specific tenant
 func (u *User) IsOwnerOfTenant(tenantID string) bool {
 	return u.GetTenantRole(tenantID) == "owner"

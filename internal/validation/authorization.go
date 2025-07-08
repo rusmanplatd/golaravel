@@ -460,3 +460,22 @@ func init() {
 	// Register common policies to the global gate
 	RegisterPoliciesToGate(globalGate)
 }
+
+// HasTenantRole checks if the current user has a specific role in a tenant
+func HasTenantRole(ctx *gin.Context, tenantID, role string) bool {
+	if user, exists := GetUser(ctx); exists {
+		// Check if the user has the role in the specific tenant
+		// This assumes the User interface has a method to check tenant-specific roles
+		if tenantUser, ok := user.(TenantUser); ok {
+			return tenantUser.HasTenantRole(tenantID, role)
+		}
+	}
+	return false
+}
+
+// TenantUser interface for users with tenant-specific roles
+type TenantUser interface {
+	User
+	HasTenantRole(tenantID, role string) bool
+	GetTenantRoles(tenantID string) []string
+}

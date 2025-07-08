@@ -13,6 +13,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/app/repositories"
 	"github.com/rusman-plat-d/golaravel/app/requests"
 	"github.com/rusman-plat-d/golaravel/app/responses"
+	"github.com/rusman-plat-d/golaravel/internal/auth"
 	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/email"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
@@ -42,14 +43,15 @@ type AuthServiceInterface interface {
 // AuthService implements authentication business logic
 type AuthService struct {
 	*BaseService
-	userRepo      repositories.UserRepositoryInterface
-	tenantRepo    repositories.TenantRepositoryInterface
-	oauthService  oauth.OAuthServiceInterface
-	emailService  email.EmailServiceInterface
-	tenantService TenantServiceInterface
-	validator     *validator.Validate
-	appURL        string
-	frontendURL   string
+	userRepo        repositories.UserRepositoryInterface
+	tenantRepo      repositories.TenantRepositoryInterface
+	oauthService    oauth.OAuthServiceInterface
+	emailService    email.EmailServiceInterface
+	tenantService   TenantServiceInterface
+	passwordService auth.PasswordServiceInterface
+	validator       *validator.Validate
+	appURL          string
+	frontendURL     string
 }
 
 // NewAuthService creates a new authentication service instance
@@ -62,13 +64,14 @@ func NewAuthService(
 	appURL, frontendURL string,
 ) AuthServiceInterface {
 	return &AuthService{
-		BaseService:  NewBaseService(db, logger),
-		userRepo:     userRepo,
-		oauthService: oauthService,
-		emailService: emailService,
-		validator:    validator.New(),
-		appURL:       appURL,
-		frontendURL:  frontendURL,
+		BaseService:     NewBaseService(db, logger),
+		userRepo:        userRepo,
+		oauthService:    oauthService,
+		emailService:    emailService,
+		passwordService: auth.NewPasswordService(),
+		validator:       validator.New(),
+		appURL:          appURL,
+		frontendURL:     frontendURL,
 	}
 }
 
@@ -76,7 +79,7 @@ func NewAuthService(
 func (s *AuthService) Register(req *requests.RegisterRequest) (*responses.RegisterResponse, error) {
 	// Validate request
 	if err := s.validator.Struct(req); err != nil {
-		return nil, s.HandleError(err, "validation failed for user registration")
+		return nil, s.HandleError(err, "validation failed for registration")
 	}
 
 	// Check if user already exists
@@ -85,44 +88,35 @@ func (s *AuthService) Register(req *requests.RegisterRequest) (*responses.Regist
 		return nil, s.HandleError(err, "failed to check existing user")
 	}
 	if existingUser != nil {
-		return nil, fmt.Errorf("user with email %s already exists", req.Email)
+		return nil, s.HandleError(errors.New("user already exists"), "user already exists")
 	}
 
-	// Create new user
+	// Hash password
+	hashedPassword, err := s.passwordService.HashPassword(req.Password)
+	if err != nil {
+		return nil, s.HandleError(err, "failed to hash password")
+	}
+
+	// Create user
 	user := &models.User{
 		Name:     req.Name,
-		Email:    strings.ToLower(req.Email),
-		Password: req.Password, // Will be hashed in BeforeCreate hook
+		Email:    req.Email,
+		Password: hashedPassword,
 		IsActive: true,
 	}
 
-	// Create user in database
 	if err := s.userRepo.CreateUser(user); err != nil {
 		return nil, s.HandleError(err, "failed to create user")
 	}
 
-	// Create email verification token
-	verificationToken := &models.EmailVerificationToken{
-		Email:  user.Email,
-		UserID: user.ID,
-	}
-
-	if err := s.db.Default().Create(verificationToken).Error; err != nil {
-		s.LogWarning("Failed to create email verification token", logger.String("user_id", user.ID), logger.ErrorField(err))
-	} else {
-		// Send verification email
-		verificationURL := fmt.Sprintf("%s/auth/verify-email", s.frontendURL)
-		if err := s.emailService.SendEmailVerificationEmail(user.Email, verificationToken.Token, verificationURL); err != nil {
-			s.LogWarning("Failed to send verification email", logger.String("user_id", user.ID), logger.ErrorField(err))
+	// Send email verification
+	if s.emailService != nil {
+		if err := s.sendEmailVerification(user); err != nil {
+			s.LogWarning("Failed to send email verification", logger.String("user_id", user.ID), logger.ErrorField(err))
 		}
 	}
 
-	// Send welcome email
-	if err := s.emailService.SendWelcomeEmail(user.Email, user.Name); err != nil {
-		s.LogWarning("Failed to send welcome email", logger.String("user_id", user.ID), logger.ErrorField(err))
-	}
-
-	s.LogInfo("User registered successfully", logger.String("email", user.Email))
+	s.LogInfo("User registered successfully", logger.String("user_id", user.ID))
 
 	return &responses.RegisterResponse{
 		Message: "User registered successfully. Please check your email for verification.",
@@ -594,21 +588,50 @@ func (s *AuthService) Logout(userID, tokenID string, req *requests.LogoutRequest
 
 // RevokeAllTokens revokes all tokens for a user
 func (s *AuthService) RevokeAllTokens(userID string) error {
-	// Revoke all access tokens
-	if err := s.db.Default().Model(&models.OAuthAccessToken{}).
-		Where("user_id = ?", userID).
-		Update("is_revoked", true).Error; err != nil {
-		return fmt.Errorf("failed to revoke access tokens: %w", err)
+	// Get all user tokens
+	var tokens []models.OAuthAccessToken
+	if err := s.db.Default().Where("user_id = ? AND revoked = ?", userID, false).Find(&tokens).Error; err != nil {
+		return s.HandleError(err, "failed to get user tokens")
 	}
 
-	// Revoke all refresh tokens
-	if err := s.db.Default().Model(&models.OAuthRefreshToken{}).
-		Joins("JOIN oauth_access_tokens ON oauth_refresh_tokens.access_token_id = oauth_access_tokens.id").
-		Where("oauth_access_tokens.user_id = ?", userID).
-		Update("is_revoked", true).Error; err != nil {
-		return fmt.Errorf("failed to revoke refresh tokens: %w", err)
+	// Revoke all tokens
+	for _, token := range tokens {
+		if err := s.oauthService.RevokeAccessToken(token.ID); err != nil {
+			s.LogWarning("Failed to revoke token", logger.String("token_id", token.ID), logger.ErrorField(err))
+		}
 	}
 
+	s.LogInfo("All tokens revoked for user", logger.String("user_id", userID))
+	return nil
+}
+
+// sendEmailVerification sends an email verification to the user
+func (s *AuthService) sendEmailVerification(user *models.User) error {
+	if s.emailService == nil {
+		s.LogWarning("Email service not configured, skipping verification email")
+		return nil
+	}
+
+	// Create email verification token
+	verificationToken := &models.EmailVerificationToken{
+		Email:  user.Email,
+		UserID: user.ID,
+	}
+
+	// Save token to database
+	if err := s.db.Default().Create(verificationToken).Error; err != nil {
+		return s.HandleError(err, "failed to create verification token")
+	}
+
+	// Generate verification URL
+	verificationURL := fmt.Sprintf("%s/verify-email", s.frontendURL)
+
+	// Send verification email
+	if err := s.emailService.SendEmailVerificationEmail(user.Email, verificationToken.Token, verificationURL); err != nil {
+		return s.HandleError(err, "failed to send verification email")
+	}
+
+	s.LogInfo("Verification email sent", logger.String("email", user.Email))
 	return nil
 }
 
@@ -664,7 +687,7 @@ func (s *AuthService) MultiTenantRegister(req *requests.MultiTenantRegisterReque
 
 	// Handle tenant creation or association
 	if req.TenantName != "" {
-		// Create new tenant
+		// Create new tenant using the proper request type
 		tenantReq := &CreateTenantRequest{
 			Name:        req.TenantName,
 			Slug:        req.TenantSlug,
@@ -675,17 +698,20 @@ func (s *AuthService) MultiTenantRegister(req *requests.MultiTenantRegisterReque
 		}
 
 		// Extract user ID from register response
-		// This is a simplified approach - in practice, you'd need to get the user ID properly
 		userID := registerResponse.User.ID
 
-		if _, err := s.tenantService.CreateTenant(tenantReq, userID); err != nil {
-			s.LogWarning("Failed to create tenant during registration", logger.String("user_id", userID), logger.ErrorField(err))
+		if s.tenantService != nil {
+			if _, err := s.tenantService.CreateTenant(tenantReq, userID); err != nil {
+				s.LogWarning("Failed to create tenant during registration", logger.String("user_id", userID), logger.ErrorField(err))
+			}
 		}
 	} else if req.TenantID != "" {
 		// Join existing tenant
 		userID := registerResponse.User.ID
-		if err := s.tenantService.AddUserToTenant(userID, req.TenantID, "member", userID); err != nil {
-			s.LogWarning("Failed to add user to tenant during registration", logger.String("user_id", userID), logger.String("tenant_id", req.TenantID), logger.ErrorField(err))
+		if s.tenantService != nil {
+			if err := s.tenantService.AddUserToTenant(userID, req.TenantID, "member", userID); err != nil {
+				s.LogWarning("Failed to add user to tenant during registration", logger.String("user_id", userID), logger.String("tenant_id", req.TenantID), logger.ErrorField(err))
+			}
 		}
 	}
 
@@ -714,8 +740,10 @@ func (s *AuthService) MultiTenantLogin(req *requests.MultiTenantLoginRequest) (*
 	// If tenant context is provided, validate user has access
 	if req.TenantID != "" {
 		userID := loginResponse.Auth.User.ID
-		if err := s.tenantService.ValidateTenantAccess(userID, req.TenantID); err != nil {
-			return nil, fmt.Errorf("access denied to specified tenant")
+		if s.tenantService != nil {
+			if err := s.tenantService.ValidateTenantAccess(userID, req.TenantID); err != nil {
+				return nil, fmt.Errorf("access denied to specified tenant")
+			}
 		}
 	} else if req.TenantSlug != "" {
 		// Find tenant by slug and validate access
@@ -725,8 +753,10 @@ func (s *AuthService) MultiTenantLogin(req *requests.MultiTenantLoginRequest) (*
 		}
 
 		userID := loginResponse.Auth.User.ID
-		if err := s.tenantService.ValidateTenantAccess(userID, tenant.ID); err != nil {
-			return nil, fmt.Errorf("access denied to specified tenant")
+		if s.tenantService != nil {
+			if err := s.tenantService.ValidateTenantAccess(userID, tenant.ID); err != nil {
+				return nil, fmt.Errorf("access denied to specified tenant")
+			}
 		}
 	}
 
