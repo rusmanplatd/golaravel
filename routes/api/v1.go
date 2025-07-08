@@ -5,8 +5,10 @@ import (
 
 	"github.com/rusman-plat-d/golaravel/app/controllers/api"
 	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/activity"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
+	"github.com/rusman-plat-d/golaravel/internal/storage"
 )
 
 // V1Routes registers all API v1 routes
@@ -15,7 +17,10 @@ func V1Routes(router *gin.Engine,
 	rolePermissionService services.RolePermissionServiceInterface,
 	tenantService services.TenantServiceInterface,
 	authService services.AuthServiceInterface,
+	notificationService services.NotificationServiceInterface,
 	oauthService oauth.OAuthServiceInterface,
+	activityLogger activity.ActivityLoggerInterface,
+	storageService storage.Storage,
 ) {
 	// API v1 routes group
 	v1 := router.Group("/api/v1")
@@ -41,6 +46,32 @@ func V1Routes(router *gin.Engine,
 		tenantService,
 		userService,
 	)
+	oauthController := api.NewOAuthController(
+		oauthService,
+		userService,
+	)
+	notificationController := api.NewNotificationController(
+		notificationService,
+		userService,
+	)
+	activityLogController := api.NewActivityLogController(
+		activityLogger,
+		userService,
+	)
+	dashboardController := api.NewDashboardController(
+		userService,
+		rolePermissionService,
+		tenantService,
+		notificationService,
+		activityLogger,
+	)
+	settingsController := api.NewSettingsController(
+		userService,
+	)
+	fileUploadController := api.NewFileUploadController(
+		userService,
+		storageService,
+	)
 
 	// Authentication routes (no authentication required)
 	auth := v1.Group("/auth")
@@ -60,14 +91,34 @@ func V1Routes(router *gin.Engine,
 		auth.POST("/verify-email", authController.VerifyEmail)
 		auth.POST("/resend-verification", authController.ResendVerification)
 
-		// OAuth2 endpoints - TODO: Implement OAuth controller
-		// auth.GET("/oauth/authorize", oauthController.Authorize)
-		// auth.POST("/oauth/token", oauthController.Token)
-		// auth.POST("/oauth/revoke", oauthController.Revoke)
-		// auth.GET("/oauth/user", oauthController.User)
-
 		// Token refresh
 		auth.POST("/refresh", authController.RefreshToken)
+	}
+
+	// OAuth2 routes (mixed authentication)
+	oauth := v1.Group("/oauth")
+	{
+		// Public OAuth2 endpoints
+		oauth.POST("/token", oauthController.Token)
+		oauth.POST("/refresh", oauthController.RefreshToken)
+		oauth.POST("/revoke", oauthController.RevokeToken)
+
+		// Protected OAuth2 endpoints
+		oauthProtected := oauth.Group("/")
+		oauthProtected.Use(middleware.AuthMiddleware(oauthService))
+		{
+			oauthProtected.POST("/authorize", oauthController.Authorize)
+			oauthProtected.GET("/user", oauthController.GetUser)
+
+			// Client management
+			oauthProtected.GET("/clients", oauthController.GetClients)
+			oauthProtected.POST("/clients", oauthController.CreateClient)
+			oauthProtected.PUT("/clients/:id", oauthController.UpdateClient)
+			oauthProtected.DELETE("/clients/:id", oauthController.DeleteClient)
+
+			// Token management
+			oauthProtected.GET("/tokens", oauthController.GetTokens)
+		}
 	}
 
 	// Protected authentication routes (authentication required)
@@ -136,16 +187,16 @@ func V1Routes(router *gin.Engine,
 		users.GET("/stats", userController.GetStats) // Get user statistics
 
 		// Additional Laravel-style endpoints
-		users.GET("/search", userController.Search)                                // Search users
-		users.GET("/export", userController.Export)                                // Export users
-		users.POST("/import", userController.Import)                               // Import users
-		users.POST("/:id/activate", userController.Activate)                       // Activate user
-		users.POST("/:id/deactivate", userController.Deactivate)                   // Deactivate user
-		users.POST("/:id/restore", userController.Restore)                         // Restore deleted user
-		users.DELETE("/:id/force", userController.ForceDelete)                     // Force delete user
-		users.GET("/:id/activity", userController.GetActivity)                     // Get user activity logs
-		users.POST("/:id/send-verification", userController.SendVerificationEmail) // Send verification email
-		users.POST("/:id/send-reset", userController.SendPasswordReset)            // Send password reset
+		users.GET("/search", userController.Search)              // Search users
+		users.GET("/export", userController.Export)              // Export users
+		users.POST("/import", userController.Import)             // Import users
+		users.POST("/:id/activate", userController.Activate)     // Activate user
+		users.POST("/:id/deactivate", userController.Deactivate) // Deactivate user
+		users.POST("/:id/restore", userController.Restore)       // Restore deleted user
+		users.DELETE("/:id/force", userController.ForceDelete)   // Force delete user
+		users.GET("/:id/activity", userController.GetActivity)   // Get user activity logs
+		users.POST("/:id/send-verification", userController.SendVerificationEmail)
+		users.POST("/:id/send-reset", userController.SendPasswordReset) // Send password reset
 	}
 
 	// Role Management API Routes (Admin only)
@@ -226,6 +277,108 @@ func V1Routes(router *gin.Engine,
 		tenants.POST("/bulk", tenantController.BulkActions) // Bulk operations
 		tenants.GET("/search", tenantController.Search)     // Search tenants
 		tenants.GET("/export", tenantController.Export)     // Export tenants
+	}
+
+	// Notification Management API Routes
+	notifications := protected.Group("/notifications")
+	{
+		notifications.GET("", notificationController.Index)          // List notifications with pagination
+		notifications.POST("", notificationController.Store)         // Create notification
+		notifications.GET("/:id", notificationController.Show)       // Get notification by ID
+		notifications.PUT("/:id", notificationController.Update)     // Update notification
+		notifications.DELETE("/:id", notificationController.Destroy) // Delete notification
+
+		// Notification actions
+		notifications.POST("/:id/read", notificationController.MarkAsRead)     // Mark as read
+		notifications.POST("/:id/unread", notificationController.MarkAsUnread) // Mark as unread
+		notifications.POST("/read-all", notificationController.MarkAllAsRead)  // Mark all as read
+		notifications.DELETE("/delete-all", notificationController.DeleteAll)  // Delete all
+
+		// Bulk operations
+		notifications.POST("/bulk", notificationController.BulkCreate)          // Bulk create
+		notifications.POST("/bulk-actions", notificationController.BulkActions) // Bulk actions
+
+		// Statistics and metadata
+		notifications.GET("/stats", notificationController.GetStats)              // Get statistics
+		notifications.GET("/unread-count", notificationController.GetUnreadCount) // Get unread count
+		notifications.GET("/types", notificationController.GetTypes)              // Get available types
+	}
+
+	// Activity Log API Routes
+	activityLogs := protected.Group("/activity-logs")
+	{
+		activityLogs.GET("", activityLogController.Index)    // List activity logs with pagination
+		activityLogs.POST("", activityLogController.Store)   // Create activity log
+		activityLogs.GET("/:id", activityLogController.Show) // Get activity log by ID
+
+		// Filtered views
+		activityLogs.GET("/user/:user_id", activityLogController.GetUserActivities)                    // Get user activities
+		activityLogs.GET("/model/:subject_type/:subject_id", activityLogController.GetModelActivities) // Get model activities
+
+		// Statistics and metadata
+		activityLogs.GET("/stats", activityLogController.GetStats)                // Get statistics
+		activityLogs.GET("/log-names", activityLogController.GetLogNames)         // Get log names
+		activityLogs.GET("/events", activityLogController.GetEvents)              // Get event types
+		activityLogs.GET("/subject-types", activityLogController.GetSubjectTypes) // Get subject types
+
+		// Export and cleanup
+		activityLogs.GET("/export", activityLogController.Export)     // Export activity logs
+		activityLogs.DELETE("/clean", activityLogController.CleanOld) // Clean old logs
+	}
+
+	// Dashboard API Routes
+	dashboard := protected.Group("/dashboard")
+	{
+		dashboard.GET("/overview", dashboardController.Overview)                     // Dashboard overview
+		dashboard.GET("/users/stats", dashboardController.GetUserStats)              // User statistics
+		dashboard.GET("/activity/stats", dashboardController.GetActivityStats)       // Activity statistics
+		dashboard.GET("/system/health", dashboardController.GetSystemHealth)         // System health
+		dashboard.GET("/system/info", dashboardController.GetSystemInfo)             // System information
+		dashboard.GET("/charts", dashboardController.GetChartData)                   // Chart data
+		dashboard.GET("/recent-activities", dashboardController.GetRecentActivities) // Recent activities
+		dashboard.GET("/top-users", dashboardController.GetTopUsers)                 // Top users
+	}
+
+	// Settings API Routes
+	settings := protected.Group("/settings")
+	{
+		// System settings (Admin only)
+		systemSettings := settings.Group("/system")
+		systemSettings.Use(middleware.RoleMiddleware("admin"))
+		{
+			systemSettings.GET("", settingsController.GetSystemSettings)        // Get all system settings
+			systemSettings.PUT("", settingsController.UpdateSystemSettings)     // Update multiple settings
+			systemSettings.GET("/:key", settingsController.GetSystemSetting)    // Get specific setting
+			systemSettings.PUT("/:key", settingsController.UpdateSystemSetting) // Update specific setting
+		}
+
+		// User preferences
+		settings.GET("/preferences", settingsController.GetUserPreferences)          // Get user preferences
+		settings.GET("/preferences/:key", settingsController.GetUserPreference)      // Get specific preference
+		settings.PUT("/preferences/:key", settingsController.UpdateUserPreference)   // Update specific preference
+		settings.POST("/preferences/reset", settingsController.ResetUserPreferences) // Reset preferences
+
+		// Settings metadata
+		settings.GET("/available", settingsController.GetAvailableSettings) // Get available settings
+		settings.GET("/export", settingsController.ExportSettings)          // Export settings
+		settings.POST("/import", settingsController.ImportSettings)         // Import settings
+		settings.POST("/validate", settingsController.ValidateSettings)     // Validate settings
+
+		// System operations
+		settings.POST("/cache/clear", settingsController.ClearCache) // Clear cache
+	}
+
+	// File Upload API Routes
+	files := protected.Group("/files")
+	{
+		files.POST("/upload", fileUploadController.Upload)                    // Upload single file
+		files.POST("/upload-multiple", fileUploadController.UploadMultiple)   // Upload multiple files
+		files.GET("/info", fileUploadController.GetFile)                      // Get file info
+		files.GET("/download", fileUploadController.DownloadFile)             // Download file
+		files.DELETE("/delete", fileUploadController.DeleteFile)              // Delete file
+		files.GET("/list", fileUploadController.ListFiles)                    // List files
+		files.GET("/storage-info", fileUploadController.GetStorageInfo)       // Get storage info
+		files.POST("/create-directory", fileUploadController.CreateDirectory) // Create directory
 	}
 
 	// Public routes (no authentication required)
