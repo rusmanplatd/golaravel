@@ -7,6 +7,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/activity"
 	"github.com/rusman-plat-d/golaravel/internal/broadcasting"
+	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
@@ -85,9 +86,15 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 		return err
 	}
 
+	databaseService, err := p.getDatabaseService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get database service", logger.ErrorField(err))
+		return err
+	}
+
 	// Register API routes
 	app.GetLogger().Info("Registering API v1 routes...")
-	api.V1Routes(ginEngine, userService, rolePermissionService, tenantService, authService, notificationService, oauthService, activityLogService, storageService)
+	api.V1Routes(ginEngine, userService, rolePermissionService, tenantService, authService, notificationService, oauthService, activityLogService, storageService, databaseService)
 
 	// Add OAuth2 discovery and well-known endpoints
 	app.GetLogger().Info("Registering OAuth2 discovery endpoints...")
@@ -197,6 +204,14 @@ func (p *RouteServiceProvider) getStorageService(app *framework.Application) (st
 		return nil, err
 	}
 	return service.(storage.Storage), nil
+}
+
+func (p *RouteServiceProvider) getDatabaseService(app *framework.Application) (*database.Database, error) {
+	service, err := app.Make("database")
+	if err != nil {
+		return nil, err
+	}
+	return service.(*database.Database), nil
 }
 
 // registerStaticAssets registers static asset serving routes

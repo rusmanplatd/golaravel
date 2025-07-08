@@ -85,6 +85,42 @@ func AuthRoutes(router *gin.Engine,
 		dashboard.GET("/dashboard", authController.Dashboard)
 	}
 
+	// OAuth Management routes (user account)
+	account := router.Group("/account")
+	account.Use(webMiddleware...)
+	account.Use(middleware.WebAuthenticationMiddleware())
+	{
+		oauthMgmt := web.NewOAuthManagementController(oauthService, userService)
+
+		// OAuth app management
+		apps := account.Group("/apps")
+		{
+			apps.GET("/", oauthMgmt.Index)
+			apps.GET("/:client_id", oauthMgmt.Show)
+			apps.POST("/:client_id/revoke", oauthMgmt.Revoke)
+			apps.POST("/:client_id/permissions", oauthMgmt.UpdatePermissions)
+			apps.GET("/stats", oauthMgmt.GetStats)
+		}
+
+		// Token management
+		tokens := account.Group("/tokens")
+		{
+			tokens.POST("/:token_id/revoke", oauthMgmt.RevokeToken)
+		}
+	}
+
+	// Device authorization route (authentication required)
+	device := router.Group("/device")
+	device.Use(webMiddleware...)
+	device.Use(middleware.WebAuthenticationMiddleware())
+	{
+		device.GET("/", func(ctx *gin.Context) {
+			ctx.HTML(200, "oauth/device.html", gin.H{
+				"title": "Device Authorization",
+			})
+		})
+	}
+
 	// Add convenience routes at root level (but not "/" since it's already registered)
 	router.GET("/login", func(ctx *gin.Context) {
 		ctx.Redirect(302, "/auth/login")

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/services"
@@ -69,6 +71,13 @@ type ClientRequest struct {
 	Scopes      string `json:"scopes" example:"read write"`
 	IsPersonal  bool   `json:"is_personal" example:"false"`
 	IsPassword  bool   `json:"is_password" example:"false"`
+}
+
+// IncrementalAuthRequest represents an incremental authorization request
+type IncrementalAuthRequest struct {
+	ClientID        string   `json:"client_id" binding:"required" example:"client_id"`
+	RequestedScopes []string `json:"requested_scopes" binding:"required" example:"read,write"`
+	IncludeGranted  bool     `json:"include_granted" example:"true"`
 }
 
 // Authorize handles OAuth2 authorization requests
@@ -654,6 +663,150 @@ func (c *OAuthController) GetScopes(ctx *gin.Context) {
 	})
 }
 
+// RequestIncrementalAuth handles incremental authorization requests
+// @Summary Request Incremental Authorization
+// @Description Request additional OAuth2 scopes for an existing authorization
+// @Tags OAuth2
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param request body IncrementalAuthRequest true "Incremental authorization request"
+// @Success 200 {object} map[string]interface{} "Incremental authorization response"
+// @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 500 {object} map[string]interface{} "Internal server error"
+// @Router /api/v1/oauth/incremental [post]
+func (c *OAuthController) RequestIncrementalAuth(ctx *gin.Context) {
+	var req IncrementalAuthRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Invalid request", err.Error())
+		return
+	}
+
+	// Get authenticated user
+	user, exists := ctx.Get("user")
+	if !exists {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
+		return
+	}
+
+	userModel := user.(*models.User)
+
+	// Check incremental authorization
+	response, err := c.oauthService.RequestIncrementalAuthorization(&oauth.IncrementalAuthorizationRequest{
+		UserID:          userModel.ID,
+		ClientID:        req.ClientID,
+		RequestedScopes: req.RequestedScopes,
+		IncludeGranted:  req.IncludeGranted,
+	})
+
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to process incremental authorization", err.Error())
+		return
+	}
+
+	helpers.SuccessResponse(ctx, response)
+}
+
+// GrantIncrementalScopes grants additional scopes after user consent
+// @Summary Grant Incremental Scopes
+// @Description Grant additional OAuth2 scopes to an existing authorization
+// @Tags OAuth2
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param client_id formData string true "Client ID"
+// @Param scopes formData string true "Space-separated list of scopes"
+// @Success 200 {object} map[string]interface{} "Scopes granted successfully"
+// @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 500 {object} map[string]interface{} "Internal server error"
+// @Router /api/v1/oauth/grant-scopes [post]
+func (c *OAuthController) GrantIncrementalScopes(ctx *gin.Context) {
+	clientID := ctx.PostForm("client_id")
+	scopesStr := ctx.PostForm("scopes")
+
+	if clientID == "" || scopesStr == "" {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Missing required parameters", "client_id and scopes are required")
+		return
+	}
+
+	// Get authenticated user
+	user, exists := ctx.Get("user")
+	if !exists {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
+		return
+	}
+
+	userModel := user.(*models.User)
+	scopes := strings.Fields(scopesStr)
+
+	// Grant incremental scopes
+	token, err := c.oauthService.GrantIncrementalScopes(userModel.ID, clientID, scopes)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to grant scopes", err.Error())
+		return
+	}
+
+	// Generate JWT for the new token
+	jwt, err := c.oauthService.GenerateJWT(token)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to generate JWT", err.Error())
+		return
+	}
+
+	helpers.SuccessResponse(ctx, gin.H{
+		"access_token": jwt,
+		"token_type":   "Bearer",
+		"expires_in":   3600,
+		"scope":        strings.Join(token.GetScopes(), " "),
+		"granted_at":   token.CreatedAt,
+	})
+}
+
+// CheckScopeUpgrade checks if a request requires scope upgrade
+// @Summary Check Scope Upgrade
+// @Description Check if a token request requires additional user consent for scope upgrade
+// @Tags OAuth2
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param client_id query string true "Client ID"
+// @Param scope query string true "Requested scopes"
+// @Success 200 {object} map[string]interface{} "Scope upgrade check result"
+// @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 500 {object} map[string]interface{} "Internal server error"
+// @Router /api/v1/oauth/check-upgrade [get]
+func (c *OAuthController) CheckScopeUpgrade(ctx *gin.Context) {
+	clientID := ctx.Query("client_id")
+	scopeStr := ctx.Query("scope")
+
+	if clientID == "" || scopeStr == "" {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Missing required parameters", "client_id and scope are required")
+		return
+	}
+
+	// Get authenticated user
+	user, exists := ctx.Get("user")
+	if !exists {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
+		return
+	}
+
+	userModel := user.(*models.User)
+	requestedScopes := strings.Fields(scopeStr)
+
+	// Check scope upgrade
+	response, err := c.oauthService.CheckScopeUpgrade(userModel.ID, clientID, requestedScopes)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to check scope upgrade", err.Error())
+		return
+	}
+
+	helpers.SuccessResponse(ctx, response)
+}
+
 // Authorize handles OAuth2 authorization requests with PKCE support
 // @Summary OAuth2 Authorization with PKCE
 // @Description Handle OAuth2 authorization requests with PKCE support
@@ -681,6 +834,7 @@ func (c *OAuthController) AuthorizeGET(ctx *gin.Context) {
 	state := ctx.Query("state")
 	codeChallenge := ctx.Query("code_challenge")
 	codeChallengeMethod := ctx.Query("code_challenge_method")
+	incremental := ctx.Query("incremental") == "true"
 
 	// Validate required parameters
 	if responseType == "" || clientID == "" || redirectURI == "" {
@@ -714,6 +868,64 @@ func (c *OAuthController) AuthorizeGET(ctx *gin.Context) {
 	// Parse scopes for display
 	scopeList := strings.Fields(scope)
 
+	// Check if this is an incremental authorization request
+	var authResponse *oauth.IncrementalAuthorizationResponse
+	if incremental && len(scopeList) > 0 {
+		authResponse, err = c.oauthService.CheckScopeUpgrade(userModel.ID, clientID, scopeList)
+		if err != nil {
+			// Redirect back to client with error
+			errorURL := redirectURI + "?error=server_error"
+			if state != "" {
+				errorURL += "&state=" + state
+			}
+			ctx.Redirect(http.StatusFound, errorURL)
+			return
+		}
+
+		// If no new scopes are required, auto-approve
+		if !authResponse.RequiresConsent {
+			// Grant the scopes and redirect back
+			_, err := c.oauthService.GrantIncrementalScopes(userModel.ID, clientID, authResponse.NewScopes)
+			if err != nil {
+				errorURL := redirectURI + "?error=server_error"
+				if state != "" {
+					errorURL += "&state=" + state
+				}
+				ctx.Redirect(http.StatusFound, errorURL)
+				return
+			}
+
+			// Create authorization code for the incremental scopes
+			var authCode *models.OAuthAuthCode
+			if codeChallenge != "" {
+				authCode, err = c.oauthService.CreateAuthorizationCodeWithPKCE(
+					userModel.ID, clientID, scopeList, codeChallenge, codeChallengeMethod, nil)
+			} else {
+				authCode, err = c.oauthService.CreateAuthorizationCode(
+					userModel.ID, clientID, scopeList, nil)
+			}
+
+			if err != nil {
+				errorURL := redirectURI + "?error=server_error"
+				if state != "" {
+					errorURL += "&state=" + state
+				}
+				ctx.Redirect(http.StatusFound, errorURL)
+				return
+			}
+
+			successURL := redirectURI + "?code=" + authCode.ID
+			if state != "" {
+				successURL += "&state=" + state
+			}
+			ctx.Redirect(http.StatusFound, successURL)
+			return
+		}
+
+		// Only show consent for new scopes
+		scopeList = authResponse.NewScopes
+	}
+
 	// Get detailed scope definitions
 	scopeDefinitions, err := c.oauthService.GetScopeDefinitions(scopeList)
 	if err != nil {
@@ -733,11 +945,27 @@ func (c *OAuthController) AuthorizeGET(ctx *gin.Context) {
 	// Get scope categories for better organization
 	categories := c.oauthService.GetScopeCategories()
 
+	// Group scopes by category
+	scopesByCategory := make(map[string][]*oauth.ScopeDefinition)
+	for _, category := range categories {
+		scopesByCategory[category.Name] = make([]*oauth.ScopeDefinition, 0)
+	}
+
+	for _, scopeDef := range scopeDefinitions {
+		if _, exists := scopesByCategory[scopeDef.Category]; !exists {
+			scopesByCategory[scopeDef.Category] = make([]*oauth.ScopeDefinition, 0)
+		}
+		scopesByCategory[scopeDef.Category] = append(scopesByCategory[scopeDef.Category], scopeDef)
+	}
+
 	// Show consent screen
-	ctx.HTML(http.StatusOK, "oauth/consent", gin.H{
-		"title":                 "Authorize Application",
+	ctx.HTML(http.StatusOK, "oauth/consent.html", gin.H{
 		"client":                client,
 		"user":                  userModel,
+		"scopes":                scopeList,
+		"scope_definitions":     scopeDefinitions,
+		"scope_categories":      categories,
+		"scopes_by_category":    scopesByCategory,
 		"response_type":         responseType,
 		"client_id":             clientID,
 		"redirect_uri":          redirectURI,
@@ -745,9 +973,15 @@ func (c *OAuthController) AuthorizeGET(ctx *gin.Context) {
 		"state":                 state,
 		"code_challenge":        codeChallenge,
 		"code_challenge_method": codeChallengeMethod,
-		"requested_scopes":      scopeList,
-		"scope_definitions":     scopeDefinitions,
-		"scope_categories":      categories,
+		"incremental":           incremental,
+		"is_incremental":        incremental,
+		"granted_scopes": func() []string {
+			if authResponse != nil {
+				return authResponse.GrantedScopes
+			} else {
+				return []string{}
+			}
+		}(),
 	})
 }
 
@@ -1034,4 +1268,125 @@ func (c *OAuthController) handleRefreshTokenGrant(req TokenRequest) (map[string]
 		"token_type":    "Bearer",
 		"expires_in":    int64(24 * 60 * 60), // 24 hours in seconds
 	}, nil
+}
+
+// GetOpenIDConfiguration returns the OpenID Connect discovery document
+// @Summary Get OpenID Connect Discovery Document
+// @Description Get the OpenID Connect discovery document
+// @Tags OpenID Connect
+// @Produce json
+// @Success 200 {object} oauth.OpenIDConfiguration
+// @Router /.well-known/openid_configuration [get]
+func (c *OAuthController) GetOpenIDConfiguration(ctx *gin.Context) {
+	baseURL := "https://" + ctx.Request.Host
+	if ctx.Request.TLS == nil {
+		baseURL = "http://" + ctx.Request.Host
+	}
+
+	oidcService := oauth.NewOpenIDConnectService(c.oauthService.(*oauth.OAuthService), baseURL)
+	config := oidcService.GetDiscoveryDocument(baseURL)
+
+	helpers.SuccessResponse(ctx, config)
+}
+
+// GetUserInfo returns user information for the UserInfo endpoint
+// @Summary Get User Info
+// @Description Get user information using an access token
+// @Tags OpenID Connect
+// @Security BearerAuth
+// @Produce json
+// @Success 200 {object} oauth.UserInfoResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Router /oauth/userinfo [get]
+func (c *OAuthController) GetUserInfo(ctx *gin.Context) {
+	// Get access token from Authorization header
+	authHeader := ctx.GetHeader("Authorization")
+	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Missing or invalid authorization header", "")
+		return
+	}
+
+	tokenString := strings.TrimPrefix(authHeader, "Bearer ")
+
+	// Validate the JWT token
+	token, err := c.oauthService.ValidateJWT(tokenString)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Invalid access token", err.Error())
+		return
+	}
+
+	// Extract claims
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Invalid token claims", "")
+		return
+	}
+
+	// Get token ID from JWT
+	tokenID, ok := claims["jti"].(string)
+	if !ok {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Invalid token ID", "")
+		return
+	}
+
+	// Get access token from database
+	accessToken, err := c.oauthService.GetAccessToken(tokenID)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Access token not found", err.Error())
+		return
+	}
+
+	// Check if token is revoked or expired
+	if accessToken.Revoked || !accessToken.IsValid() {
+		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Access token is revoked or expired", "")
+		return
+	}
+
+	// Check if token has required scopes
+	scopes := accessToken.GetScopes()
+	hasOpenIDScope := false
+	for _, scope := range scopes {
+		if scope == "openid" {
+			hasOpenIDScope = true
+			break
+		}
+	}
+	if !hasOpenIDScope {
+		helpers.ErrorResponse(ctx, http.StatusForbidden, "Token does not have required 'openid' scope", "")
+		return
+	}
+
+	// Get requested claims from query parameters
+	requestedClaims := []string{}
+	if claimsParam := ctx.Query("claims"); claimsParam != "" {
+		requestedClaims = strings.Split(claimsParam, ",")
+	}
+
+	// Create OpenID Connect service and get user info
+	baseURL := "https://" + ctx.Request.Host
+	if ctx.Request.TLS == nil {
+		baseURL = "http://" + ctx.Request.Host
+	}
+
+	oidcService := oauth.NewOpenIDConnectService(c.oauthService.(*oauth.OAuthService), baseURL)
+	userInfo, err := oidcService.GetUserInfo(accessToken, requestedClaims)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get user info", err.Error())
+		return
+	}
+
+	// Merge custom claims into the response
+	response := make(map[string]interface{})
+
+	// Marshal and unmarshal to convert struct to map
+	userInfoBytes, _ := json.Marshal(userInfo)
+	json.Unmarshal(userInfoBytes, &response)
+
+	// Add custom claims
+	for key, value := range userInfo.CustomClaims {
+		response[key] = value
+	}
+
+	helpers.SuccessResponse(ctx, response)
 }

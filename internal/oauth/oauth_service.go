@@ -78,6 +78,12 @@ type OAuthServiceInterface interface {
 
 	// JWKS
 	GetJWKS() (*JWKSResponse, error)
+
+	// Incremental Authorization
+	RequestIncrementalAuthorization(req *IncrementalAuthorizationRequest) (*IncrementalAuthorizationResponse, error)
+	GetUserTokensForClient(userID, clientID string) ([]models.OAuthAccessToken, error)
+	GrantIncrementalScopes(userID, clientID string, newScopes []string) (*models.OAuthAccessToken, error)
+	CheckScopeUpgrade(userID, clientID string, requestedScopes []string) (*IncrementalAuthorizationResponse, error)
 }
 
 // TokenIntrospectionResponse represents the response from token introspection
@@ -1003,4 +1009,207 @@ func generateRandomString(length int) (string, error) {
 		return "", err
 	}
 	return base64.URLEncoding.EncodeToString(bytes)[:length], nil
+}
+
+// IncrementalAuthorizationRequest represents a request for additional scopes
+type IncrementalAuthorizationRequest struct {
+	UserID          string   `json:"user_id"`
+	ClientID        string   `json:"client_id"`
+	ExistingScopes  []string `json:"existing_scopes"`
+	RequestedScopes []string `json:"requested_scopes"`
+	IncludeGranted  bool     `json:"include_granted"`
+}
+
+// IncrementalAuthorizationResponse represents the response for incremental authorization
+type IncrementalAuthorizationResponse struct {
+	RequiresConsent bool     `json:"requires_consent"`
+	NewScopes       []string `json:"new_scopes"`
+	GrantedScopes   []string `json:"granted_scopes"`
+	AuthorizeURL    string   `json:"authorize_url,omitempty"`
+}
+
+// RequestIncrementalAuthorization handles incremental authorization requests
+func (s *OAuthService) RequestIncrementalAuthorization(req *IncrementalAuthorizationRequest) (*IncrementalAuthorizationResponse, error) {
+	// Get existing user tokens for this client
+	existingTokens, err := s.GetUserTokensForClient(req.UserID, req.ClientID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get existing tokens: %w", err)
+	}
+
+	// Collect all currently granted scopes
+	grantedScopes := make(map[string]bool)
+	for _, token := range existingTokens {
+		if token.IsValid() {
+			tokenScopes := token.GetScopes()
+			for _, scope := range tokenScopes {
+				grantedScopes[scope] = true
+			}
+		}
+	}
+
+	// Determine which scopes are new
+	var newScopes []string
+	var alreadyGrantedScopes []string
+
+	for _, requestedScope := range req.RequestedScopes {
+		if grantedScopes[requestedScope] {
+			alreadyGrantedScopes = append(alreadyGrantedScopes, requestedScope)
+		} else {
+			newScopes = append(newScopes, requestedScope)
+		}
+	}
+
+	// If no new scopes are requested, return existing grants
+	if len(newScopes) == 0 {
+		return &IncrementalAuthorizationResponse{
+			RequiresConsent: false,
+			NewScopes:       []string{},
+			GrantedScopes:   alreadyGrantedScopes,
+		}, nil
+	}
+
+	// Validate new scopes
+	if err := s.ValidateScopes(newScopes); err != nil {
+		return nil, fmt.Errorf("invalid scopes requested: %w", err)
+	}
+
+	// Check if any of the new scopes require user consent
+	requiresConsent := s.requiresUserConsent(newScopes)
+
+	response := &IncrementalAuthorizationResponse{
+		RequiresConsent: requiresConsent,
+		NewScopes:       newScopes,
+		GrantedScopes:   alreadyGrantedScopes,
+	}
+
+	// If consent is required, generate authorization URL
+	if requiresConsent {
+		// Build authorization URL with incremental=true parameter
+		authURL := fmt.Sprintf("/oauth/authorize?response_type=code&client_id=%s&scope=%s&incremental=true",
+			req.ClientID, strings.Join(newScopes, " "))
+		response.AuthorizeURL = authURL
+	}
+
+	return response, nil
+}
+
+// GetUserTokensForClient gets all valid tokens for a user and client
+func (s *OAuthService) GetUserTokensForClient(userID, clientID string) ([]models.OAuthAccessToken, error) {
+	var tokens []models.OAuthAccessToken
+	err := s.db.Default().Where("user_id = ? AND client_id = ? AND revoked = false", userID, clientID).
+		Find(&tokens).Error
+	if err != nil {
+		return nil, err
+	}
+	return tokens, nil
+}
+
+// requiresUserConsent determines if scopes require explicit user consent
+func (s *OAuthService) requiresUserConsent(scopes []string) bool {
+	for _, scope := range scopes {
+		scopeDef, err := s.scopesService.GetScope(scope)
+		if err != nil {
+			// If we can't find the scope definition, require consent to be safe
+			return true
+		}
+
+		// Admin scopes always require consent
+		if scopeDef.IsAdmin {
+			return true
+		}
+
+		// Sensitive scopes require consent
+		if s.isSensitiveScope(scope) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// isSensitiveScope checks if a scope is considered sensitive
+func (s *OAuthService) isSensitiveScope(scope string) bool {
+	sensitiveScopes := map[string]bool{
+		"admin":              true,
+		"write":              true,
+		"files.delete":       true,
+		"users.admin":        true,
+		"system.admin":       true,
+		"notifications.send": true,
+	}
+
+	return sensitiveScopes[scope]
+}
+
+// GrantIncrementalScopes grants additional scopes to an existing authorization
+func (s *OAuthService) GrantIncrementalScopes(userID, clientID string, newScopes []string) (*models.OAuthAccessToken, error) {
+	// Get the most recent valid token for this user/client
+	var existingToken models.OAuthAccessToken
+	err := s.db.Default().Where("user_id = ? AND client_id = ? AND revoked = false", userID, clientID).
+		Order("created_at DESC").First(&existingToken).Error
+
+	if err != nil && err != gorm.ErrRecordNotFound {
+		return nil, fmt.Errorf("failed to get existing token: %w", err)
+	}
+
+	// Combine existing scopes with new ones
+	var allScopes []string
+	if err != gorm.ErrRecordNotFound && existingToken.Scopes != nil {
+		existingScopes := existingToken.GetScopes()
+		allScopes = append(allScopes, existingScopes...)
+	}
+
+	// Add new scopes (deduplicate)
+	scopeSet := make(map[string]bool)
+	for _, scope := range allScopes {
+		scopeSet[scope] = true
+	}
+	for _, scope := range newScopes {
+		scopeSet[scope] = true
+	}
+
+	// Convert back to slice
+	finalScopes := make([]string, 0, len(scopeSet))
+	for scope := range scopeSet {
+		finalScopes = append(finalScopes, scope)
+	}
+
+	// Create new access token with combined scopes
+	newToken, err := s.CreateAccessToken(&userID, clientID, "Incremental Authorization Token", finalScopes, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create incremental token: %w", err)
+	}
+
+	// Optionally revoke the old token to prevent scope escalation attacks
+	if err == nil && existingToken.ID != "" {
+		_ = s.RevokeAccessToken(existingToken.ID) // Ignore error for old token revocation
+	}
+
+	return newToken, nil
+}
+
+// CheckScopeUpgrade checks if a token request is asking for scope upgrade
+func (s *OAuthService) CheckScopeUpgrade(userID, clientID string, requestedScopes []string) (*IncrementalAuthorizationResponse, error) {
+	// Get existing grants
+	existingTokens, err := s.GetUserTokensForClient(userID, clientID)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(existingTokens) == 0 {
+		// No existing tokens, this is a fresh authorization
+		return &IncrementalAuthorizationResponse{
+			RequiresConsent: true,
+			NewScopes:       requestedScopes,
+			GrantedScopes:   []string{},
+		}, nil
+	}
+
+	// Check for incremental authorization
+	return s.RequestIncrementalAuthorization(&IncrementalAuthorizationRequest{
+		UserID:          userID,
+		ClientID:        clientID,
+		RequestedScopes: requestedScopes,
+		IncludeGranted:  true,
+	})
 }

@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Device Authorization - GoLaravel</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .device-code-input {
+            font-family: 'Courier New', monospace;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .security-icon {
+            color: #34d399;
+        }
+        .loading-spinner {
+            border-top-color: #3498db;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Header -->
+    <header class="bg-white shadow-sm border-b">
+        <div class="max-w-4xl mx-auto px-4 py-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <i class="fas fa-tv text-2xl text-blue-600"></i>
+                    <h1 class="text-xl font-semibold text-gray-900">Device Authorization</h1>
+                </div>
+                <div class="flex items-center space-x-2 text-sm text-gray-500">
+                    <i class="fas fa-shield-alt security-icon"></i>
+                    <span>Secure Connection</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+        <!-- Step 1: Enter Device Code -->
+        <div id="enter-code-step" class="bg-white rounded-lg shadow-sm border p-6 mb-6">
+            <div class="text-center mb-6">
+                <div class="mx-auto w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-4">
+                    <i class="fas fa-mobile-alt text-2xl text-blue-600"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-gray-900 mb-2">Connect Your Device</h2>
+                <p class="text-gray-600">Enter the code displayed on your device to authorize access</p>
+            </div>
+
+            <form id="device-code-form" class="max-w-md mx-auto">
+                <div class="mb-6">
+                    <label for="user_code" class="block text-sm font-medium text-gray-700 mb-2">
+                        Device Code
+                    </label>
+                    <input 
+                        type="text" 
+                        id="user_code" 
+                        name="user_code" 
+                        placeholder="XXXX-XXXX"
+                        maxlength="9"
+                        class="device-code-input w-full px-4 py-3 text-center text-lg border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        required
+                    >
+                    <p class="mt-2 text-sm text-gray-500">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        The code should be in the format XXXX-XXXX
+                    </p>
+                </div>
+
+                <button 
+                    type="submit" 
+                    id="submit-code-btn"
+                    class="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
+                >
+                    <span id="submit-code-text">Continue</span>
+                    <div id="submit-code-spinner" class="hidden w-5 h-5 border-2 border-white border-t-transparent rounded-full loading-spinner inline-block ml-2"></div>
+                </button>
+            </form>
+
+            <div class="mt-6 text-center">
+                <p class="text-sm text-gray-500">
+                    Don't have a code? 
+                    <a href="#" class="text-blue-600 hover:text-blue-800 font-medium">Learn how to get one</a>
+                </p>
+            </div>
+        </div>
+
+        <!-- Step 2: Device Information -->
+        <div id="device-info-step" class="hidden bg-white rounded-lg shadow-sm border p-6 mb-6">
+            <div class="flex items-start space-x-4 mb-6">
+                <div class="flex-shrink-0">
+                    <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
+                        <i class="fas fa-check text-green-600"></i>
+                    </div>
+                </div>
+                <div class="flex-1">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-2">Device Found</h3>
+                    <p class="text-gray-600">Review the application requesting access to your account</p>
+                </div>
+            </div>
+
+            <div id="device-details" class="bg-gray-50 rounded-lg p-4 mb-6">
+                <!-- Device details will be populated here -->
+            </div>
+
+            <div class="mb-6">
+                <h4 class="text-sm font-medium text-gray-900 mb-3">Requested Permissions</h4>
+                <div id="requested-scopes" class="space-y-2">
+                    <!-- Scopes will be populated here -->
+                </div>
+            </div>
+
+            <div class="flex space-x-3">
+                <button 
+                    id="authorize-btn"
+                    class="flex-1 bg-green-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-green-700 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-colors"
+                >
+                    <i class="fas fa-check mr-2"></i>
+                    Authorize Device
+                </button>
+                <button 
+                    id="deny-btn"
+                    class="flex-1 bg-red-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-red-700 focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition-colors"
+                >
+                    <i class="fas fa-times mr-2"></i>
+                    Deny Access
+                </button>
+            </div>
+        </div>
+
+        <!-- Step 3: Result -->
+        <div id="result-step" class="hidden bg-white rounded-lg shadow-sm border p-6">
+            <div id="success-result" class="hidden text-center">
+                <div class="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
+                    <i class="fas fa-check-circle text-2xl text-green-600"></i>
+                </div>
+                <h3 class="text-xl font-semibold text-gray-900 mb-2">Device Authorized</h3>
+                <p class="text-gray-600 mb-4">Your device has been successfully authorized and can now access your account.</p>
+                <button onclick="location.reload()" class="bg-blue-600 text-white py-2 px-4 rounded-lg font-medium hover:bg-blue-700">
+                    Authorize Another Device
+                </button>
+            </div>
+
+            <div id="denied-result" class="hidden text-center">
+                <div class="mx-auto w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mb-4">
+                    <i class="fas fa-times-circle text-2xl text-red-600"></i>
+                </div>
+                <h3 class="text-xl font-semibold text-gray-900 mb-2">Access Denied</h3>
+                <p class="text-gray-600 mb-4">You have denied access to this device. It will not be able to access your account.</p>
+                <button onclick="location.reload()" class="bg-blue-600 text-white py-2 px-4 rounded-lg font-medium hover:bg-blue-700">
+                    Try Again
+                </button>
+            </div>
+        </div>
+
+        <!-- Security Notice -->
+        <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-6">
+            <div class="flex items-start space-x-3">
+                <i class="fas fa-info-circle text-blue-600 mt-0.5"></i>
+                <div class="text-sm text-blue-800">
+                    <p class="font-medium mb-1">Security Notice</p>
+                    <p>Only authorize devices you trust. Authorized devices will have access to your account according to the permissions you grant. You can revoke access at any time from your account settings.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Error Modal -->
+    <div id="error-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+        <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div class="mt-3 text-center">
+                <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
+                    <i class="fas fa-exclamation-triangle text-red-600"></i>
+                </div>
+                <h3 class="text-lg font-medium text-gray-900" id="error-title">Error</h3>
+                <div class="mt-2 px-7 py-3">
+                    <p class="text-sm text-gray-500" id="error-message"></p>
+                </div>
+                <div class="items-center px-4 py-3">
+                    <button 
+                        id="close-error-modal" 
+                        class="px-4 py-2 bg-red-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-300"
+                    >
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentUserCode = '';
+
+        // Format user code input
+        document.getElementById('user_code').addEventListener('input', function(e) {
+            let value = e.target.value.replace(/[^A-Z0-9]/g, '').toUpperCase();
+            if (value.length > 4) {
+                value = value.slice(0, 4) + '-' + value.slice(4, 8);
+            }
+            e.target.value = value;
+        });
+
+        // Handle form submission
+        document.getElementById('device-code-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const userCode = document.getElementById('user_code').value.trim();
+            if (!userCode || userCode.length < 9) {
+                showError('Invalid Code', 'Please enter a valid device code in the format XXXX-XXXX');
+                return;
+            }
+
+            currentUserCode = userCode;
+            await getDeviceInfo(userCode);
+        });
+
+        // Get device information
+        async function getDeviceInfo(userCode) {
+            setLoading(true);
+            
+            try {
+                const response = await fetch(`/api/v1/oauth/device/info?user_code=${encodeURIComponent(userCode)}`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${getAuthToken()}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || 'Failed to get device information');
+                }
+
+                showDeviceInfo(data.data);
+            } catch (error) {
+                showError('Code Not Found', error.message || 'The device code you entered is invalid or has expired.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Show device information
+        function showDeviceInfo(deviceInfo) {
+            document.getElementById('enter-code-step').classList.add('hidden');
+            document.getElementById('device-info-step').classList.remove('hidden');
+
+            // Populate device details
+            const detailsHtml = `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Application</label>
+                        <p class="mt-1 text-sm text-gray-900">${escapeHtml(deviceInfo.client.name)}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Device Code</label>
+                        <p class="mt-1 text-sm text-gray-900 font-mono">${escapeHtml(deviceInfo.user_code)}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Client Type</label>
+                        <p class="mt-1 text-sm text-gray-900">${deviceInfo.client.is_personal ? 'Personal' : 'Third-party'}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Expires</label>
+                        <p class="mt-1 text-sm text-gray-900">${formatExpiryTime(deviceInfo.expires_at)}</p>
+                    </div>
+                </div>
+            `;
+            document.getElementById('device-details').innerHTML = detailsHtml;
+
+            // Populate scopes
+            const scopes = deviceInfo.scope ? deviceInfo.scope.split(' ') : [];
+            const scopesHtml = scopes.length > 0 ? scopes.map(scope => `
+                <div class="flex items-center space-x-2">
+                    <i class="fas fa-key text-blue-600 text-xs"></i>
+                    <span class="text-sm text-gray-700">${getScopeDescription(scope)}</span>
+                </div>
+            `).join('') : '<p class="text-sm text-gray-500">No specific permissions requested</p>';
+            
+            document.getElementById('requested-scopes').innerHTML = scopesHtml;
+        }
+
+        // Handle authorization
+        document.getElementById('authorize-btn').addEventListener('click', () => authorizeDevice(true));
+        document.getElementById('deny-btn').addEventListener('click', () => authorizeDevice(false));
+
+        async function authorizeDevice(approved) {
+            try {
+                const response = await fetch('/api/v1/oauth/device/authorize', {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${getAuthToken()}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        user_code: currentUserCode,
+                        approved: approved
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || 'Failed to process authorization');
+                }
+
+                showResult(approved);
+            } catch (error) {
+                showError('Authorization Failed', error.message || 'Failed to process your authorization decision.');
+            }
+        }
+
+        // Show result
+        function showResult(approved) {
+            document.getElementById('device-info-step').classList.add('hidden');
+            document.getElementById('result-step').classList.remove('hidden');
+
+            if (approved) {
+                document.getElementById('success-result').classList.remove('hidden');
+            } else {
+                document.getElementById('denied-result').classList.remove('hidden');
+            }
+        }
+
+        // Utility functions
+        function setLoading(loading) {
+            const btn = document.getElementById('submit-code-btn');
+            const text = document.getElementById('submit-code-text');
+            const spinner = document.getElementById('submit-code-spinner');
+
+            if (loading) {
+                btn.disabled = true;
+                text.textContent = 'Checking...';
+                spinner.classList.remove('hidden');
+            } else {
+                btn.disabled = false;
+                text.textContent = 'Continue';
+                spinner.classList.add('hidden');
+            }
+        }
+
+        function showError(title, message) {
+            document.getElementById('error-title').textContent = title;
+            document.getElementById('error-message').textContent = message;
+            document.getElementById('error-modal').classList.remove('hidden');
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatExpiryTime(timestamp) {
+            const date = new Date(timestamp);
+            const now = new Date();
+            const diff = date - now;
+            
+            if (diff <= 0) return 'Expired';
+            
+            const minutes = Math.floor(diff / 60000);
+            const seconds = Math.floor((diff % 60000) / 1000);
+            
+            if (minutes > 0) {
+                return `${minutes} minute${minutes !== 1 ? 's' : ''}`;
+            } else {
+                return `${seconds} second${seconds !== 1 ? 's' : ''}`;
+            }
+        }
+
+        function getScopeDescription(scope) {
+            const descriptions = {
+                'profile': 'Access your basic profile information',
+                'email': 'Access your email address',
+                'read': 'Read access to your data',
+                'write': 'Write access to your data',
+                'admin': 'Administrative access',
+                'openid': 'OpenID Connect authentication'
+            };
+            return descriptions[scope] || `Access: ${scope}`;
+        }
+
+        function getAuthToken() {
+            // This should get the actual auth token from your session/localStorage
+            // For now, return a placeholder
+            return localStorage.getItem('auth_token') || 'your-auth-token';
+        }
+
+        // Close error modal
+        document.getElementById('close-error-modal').addEventListener('click', function() {
+            document.getElementById('error-modal').classList.add('hidden');
+        });
+
+        // Auto-focus on user code input
+        document.getElementById('user_code').focus();
+    </script>
+</body>
+</html> 

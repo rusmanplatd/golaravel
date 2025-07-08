@@ -1734,7 +1734,35 @@ func IntPtr(i int) *int {
 	return &i
 }
 
-// BoolPtr returns a pointer to the given bool
+// BoolPtr returns a pointer to the given bool value
 func BoolPtr(b bool) *bool {
 	return &b
+}
+
+// GetIntQuery gets an integer query parameter with a default value
+func GetIntQuery(c *gin.Context, key string, defaultValue int) int {
+	if value := c.Query(key); value != "" {
+		if intValue, err := strconv.Atoi(value); err == nil {
+			return intValue
+		}
+	}
+	return defaultValue
+}
+
+// GetStringQuery gets a string query parameter with a default value
+func GetStringQuery(c *gin.Context, key string, defaultValue string) string {
+	if value := c.Query(key); value != "" {
+		return value
+	}
+	return defaultValue
+}
+
+// GetBoolQuery gets a boolean query parameter with a default value
+func GetBoolQuery(c *gin.Context, key string, defaultValue bool) bool {
+	if value := c.Query(key); value != "" {
+		if boolValue, err := strconv.ParseBool(value); err == nil {
+			return boolValue
+		}
+	}
+	return defaultValue
 }

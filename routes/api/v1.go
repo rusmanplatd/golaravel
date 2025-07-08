@@ -6,6 +6,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/app/controllers/api"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/activity"
+	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
 	"github.com/rusman-plat-d/golaravel/internal/storage"
@@ -21,7 +22,14 @@ func V1Routes(router *gin.Engine,
 	oauthService oauth.OAuthServiceInterface,
 	activityLogService *activity.ActivityLogService,
 	storageService storage.Storage,
+	db *database.Database,
 ) {
+	// OpenID Connect discovery endpoint (at root level)
+	router.GET("/.well-known/openid_configuration", func(ctx *gin.Context) {
+		oauthController := api.NewOAuthController(oauthService, userService)
+		oauthController.GetOpenIDConfiguration(ctx)
+	})
+
 	// API v1 routes group
 	v1 := router.Group("/api/v1")
 
@@ -103,12 +111,29 @@ func V1Routes(router *gin.Engine,
 		oauth.POST("/refresh", oauthController.RefreshToken)
 		oauth.POST("/revoke", oauthController.RevokeToken)
 
+		// OpenID Connect endpoints
+		oauth.GET("/userinfo", oauthController.GetUserInfo)
+
+		// Brand verification routes
+		RegisterBrandVerificationRoutes(oauth, oauthService, db)
+
+		// Device authorization routes
+		RegisterDeviceAuthorizationRoutes(oauth, oauthService, db)
+
+		// OAuth admin routes
+		RegisterOAuthAdminRoutes(v1, oauthService, db)
+
 		// Protected OAuth2 endpoints
 		oauthProtected := oauth.Group("/")
 		oauthProtected.Use(middleware.AuthMiddleware(oauthService))
 		{
 			oauthProtected.POST("/authorize", oauthController.Authorize)
 			oauthProtected.GET("/user", oauthController.GetUser)
+
+			// Incremental authorization
+			oauthProtected.POST("/incremental", oauthController.RequestIncrementalAuth)
+			oauthProtected.POST("/grant-scopes", oauthController.GrantIncrementalScopes)
+			oauthProtected.GET("/check-upgrade", oauthController.CheckScopeUpgrade)
 
 			// Client management
 			oauthProtected.GET("/clients", oauthController.GetClients)
