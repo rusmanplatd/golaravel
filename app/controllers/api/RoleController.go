@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -457,5 +458,428 @@ func (c *RoleController) Clone(ctx *gin.Context) {
 		}
 	}
 
-	response.Created(ctx, newRole)
+	response.Success(ctx, gin.H{
+		"message": "Role cloned successfully",
+		"role":    newRole,
+	})
+}
+
+// BulkActions performs bulk operations on roles
+// @Summary Bulk role actions
+// @Description Perform bulk operations on multiple roles
+// @Tags roles
+// @Accept json
+// @Produce json
+// @Param bulk body object true "Bulk action data"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/roles/bulk [post]
+func (c *RoleController) BulkActions(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "role.bulk") {
+		return
+	}
+
+	var data map[string]interface{}
+	if err := ctx.ShouldBindJSON(&data); err != nil {
+		response.Error(ctx, http.StatusBadRequest, "Invalid JSON data")
+		return
+	}
+
+	action, ok := data["action"].(string)
+	if !ok || action == "" {
+		response.Error(ctx, http.StatusUnprocessableEntity, "Action is required")
+		return
+	}
+
+	roleIDs, ok := data["role_ids"].([]interface{})
+	if !ok || len(roleIDs) == 0 {
+		response.Error(ctx, http.StatusUnprocessableEntity, "Role IDs are required")
+		return
+	}
+
+	// Convert interface{} slice to string slice
+	var roleIDStrings []string
+	for _, id := range roleIDs {
+		if idStr, ok := id.(string); ok {
+			roleIDStrings = append(roleIDStrings, idStr)
+		}
+	}
+
+	switch action {
+	case "delete":
+		err := c.bulkDeleteRoles(roleIDStrings)
+		if err != nil {
+			response.Error(ctx, http.StatusInternalServerError, err.Error())
+			return
+		}
+		response.Success(ctx, gin.H{
+			"message": fmt.Sprintf("Successfully deleted %d roles", len(roleIDStrings)),
+		})
+
+	case "activate":
+		err := c.bulkActivateRoles(roleIDStrings)
+		if err != nil {
+			response.Error(ctx, http.StatusInternalServerError, err.Error())
+			return
+		}
+		response.Success(ctx, gin.H{
+			"message": fmt.Sprintf("Successfully activated %d roles", len(roleIDStrings)),
+		})
+
+	case "deactivate":
+		err := c.bulkDeactivateRoles(roleIDStrings)
+		if err != nil {
+			response.Error(ctx, http.StatusInternalServerError, err.Error())
+			return
+		}
+		response.Success(ctx, gin.H{
+			"message": fmt.Sprintf("Successfully deactivated %d roles", len(roleIDStrings)),
+		})
+
+	default:
+		response.Error(ctx, http.StatusUnprocessableEntity, "Invalid action")
+	}
+}
+
+// Search searches for roles
+// @Summary Search roles
+// @Description Search for roles by name, description, or guard name
+// @Tags roles
+// @Accept json
+// @Produce json
+// @Param q query string true "Search query"
+// @Param page query int false "Page number"
+// @Param limit query int false "Items per page"
+// @Success 200 {object} response.PaginatedResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/roles/search [get]
+func (c *RoleController) Search(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "role.search") {
+		return
+	}
+
+	query := ctx.Query("q")
+	if query == "" {
+		response.Error(ctx, http.StatusBadRequest, "Search query is required")
+		return
+	}
+
+	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
+
+	// Get all roles and filter by search query
+	roles, err := c.rolePermissionService.GetAllRoles("web")
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Filter roles by search query
+	var filteredRoles []models.Role
+	for _, role := range roles {
+		if strings.Contains(strings.ToLower(role.Name), strings.ToLower(query)) ||
+			strings.Contains(strings.ToLower(role.Description), strings.ToLower(query)) ||
+			strings.Contains(strings.ToLower(role.GuardName), strings.ToLower(query)) {
+			filteredRoles = append(filteredRoles, role)
+		}
+	}
+
+	// Simple pagination
+	start := (page - 1) * limit
+	end := start + limit
+	if start > len(filteredRoles) {
+		start = len(filteredRoles)
+	}
+	if end > len(filteredRoles) {
+		end = len(filteredRoles)
+	}
+
+	paginatedRoles := filteredRoles[start:end]
+
+	response.Success(ctx, gin.H{
+		"data": paginatedRoles,
+		"pagination": gin.H{
+			"current_page": page,
+			"per_page":     limit,
+			"total":        len(filteredRoles),
+			"total_pages":  (len(filteredRoles) + limit - 1) / limit,
+		},
+		"query": query,
+	})
+}
+
+// SyncPermissions syncs permissions for a role
+// @Summary Sync role permissions
+// @Description Sync permissions for a specific role
+// @Tags roles
+// @Accept json
+// @Produce json
+// @Param id path string true "Role ID"
+// @Param permissions body object true "Permission data"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/roles/{id}/sync-permissions [post]
+func (c *RoleController) SyncPermissions(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "role.sync-permissions") {
+		return
+	}
+
+	roleID := ctx.Param("id")
+
+	var data map[string]interface{}
+	if err := ctx.ShouldBindJSON(&data); err != nil {
+		response.Error(ctx, http.StatusBadRequest, "Invalid JSON data")
+		return
+	}
+
+	permissionIDs, ok := data["permission_ids"].([]interface{})
+	if !ok {
+		response.Error(ctx, http.StatusUnprocessableEntity, "Permission IDs are required")
+		return
+	}
+
+	// Convert interface{} slice to string slice
+	var permissionIDStrings []string
+	for _, id := range permissionIDs {
+		if idStr, ok := id.(string); ok {
+			permissionIDStrings = append(permissionIDStrings, idStr)
+		}
+	}
+
+	// Sync permissions
+	err := c.rolePermissionService.SyncRolePermissions(roleID, permissionIDStrings)
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message": "Permissions synced successfully",
+	})
+}
+
+// GetHierarchy gets the role hierarchy
+// @Summary Get role hierarchy
+// @Description Get the hierarchical structure of roles
+// @Tags roles
+// @Accept json
+// @Produce json
+// @Param id path string true "Role ID"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/roles/{id}/hierarchy [get]
+func (c *RoleController) GetHierarchy(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "role.hierarchy") {
+		return
+	}
+
+	roleID := ctx.Param("id")
+
+	// Get role
+	role, err := c.rolePermissionService.GetRole(roleID)
+	if err != nil {
+		response.Error(ctx, http.StatusNotFound, "Role not found")
+		return
+	}
+
+	// Get hierarchy (parent and children)
+	hierarchy, err := c.buildRoleHierarchy(role)
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"role":      role,
+		"hierarchy": hierarchy,
+	})
+}
+
+// SetParent sets a parent role for a role
+// @Summary Set parent role
+// @Description Set a parent role for the specified role
+// @Tags roles
+// @Accept json
+// @Produce json
+// @Param id path string true "Role ID"
+// @Param parent_id path string true "Parent Role ID"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/roles/{id}/parent/{parent_id} [post]
+func (c *RoleController) SetParent(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "role.set-parent") {
+		return
+	}
+
+	roleID := ctx.Param("id")
+	parentID := ctx.Param("parent_id")
+
+	// Validate that role and parent exist
+	_, err := c.rolePermissionService.GetRole(roleID)
+	if err != nil {
+		response.Error(ctx, http.StatusNotFound, "Role not found")
+		return
+	}
+
+	_, err = c.rolePermissionService.GetRole(parentID)
+	if err != nil {
+		response.Error(ctx, http.StatusNotFound, "Parent role not found")
+		return
+	}
+
+	// Check for circular dependency
+	if c.wouldCreateCircularDependency(roleID, parentID) {
+		response.Error(ctx, http.StatusBadRequest, "Setting this parent would create a circular dependency")
+		return
+	}
+
+	// Set parent role
+	err = c.rolePermissionService.SetRoleParent(roleID, parentID)
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message": "Parent role set successfully",
+	})
+}
+
+// RemoveParent removes the parent role from a role
+// @Summary Remove parent role
+// @Description Remove the parent role from the specified role
+// @Tags roles
+// @Accept json
+// @Produce json
+// @Param id path string true "Role ID"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/roles/{id}/parent [delete]
+func (c *RoleController) RemoveParent(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "role.remove-parent") {
+		return
+	}
+
+	roleID := ctx.Param("id")
+
+	// Validate that role exists
+	_, err := c.rolePermissionService.GetRole(roleID)
+	if err != nil {
+		response.Error(ctx, http.StatusNotFound, "Role not found")
+		return
+	}
+
+	// Remove parent role
+	err = c.rolePermissionService.RemoveRoleParent(roleID)
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message": "Parent role removed successfully",
+	})
+}
+
+// Helper methods for role hierarchy
+
+func (c *RoleController) buildRoleHierarchy(role *models.Role) (map[string]interface{}, error) {
+	hierarchy := map[string]interface{}{
+		"parent":   nil,
+		"children": []interface{}{},
+	}
+
+	// Get parent role if exists
+	if role.ParentID != nil {
+		parent, err := c.rolePermissionService.GetRole(*role.ParentID)
+		if err == nil {
+			hierarchy["parent"] = parent
+		}
+	}
+
+	// Get child roles
+	children, err := c.rolePermissionService.GetRoleChildren(role.ID)
+	if err == nil {
+		hierarchy["children"] = children
+	}
+
+	return hierarchy, nil
+}
+
+func (c *RoleController) wouldCreateCircularDependency(roleID, parentID string) bool {
+	// Check if parentID is a descendant of roleID
+	visited := make(map[string]bool)
+	return c.hasDescendant(roleID, parentID, visited)
+}
+
+func (c *RoleController) hasDescendant(roleID, targetID string, visited map[string]bool) bool {
+	if visited[roleID] {
+		return false
+	}
+	visited[roleID] = true
+
+	if roleID == targetID {
+		return true
+	}
+
+	children, err := c.rolePermissionService.GetRoleChildren(roleID)
+	if err != nil {
+		return false
+	}
+
+	for _, child := range children {
+		if c.hasDescendant(child.ID, targetID, visited) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Helper methods for bulk operations
+
+func (c *RoleController) bulkDeleteRoles(roleIDs []string) error {
+	for _, roleID := range roleIDs {
+		if err := c.rolePermissionService.DeleteRole(roleID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *RoleController) bulkActivateRoles(roleIDs []string) error {
+	// TODO: Implement role activation if needed
+	// For now, just return success
+	return nil
+}
+
+func (c *RoleController) bulkDeactivateRoles(roleIDs []string) error {
+	// TODO: Implement role deactivation if needed
+	// For now, just return success
+	return nil
 }

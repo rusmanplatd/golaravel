@@ -72,6 +72,7 @@ type RolePermissionServiceInterface interface {
 	GetRoleHierarchy(rootRoleID string) (*models.Role, error)
 	GetRoleAncestors(roleID string) ([]models.Role, error)
 	GetRoleDescendants(roleID string) ([]models.Role, error)
+	GetRoleChildren(roleID string) ([]models.Role, error)
 	HasPermissionThroughHierarchy(roleID, permissionName string) (bool, error)
 	GetAllPermissionsWithHierarchy(roleID string) ([]models.Permission, error)
 }
@@ -1156,6 +1157,17 @@ func (s *RolePermissionService) GetRoleDescendants(roleID string) ([]models.Role
 	}
 
 	return descendants, nil
+}
+
+// GetRoleChildren gets all children for a role
+func (s *RolePermissionService) GetRoleChildren(roleID string) ([]models.Role, error) {
+	var children []models.Role
+	err := s.db.Default().Where("parent_id = ?", roleID).Find(&children).Error
+	if err != nil {
+		return nil, s.HandleError(err, "failed to get role children")
+	}
+
+	return children, nil
 }
 
 // HasPermissionThroughHierarchy checks if a role has permission through hierarchy

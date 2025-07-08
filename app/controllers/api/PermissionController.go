@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -399,7 +400,7 @@ func (c *PermissionController) BulkCreate(ctx *gin.Context) {
 		guardName = "web"
 	}
 
-	var created []models.Permission
+	var createdPermissions []models.Permission
 	var failed []string
 
 	for _, name := range permissionNames {
@@ -407,18 +408,218 @@ func (c *PermissionController) BulkCreate(ctx *gin.Context) {
 		if err != nil {
 			failed = append(failed, name+": "+err.Error())
 		} else {
-			created = append(created, *permission)
+			createdPermissions = append(createdPermissions, *permission)
 		}
 	}
 
+	response.Success(ctx, gin.H{
+		"message":     "Permissions created successfully",
+		"permissions": createdPermissions,
+	})
+}
+
+// Search searches for permissions
+// @Summary Search permissions
+// @Description Search for permissions by name, description, or guard name
+// @Tags permissions
+// @Accept json
+// @Produce json
+// @Param q query string true "Search query"
+// @Param page query int false "Page number"
+// @Param limit query int false "Items per page"
+// @Success 200 {object} response.PaginatedResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/permissions/search [get]
+func (c *PermissionController) Search(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "permission.search") {
+		return
+	}
+
+	query := ctx.Query("q")
+	if query == "" {
+		response.Error(ctx, http.StatusBadRequest, "Search query is required")
+		return
+	}
+
+	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
+
+	// Get all permissions and filter by search query
+	permissions, err := c.rolePermissionService.GetAllPermissions("web")
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Filter permissions by search query
+	var filteredPermissions []models.Permission
+	for _, permission := range permissions {
+		if strings.Contains(strings.ToLower(permission.Name), strings.ToLower(query)) ||
+			strings.Contains(strings.ToLower(permission.Description), strings.ToLower(query)) ||
+			strings.Contains(strings.ToLower(permission.GuardName), strings.ToLower(query)) {
+			filteredPermissions = append(filteredPermissions, permission)
+		}
+	}
+
+	// Simple pagination
+	start := (page - 1) * limit
+	end := start + limit
+	if start > len(filteredPermissions) {
+		start = len(filteredPermissions)
+	}
+	if end > len(filteredPermissions) {
+		end = len(filteredPermissions)
+	}
+
+	paginatedPermissions := filteredPermissions[start:end]
+
+	response.Success(ctx, gin.H{
+		"data": paginatedPermissions,
+		"pagination": gin.H{
+			"current_page": page,
+			"per_page":     limit,
+			"total":        len(filteredPermissions),
+			"total_pages":  (len(filteredPermissions) + limit - 1) / limit,
+		},
+		"query": query,
+	})
+}
+
+// GetGroups returns permissions grouped by category
+// @Summary Get permission groups
+// @Description Get permissions organized by groups/categories
+// @Tags permissions
+// @Accept json
+// @Produce json
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/permissions/groups [get]
+func (c *PermissionController) GetGroups(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "permission.groups") {
+		return
+	}
+
+	// Get all permissions
+	permissions, err := c.rolePermissionService.GetAllPermissions("web")
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Group permissions by prefix (e.g., user.create -> user group)
+	groups := make(map[string][]models.Permission)
+	for _, permission := range permissions {
+		parts := strings.Split(permission.Name, ".")
+		if len(parts) > 1 {
+			group := parts[0]
+			groups[group] = append(groups[group], permission)
+		} else {
+			// Permissions without prefix go to "general" group
+			groups["general"] = append(groups["general"], permission)
+		}
+	}
+
+	// Convert to structured response
+	var result []map[string]interface{}
+	for groupName, groupPermissions := range groups {
+		result = append(result, map[string]interface{}{
+			"name":        groupName,
+			"permissions": groupPermissions,
+			"count":       len(groupPermissions),
+		})
+	}
+
+	response.Success(ctx, gin.H{
+		"groups": result,
+		"total":  len(result),
+	})
+}
+
+// SyncAll syncs all permissions with predefined list
+// @Summary Sync all permissions
+// @Description Sync all permissions with a predefined list (useful for seeding)
+// @Tags permissions
+// @Accept json
+// @Produce json
+// @Param permissions body object true "Permissions data"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/permissions/sync [post]
+func (c *PermissionController) SyncAll(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "permission.sync-all") {
+		return
+	}
+
+	var data map[string]interface{}
+	if err := ctx.ShouldBindJSON(&data); err != nil {
+		response.Error(ctx, http.StatusBadRequest, "Invalid JSON data")
+		return
+	}
+
+	permissionsData, ok := data["permissions"].([]interface{})
+	if !ok {
+		response.Error(ctx, http.StatusUnprocessableEntity, "Permissions array is required")
+		return
+	}
+
+	var syncedCount int
+	var errors []string
+
+	for _, permData := range permissionsData {
+		permMap, ok := permData.(map[string]interface{})
+		if !ok {
+			continue
+		}
+
+		name, ok := permMap["name"].(string)
+		if !ok || name == "" {
+			errors = append(errors, "Permission name is required")
+			continue
+		}
+
+		guardName, ok := permMap["guard_name"].(string)
+		if !ok || guardName == "" {
+			guardName = "web"
+		}
+
+		description, _ := permMap["description"].(string)
+
+		// Find or create permission
+		_, err := c.rolePermissionService.FindOrCreatePermission(name, guardName)
+		if err != nil {
+			errors = append(errors, fmt.Sprintf("Failed to sync permission %s: %s", name, err.Error()))
+			continue
+		}
+
+		// Update description if provided
+		if description != "" {
+			permission, err := c.rolePermissionService.GetPermissionByName(name, guardName)
+			if err == nil {
+				c.rolePermissionService.UpdatePermission(permission.ID, name, description)
+			}
+		}
+
+		syncedCount++
+	}
+
 	result := gin.H{
-		"created": created,
-		"message": "Bulk creation completed",
+		"message": fmt.Sprintf("Synced %d permissions", syncedCount),
+		"synced":  syncedCount,
 	}
 
-	if len(failed) > 0 {
-		result["failed"] = failed
+	if len(errors) > 0 {
+		result["errors"] = errors
 	}
 
-	response.Created(ctx, result)
+	response.Success(ctx, result)
 }

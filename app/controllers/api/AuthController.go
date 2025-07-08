@@ -1,6 +1,9 @@
 package api
 
 import (
+	"mime/multipart"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/rusman-plat-d/golaravel/app/controllers"
@@ -505,25 +508,264 @@ func (c *AuthController) Me(ctx *gin.Context) {
 }
 
 // CheckAuth checks if user is authenticated
-// @Summary Check authentication
-// @Description Check if current user is authenticated
+// @Summary Check authentication status
+// @Description Check if the current user is authenticated
 // @Tags authentication
 // @Accept json
 // @Produce json
-// @Security BearerAuth
 // @Success 200 {object} response.SuccessResponse
 // @Failure 401 {object} response.ErrorResponse
 // @Router /api/v1/auth/check [get]
 func (c *AuthController) CheckAuth(ctx *gin.Context) {
-	// Get authenticated user ID
 	userID, exists := c.UserID(ctx)
 	if !exists {
-		response.Unauthorized(ctx, "Not authenticated")
+		response.Unauthorized(ctx, "User not authenticated")
+		return
+	}
+
+	user, err := c.userService.GetUserByID(userID)
+	if err != nil {
+		response.Unauthorized(ctx, "Invalid user")
 		return
 	}
 
 	response.Success(ctx, gin.H{
 		"authenticated": true,
-		"user_id":       userID,
+		"user":          user,
 	})
+}
+
+// GetSessions returns user's active sessions
+// @Summary Get user sessions
+// @Description Get all active sessions for the authenticated user
+// @Tags authentication
+// @Accept json
+// @Produce json
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/auth/sessions [get]
+func (c *AuthController) GetSessions(ctx *gin.Context) {
+	userID, exists := c.UserID(ctx)
+	if !exists {
+		response.Unauthorized(ctx, "User not authenticated")
+		return
+	}
+
+	// Get user's active access tokens (sessions)
+	sessions, err := c.authService.GetUserSessions(userID)
+	if err != nil {
+		response.InternalServerError(ctx, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"sessions": sessions,
+	})
+}
+
+// RevokeSession revokes a specific user session
+// @Summary Revoke session
+// @Description Revoke a specific user session by token ID
+// @Tags authentication
+// @Accept json
+// @Produce json
+// @Param id path string true "Session/Token ID"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/auth/sessions/{id} [delete]
+func (c *AuthController) RevokeSession(ctx *gin.Context) {
+	userID, exists := c.UserID(ctx)
+	if !exists {
+		response.Unauthorized(ctx, "User not authenticated")
+		return
+	}
+
+	sessionID := ctx.Param("id")
+	if sessionID == "" {
+		response.BadRequest(ctx, "Session ID is required")
+		return
+	}
+
+	err := c.authService.RevokeUserSession(userID, sessionID)
+	if err != nil {
+		response.InternalServerError(ctx, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message": "Session revoked successfully",
+	})
+}
+
+// UpdateAvatar updates user's avatar
+// @Summary Update avatar
+// @Description Update user's profile avatar
+// @Tags authentication
+// @Accept multipart/form-data
+// @Produce json
+// @Param avatar formData file true "Avatar image file"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/auth/avatar [post]
+func (c *AuthController) UpdateAvatar(ctx *gin.Context) {
+	userID, exists := c.UserID(ctx)
+	if !exists {
+		response.Unauthorized(ctx, "User not authenticated")
+		return
+	}
+
+	// Get uploaded file
+	file, err := ctx.FormFile("avatar")
+	if err != nil {
+		response.BadRequest(ctx, "Avatar file is required")
+		return
+	}
+
+	// Validate file type and size
+	if !isValidImageFile(file) {
+		response.BadRequest(ctx, "Invalid image file. Only JPG, PNG, and GIF files are allowed")
+		return
+	}
+
+	if file.Size > 5*1024*1024 { // 5MB limit
+		response.BadRequest(ctx, "File size too large. Maximum 5MB allowed")
+		return
+	}
+
+	// Update avatar
+	avatarURL, err := c.authService.UpdateUserAvatar(userID, file)
+	if err != nil {
+		response.InternalServerError(ctx, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message":    "Avatar updated successfully",
+		"avatar_url": avatarURL,
+	})
+}
+
+// RemoveAvatar removes user's avatar
+// @Summary Remove avatar
+// @Description Remove user's profile avatar
+// @Tags authentication
+// @Accept json
+// @Produce json
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/auth/avatar [delete]
+func (c *AuthController) RemoveAvatar(ctx *gin.Context) {
+	userID, exists := c.UserID(ctx)
+	if !exists {
+		response.Unauthorized(ctx, "User not authenticated")
+		return
+	}
+
+	err := c.authService.RemoveUserAvatar(userID)
+	if err != nil {
+		response.InternalServerError(ctx, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message": "Avatar removed successfully",
+	})
+}
+
+// GetPreferences returns user's preferences
+// @Summary Get user preferences
+// @Description Get user's application preferences
+// @Tags authentication
+// @Accept json
+// @Produce json
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/auth/preferences [get]
+func (c *AuthController) GetPreferences(ctx *gin.Context) {
+	userID, exists := c.UserID(ctx)
+	if !exists {
+		response.Unauthorized(ctx, "User not authenticated")
+		return
+	}
+
+	preferences, err := c.authService.GetUserPreferences(userID)
+	if err != nil {
+		response.InternalServerError(ctx, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"preferences": preferences,
+	})
+}
+
+// UpdatePreferences updates user's preferences
+// @Summary Update user preferences
+// @Description Update user's application preferences
+// @Tags authentication
+// @Accept json
+// @Produce json
+// @Param preferences body map[string]interface{} true "User preferences"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/auth/preferences [put]
+func (c *AuthController) UpdatePreferences(ctx *gin.Context) {
+	userID, exists := c.UserID(ctx)
+	if !exists {
+		response.Unauthorized(ctx, "User not authenticated")
+		return
+	}
+
+	var preferences map[string]interface{}
+	if err := ctx.ShouldBindJSON(&preferences); err != nil {
+		response.BadRequest(ctx, "Invalid JSON data")
+		return
+	}
+
+	err := c.authService.UpdateUserPreferences(userID, preferences)
+	if err != nil {
+		response.InternalServerError(ctx, err.Error())
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message":     "Preferences updated successfully",
+		"preferences": preferences,
+	})
+}
+
+// Helper function to validate image files
+func isValidImageFile(file *multipart.FileHeader) bool {
+	allowedTypes := map[string]bool{
+		"image/jpeg": true,
+		"image/jpg":  true,
+		"image/png":  true,
+		"image/gif":  true,
+	}
+
+	// Check MIME type
+	src, err := file.Open()
+	if err != nil {
+		return false
+	}
+	defer src.Close()
+
+	// Read first 512 bytes to detect content type
+	buffer := make([]byte, 512)
+	_, err = src.Read(buffer)
+	if err != nil {
+		return false
+	}
+
+	contentType := http.DetectContentType(buffer)
+	return allowedTypes[contentType]
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -563,4 +564,268 @@ func (c *TenantController) GetStats(ctx *gin.Context) {
 	}
 
 	response.Success(ctx, stats)
+}
+
+// BulkActions performs bulk operations on tenants
+// @Summary Bulk tenant actions
+// @Description Perform bulk operations on multiple tenants
+// @Tags tenants
+// @Accept json
+// @Produce json
+// @Param bulk body object true "Bulk action data"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/tenants/bulk [post]
+func (c *TenantController) BulkActions(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "tenant.bulk") {
+		return
+	}
+
+	var data map[string]interface{}
+	if err := ctx.ShouldBindJSON(&data); err != nil {
+		response.Error(ctx, http.StatusBadRequest, "Invalid JSON data")
+		return
+	}
+
+	action, ok := data["action"].(string)
+	if !ok || action == "" {
+		response.Error(ctx, http.StatusUnprocessableEntity, "Action is required")
+		return
+	}
+
+	tenantIDs, ok := data["tenant_ids"].([]interface{})
+	if !ok || len(tenantIDs) == 0 {
+		response.Error(ctx, http.StatusUnprocessableEntity, "Tenant IDs are required")
+		return
+	}
+
+	// Convert interface{} slice to string slice
+	var tenantIDStrings []string
+	for _, id := range tenantIDs {
+		if idStr, ok := id.(string); ok {
+			tenantIDStrings = append(tenantIDStrings, idStr)
+		}
+	}
+
+	// Get authenticated user for audit
+	currentUserID, _ := c.UserID(ctx)
+
+	switch action {
+	case "delete":
+		err := c.bulkDeleteTenants(tenantIDStrings, currentUserID)
+		if err != nil {
+			response.Error(ctx, http.StatusInternalServerError, err.Error())
+			return
+		}
+		response.Success(ctx, gin.H{
+			"message": fmt.Sprintf("Successfully deleted %d tenants", len(tenantIDStrings)),
+		})
+
+	case "activate":
+		err := c.bulkActivateTenants(tenantIDStrings, currentUserID)
+		if err != nil {
+			response.Error(ctx, http.StatusInternalServerError, err.Error())
+			return
+		}
+		response.Success(ctx, gin.H{
+			"message": fmt.Sprintf("Successfully activated %d tenants", len(tenantIDStrings)),
+		})
+
+	case "deactivate":
+		err := c.bulkDeactivateTenants(tenantIDStrings, currentUserID)
+		if err != nil {
+			response.Error(ctx, http.StatusInternalServerError, err.Error())
+			return
+		}
+		response.Success(ctx, gin.H{
+			"message": fmt.Sprintf("Successfully deactivated %d tenants", len(tenantIDStrings)),
+		})
+
+	default:
+		response.Error(ctx, http.StatusUnprocessableEntity, "Invalid action")
+	}
+}
+
+// Search searches for tenants
+// @Summary Search tenants
+// @Description Search for tenants by name, description, or slug
+// @Tags tenants
+// @Accept json
+// @Produce json
+// @Param q query string true "Search query"
+// @Param page query int false "Page number"
+// @Param limit query int false "Items per page"
+// @Success 200 {object} response.PaginatedResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/tenants/search [get]
+func (c *TenantController) Search(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "tenant.search") {
+		return
+	}
+
+	query := ctx.Query("q")
+	if query == "" {
+		response.Error(ctx, http.StatusBadRequest, "Search query is required")
+		return
+	}
+
+	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
+
+	// Get all tenants and filter by search query
+	tenants, err := c.tenantService.GetActiveTenants()
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Filter tenants by search query
+	var filteredTenants []models.Tenant
+	for _, tenant := range tenants {
+		if strings.Contains(strings.ToLower(tenant.Name), strings.ToLower(query)) ||
+			strings.Contains(strings.ToLower(tenant.Description), strings.ToLower(query)) ||
+			strings.Contains(strings.ToLower(tenant.Slug), strings.ToLower(query)) {
+			filteredTenants = append(filteredTenants, tenant)
+		}
+	}
+
+	// Simple pagination
+	start := (page - 1) * limit
+	end := start + limit
+	if start > len(filteredTenants) {
+		start = len(filteredTenants)
+	}
+	if end > len(filteredTenants) {
+		end = len(filteredTenants)
+	}
+
+	paginatedTenants := filteredTenants[start:end]
+
+	response.Success(ctx, gin.H{
+		"data": paginatedTenants,
+		"pagination": gin.H{
+			"current_page": page,
+			"per_page":     limit,
+			"total":        len(filteredTenants),
+			"total_pages":  (len(filteredTenants) + limit - 1) / limit,
+		},
+		"query": query,
+	})
+}
+
+// Export exports tenants data
+// @Summary Export tenants
+// @Description Export tenants data in various formats
+// @Tags tenants
+// @Accept json
+// @Produce json
+// @Param format query string false "Export format (csv, json)" default(json)
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/tenants/export [get]
+func (c *TenantController) Export(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "tenant.export") {
+		return
+	}
+
+	format := ctx.DefaultQuery("format", "json")
+
+	// Get all tenants
+	tenants, err := c.tenantService.GetActiveTenants()
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	switch format {
+	case "json":
+		ctx.Header("Content-Disposition", "attachment; filename=tenants.json")
+		ctx.Header("Content-Type", "application/json")
+		response.Success(ctx, gin.H{
+			"tenants": tenants,
+			"count":   len(tenants),
+		})
+
+	case "csv":
+		ctx.Header("Content-Disposition", "attachment; filename=tenants.csv")
+		ctx.Header("Content-Type", "text/csv")
+
+		// Simple CSV format
+		csvData := "ID,Name,Slug,Description,IsActive,CreatedAt\n"
+		for _, tenant := range tenants {
+			csvData += fmt.Sprintf("%s,%s,%s,%s,%t,%s\n",
+				tenant.ID, tenant.Name, tenant.Slug, tenant.Description,
+				tenant.IsActive, tenant.CreatedAt.Format("2006-01-02 15:04:05"))
+		}
+
+		ctx.String(http.StatusOK, csvData)
+
+	default:
+		response.Error(ctx, http.StatusBadRequest, "Invalid export format. Supported: json, csv")
+	}
+}
+
+// Helper methods for bulk operations
+
+func (c *TenantController) bulkDeleteTenants(tenantIDs []string, currentUserID string) error {
+	for _, tenantID := range tenantIDs {
+		if err := c.tenantService.DeleteTenant(tenantID, currentUserID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *TenantController) bulkActivateTenants(tenantIDs []string, currentUserID string) error {
+	for _, tenantID := range tenantIDs {
+		// Get tenant
+		tenant, err := c.tenantService.GetTenantByID(tenantID)
+		if err != nil {
+			return err
+		}
+
+		// Activate tenant
+		if !tenant.IsActive {
+			updateReq := &services.UpdateTenantRequest{
+				IsActive: &[]bool{true}[0], // Convert to pointer
+			}
+			_, err = c.tenantService.UpdateTenant(tenantID, updateReq, currentUserID)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (c *TenantController) bulkDeactivateTenants(tenantIDs []string, currentUserID string) error {
+	for _, tenantID := range tenantIDs {
+		// Get tenant
+		tenant, err := c.tenantService.GetTenantByID(tenantID)
+		if err != nil {
+			return err
+		}
+
+		// Deactivate tenant
+		if tenant.IsActive {
+			updateReq := &services.UpdateTenantRequest{
+				IsActive: &[]bool{false}[0], // Convert to pointer
+			}
+			_, err = c.tenantService.UpdateTenant(tenantID, updateReq, currentUserID)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"mime/multipart"
 	"strings"
 	"time"
 
@@ -38,6 +39,18 @@ type AuthServiceInterface interface {
 	// Multi-tenant methods
 	MultiTenantRegister(req *requests.MultiTenantRegisterRequest) (*responses.RegisterResponse, error)
 	MultiTenantLogin(req *requests.MultiTenantLoginRequest) (*responses.LoginResponse, error)
+
+	// Session management
+	GetUserSessions(userID string) ([]map[string]interface{}, error)
+	RevokeUserSession(userID, sessionID string) error
+
+	// Avatar management
+	UpdateUserAvatar(userID string, file *multipart.FileHeader) (string, error)
+	RemoveUserAvatar(userID string) error
+
+	// User preferences
+	GetUserPreferences(userID string) (map[string]interface{}, error)
+	UpdateUserPreferences(userID string, preferences map[string]interface{}) error
 }
 
 // AuthService implements authentication business logic
@@ -191,6 +204,177 @@ func (s *AuthService) Login(req *requests.LoginRequest) (*responses.LoginRespons
 			User:         responses.ToUserData(user),
 		},
 	}, nil
+}
+
+// Session management methods
+
+// GetUserSessions returns user's active sessions
+func (s *AuthService) GetUserSessions(userID string) ([]map[string]interface{}, error) {
+	// Get user's active access tokens
+	tokens, err := s.oauthService.GetUserTokens(userID)
+	if err != nil {
+		return nil, s.HandleError(err, "failed to get user sessions")
+	}
+
+	var sessions []map[string]interface{}
+	for _, token := range tokens {
+		if token.IsValid() {
+			session := map[string]interface{}{
+				"id":         token.ID,
+				"name":       token.Name,
+				"created_at": token.CreatedAt,
+				"expires_at": token.ExpiresAt,
+				"scopes":     token.GetScopes(),
+			}
+			sessions = append(sessions, session)
+		}
+	}
+
+	return sessions, nil
+}
+
+// RevokeUserSession revokes a specific user session
+func (s *AuthService) RevokeUserSession(userID, sessionID string) error {
+	// Revoke the specific access token
+	err := s.oauthService.RevokeAccessToken(sessionID)
+	if err != nil {
+		return s.HandleError(err, "failed to revoke user session")
+	}
+
+	s.LogInfo("User session revoked", logger.String("user_id", userID), logger.String("session_id", sessionID))
+	return nil
+}
+
+// Avatar management methods
+
+// UpdateUserAvatar updates user's avatar
+func (s *AuthService) UpdateUserAvatar(userID string, file *multipart.FileHeader) (string, error) {
+	// Get user
+	var user models.User
+	err := s.userRepo.FindByID(userID, &user)
+	if err != nil {
+		return "", s.HandleError(err, "failed to find user")
+	}
+
+	// TODO: Implement file upload to storage service
+	// For now, return a placeholder URL
+	avatarURL := fmt.Sprintf("/storage/avatars/%s_%s", userID, file.Filename)
+
+	// Update user's avatar URL
+	user.Avatar = avatarURL
+	if err := s.userRepo.UpdateUser(&user); err != nil {
+		return "", s.HandleError(err, "failed to update user avatar")
+	}
+
+	s.LogInfo("User avatar updated", logger.String("user_id", userID), logger.String("avatar_url", avatarURL))
+	return avatarURL, nil
+}
+
+// RemoveUserAvatar removes user's avatar
+func (s *AuthService) RemoveUserAvatar(userID string) error {
+	// Get user
+	var user models.User
+	err := s.userRepo.FindByID(userID, &user)
+	if err != nil {
+		return s.HandleError(err, "failed to find user")
+	}
+
+	// Remove avatar URL
+	user.Avatar = ""
+	if err := s.userRepo.UpdateUser(&user); err != nil {
+		return s.HandleError(err, "failed to remove user avatar")
+	}
+
+	s.LogInfo("User avatar removed", logger.String("user_id", userID))
+	return nil
+}
+
+// User preferences methods
+
+// GetUserPreferences returns user's preferences
+func (s *AuthService) GetUserPreferences(userID string) (map[string]interface{}, error) {
+	// Get user preferences from database by user_id
+	db := s.db.Default()
+	var userPrefs models.UserPreferences
+	err := db.Where("user_id = ?", userID).First(&userPrefs).Error
+	if err != nil {
+		// If no preferences found, return default preferences
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return map[string]interface{}{
+				"email_notifications": true,
+				"push_notifications":  true,
+				"marketing_emails":    false,
+				"security_alerts":     true,
+				"weekly_digest":       true,
+				"two_factor_enabled":  false,
+			}, nil
+		}
+		return nil, s.HandleError(err, "failed to get user preferences")
+	}
+
+	// Convert to map
+	preferences := map[string]interface{}{
+		"email_notifications": userPrefs.EmailNotifications,
+		"push_notifications":  userPrefs.PushNotifications,
+		"marketing_emails":    userPrefs.MarketingEmails,
+		"security_alerts":     userPrefs.SecurityAlerts,
+		"weekly_digest":       userPrefs.WeeklyDigest,
+		"two_factor_enabled":  userPrefs.TwoFactorEnabled,
+	}
+
+	return preferences, nil
+}
+
+// UpdateUserPreferences updates user's preferences
+func (s *AuthService) UpdateUserPreferences(userID string, preferences map[string]interface{}) error {
+	// Get existing preferences or create new
+	db := s.db.Default()
+	var userPrefs models.UserPreferences
+	err := db.Where("user_id = ?", userID).First(&userPrefs).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return s.HandleError(err, "failed to get user preferences")
+	}
+
+	// Set user ID if creating new preferences
+	if userPrefs.UserID == "" {
+		userPrefs.UserID = userID
+	}
+
+	// Update preferences from map
+	if val, ok := preferences["email_notifications"].(bool); ok {
+		userPrefs.EmailNotifications = val
+	}
+	if val, ok := preferences["push_notifications"].(bool); ok {
+		userPrefs.PushNotifications = val
+	}
+	if val, ok := preferences["marketing_emails"].(bool); ok {
+		userPrefs.MarketingEmails = val
+	}
+	if val, ok := preferences["security_alerts"].(bool); ok {
+		userPrefs.SecurityAlerts = val
+	}
+	if val, ok := preferences["weekly_digest"].(bool); ok {
+		userPrefs.WeeklyDigest = val
+	}
+	if val, ok := preferences["two_factor_enabled"].(bool); ok {
+		userPrefs.TwoFactorEnabled = val
+	}
+
+	// Save preferences
+	if userPrefs.ID == "" {
+		// Create new preferences
+		if err := db.Create(&userPrefs).Error; err != nil {
+			return s.HandleError(err, "failed to create user preferences")
+		}
+	} else {
+		// Update existing preferences
+		if err := db.Save(&userPrefs).Error; err != nil {
+			return s.HandleError(err, "failed to update user preferences")
+		}
+	}
+
+	s.LogInfo("User preferences updated", logger.String("user_id", userID))
+	return nil
 }
 
 // ForgotPassword initiates password reset process

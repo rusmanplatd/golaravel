@@ -91,13 +91,15 @@ func V1Routes(router *gin.Engine,
 
 		// Additional Laravel-style auth endpoints
 		authProtected.GET("/user", authController.Me) // Alias for /me
-		// TODO: Implement these methods
-		// authProtected.GET("/sessions", authController.GetSessions)       // Get user sessions
-		// authProtected.DELETE("/sessions/:id", authController.RevokeSession) // Revoke specific session
-		// authProtected.POST("/avatar", authController.UpdateAvatar)       // Update avatar
-		// authProtected.DELETE("/avatar", authController.RemoveAvatar)     // Remove avatar
-		// authProtected.GET("/preferences", authController.GetPreferences) // Get user preferences
-		// authProtected.PUT("/preferences", authController.UpdatePreferences) // Update preferences
+		// Session management endpoints
+		authProtected.GET("/sessions", authController.GetSessions)          // Get user sessions
+		authProtected.DELETE("/sessions/:id", authController.RevokeSession) // Revoke specific session
+		// Avatar management endpoints
+		authProtected.POST("/avatar", authController.UpdateAvatar)   // Update avatar
+		authProtected.DELETE("/avatar", authController.RemoveAvatar) // Remove avatar
+		// User preferences endpoints
+		authProtected.GET("/preferences", authController.GetPreferences)    // Get user preferences
+		authProtected.PUT("/preferences", authController.UpdatePreferences) // Update preferences
 	}
 
 	// Protected API routes (authentication required)
@@ -168,13 +170,12 @@ func V1Routes(router *gin.Engine,
 		roles.POST("/:id/clone", roleController.Clone) // Clone role
 
 		// Additional Laravel-style role endpoints
-		// TODO: Implement these methods
-		// roles.POST("/bulk", roleController.BulkActions)           // Bulk operations
-		// roles.GET("/search", roleController.Search)               // Search roles
-		// roles.POST("/:id/sync-permissions", roleController.SyncPermissions) // Sync permissions
-		// roles.GET("/:id/hierarchy", roleController.GetHierarchy)  // Get role hierarchy
-		// roles.POST("/:id/parent/:parent_id", roleController.SetParent) // Set parent role
-		// roles.DELETE("/:id/parent", roleController.RemoveParent)  // Remove parent role
+		roles.POST("/bulk", roleController.BulkActions)                     // Bulk operations
+		roles.GET("/search", roleController.Search)                         // Search roles
+		roles.POST("/:id/sync-permissions", roleController.SyncPermissions) // Sync permissions
+		roles.GET("/:id/hierarchy", roleController.GetHierarchy)            // Get role hierarchy
+		roles.POST("/:id/parent/:parent_id", roleController.SetParent)      // Set parent role
+		roles.DELETE("/:id/parent", roleController.RemoveParent)            // Remove parent role
 	}
 
 	// Permission Management API Routes (Admin only)
@@ -195,10 +196,9 @@ func V1Routes(router *gin.Engine,
 		permissions.POST("/bulk", permissionController.BulkCreate) // Bulk create permissions
 
 		// Additional Laravel-style permission endpoints
-		// TODO: Implement these methods
-		// permissions.GET("/search", permissionController.Search)   // Search permissions
-		// permissions.GET("/groups", permissionController.GetGroups) // Get permission groups
-		// permissions.POST("/sync", permissionController.SyncAll)   // Sync all permissions
+		permissions.GET("/search", permissionController.Search)    // Search permissions
+		permissions.GET("/groups", permissionController.GetGroups) // Get permission groups
+		permissions.POST("/sync", permissionController.SyncAll)    // Sync all permissions
 	}
 
 	// Tenant Management API Routes (Admin only)
@@ -221,6 +221,11 @@ func V1Routes(router *gin.Engine,
 		tenants.GET("/:id/settings", tenantController.GetSettings)    // Get tenant settings
 		tenants.PUT("/:id/settings", tenantController.UpdateSettings) // Update tenant settings
 		tenants.GET("/:id/stats", tenantController.GetStats)          // Get tenant statistics
+
+		// Additional Laravel-style tenant endpoints
+		tenants.POST("/bulk", tenantController.BulkActions) // Bulk operations
+		tenants.GET("/search", tenantController.Search)     // Search tenants
+		tenants.GET("/export", tenantController.Export)     // Export tenants
 	}
 
 	// Public routes (no authentication required)
