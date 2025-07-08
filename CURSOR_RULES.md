@@ -282,15 +282,20 @@ CREATE TABLE blogPost (...);
 
 #### 1. ULID for All Primary Keys
 ```go
-// ✅ Good - ULID implementation in BaseModel
+// ✅ Good - ULID implementation in BaseModel with Eloquent functionality
 type BaseModel struct {
-    ID        string    `json:"id" gorm:"primaryKey;type:char(26)"`
-    CreatedAt time.Time `json:"created_at"`
-    CreatedBy string    `json:"created_by" gorm:"type:char(26)"`
-    UpdatedAt time.Time `json:"updated_at"`
-    UpdatedBy string    `json:"updated_by" gorm:"type:char(26)"`
+    ID        string     `json:"id" gorm:"primaryKey;type:char(26)"`
+    CreatedAt time.Time  `json:"created_at"`
+    CreatedBy string     `json:"created_by" gorm:"type:char(26)"`
+    UpdatedAt time.Time  `json:"updated_at"`
+    UpdatedBy string     `json:"updated_by" gorm:"type:char(26)"`
     DeletedAt *time.Time `json:"deleted_at,omitempty" gorm:"index"`
     DeletedBy *string    `json:"deleted_by,omitempty" gorm:"type:char(26)"`
+
+    // Eloquent functionality
+    database.EloquentModel `json:"-" gorm:"-"`
+    relationshipManager    *database.RelationshipManager `json:"-" gorm:"-"`
+    scopeManager           *database.ScopeManager        `json:"-" gorm:"-"`
 }
 
 func (m *BaseModel) BeforeCreate(tx *gorm.DB) error {
@@ -298,6 +303,29 @@ func (m *BaseModel) BeforeCreate(tx *gorm.DB) error {
         m.ID = ulid.Make().String()
     }
     return nil
+}
+
+// Additional helper methods for audit trail
+func (m *BaseModel) SetCreatedBy(userID string) {
+    m.CreatedBy = userID
+}
+
+func (m *BaseModel) SetUpdatedBy(userID string) {
+    m.UpdatedBy = userID
+}
+
+func (m *BaseModel) SetDeletedBy(userID string) {
+    now := time.Now()
+    m.DeletedAt = &now
+    m.DeletedBy = &userID
+}
+
+// Eloquent-style relationship and scope management
+func (m *BaseModel) InitializeEloquent(db *gorm.DB) {
+    m.EloquentModel.SetDB(db)
+    m.relationshipManager = database.NewRelationshipManager(m, db)
+    m.scopeManager = database.NewScopeManager()
+    m.scopeManager.AddGlobalScope(&database.SoftDeleteScope{})
 }
 ```
 
@@ -398,95 +426,166 @@ func (c *UserController) CreateUser(ctx *gin.Context) {
 
 #### 2. Services - Business Logic Layer
 ```go
-// ✅ Good - Service with clear business logic
+// ✅ Good - Service with comprehensive dependency injection
 type UserService struct {
-    userRepository     UserRepositoryInterface
-    roleRepository     RoleRepositoryInterface
-    emailService       EmailServiceInterface
-    activityLogger     ActivityLoggerInterface
+    *BaseService
+    userRepo              repositories.UserRepositoryInterface
+    rolePermissionService RolePermissionServiceInterface
+    validator             *validator.Validate
 }
 
-func (s *UserService) CreateUser(req CreateUserRequest) (*User, error) {
-    // Validation
-    if err := s.validateCreateUserRequest(req); err != nil {
-        return nil, err
+func NewUserService(
+    db *database.Database,
+    logger logger.Logger,
+    userRepo repositories.UserRepositoryInterface,
+    rolePermissionService RolePermissionServiceInterface,
+) UserServiceInterface {
+    return &UserService{
+        BaseService:           NewBaseService(db, logger),
+        userRepo:              userRepo,
+        rolePermissionService: rolePermissionService,
+        validator:             validator.New(),
     }
-    
+}
+
+// ✅ Good - BaseService provides common functionality
+type BaseService struct {
+    db     *database.Database
+    logger logger.Logger
+    ctx    context.Context
+}
+
+func (s *BaseService) Transaction(fn func(*gorm.DB) error) error {
+    if s.db == nil {
+        return errors.New("database not initialized")
+    }
+    return s.db.Transaction(fn)
+}
+
+func (s *BaseService) HandleError(err error, message string) error {
+    s.LogError(message, logger.ErrorField(err))
+    return fmt.Errorf("%s: %w", message, err)
+}
+
+// ✅ Good - Service method with comprehensive error handling and validation
+func (s *UserService) Register(req *RegisterRequest) (*models.User, error) {
+    // Validate request
+    if err := s.validator.Struct(req); err != nil {
+        return nil, s.HandleError(err, "validation failed for user registration")
+    }
+
     // Check if user already exists
-    existingUser, _ := s.userRepository.FindByEmail(req.Email)
+    existingUser, err := s.userRepo.FindByEmail(req.Email)
+    if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+        return nil, s.HandleError(err, "failed to check existing user")
+    }
     if existingUser != nil {
-        return nil, ValidationError{Field: "email", Message: "Email already exists"}
+        return nil, fmt.Errorf("user with email %s already exists", req.Email)
     }
-    
-    // Hash password
-    hashedPassword, err := s.hashPassword(req.Password)
-    if err != nil {
-        return nil, fmt.Errorf("failed to hash password: %w", err)
-    }
-    
-    // Create user
-    user := &User{
-        Email:     req.Email,
-        Password:  hashedPassword,
-        Name:      req.Name,
-        CreatedBy: req.CreatedBy,
-    }
-    
-    createdUser, err := s.userRepository.Create(user)
-    if err != nil {
-        return nil, fmt.Errorf("failed to create user: %w", err)
-    }
-    
-    // Assign default role
-    if err := s.assignDefaultRole(createdUser); err != nil {
-        // Log error but don't fail the operation
-        log.Printf("failed to assign default role to user %s: %v", createdUser.ID, err)
-    }
-    
-    // Send welcome email (async)
-    go func() {
-        if err := s.emailService.SendWelcomeEmail(createdUser.Email); err != nil {
-            log.Printf("failed to send welcome email to %s: %v", createdUser.Email, err)
+
+    // Create new user with transaction
+    var user *models.User
+    err = s.Transaction(func(tx *gorm.DB) error {
+        user = &models.User{
+            Name:     req.Name,
+            Email:    strings.ToLower(req.Email),
+            Password: req.Password, // Will be hashed in BeforeCreate hook
+            IsActive: true,
         }
-    }()
-    
-    // Log activity
-    s.activityLogger.Log("User created").
-        PerformOn(createdUser).
-        CausedBy(req.CreatedBy).
-        Save()
-    
-    return createdUser, nil
+
+        // Create user in database
+        if err := s.userRepo.CreateUser(user); err != nil {
+            return err
+        }
+
+        // Assign default role
+        defaultRole, err := s.rolePermissionService.GetRoleByName("user", "web")
+        if err == nil {
+            s.rolePermissionService.AssignRoleToUser(user.ID, defaultRole.ID)
+        }
+
+        return nil
+    })
+
+    if err != nil {
+        return nil, s.HandleError(err, "failed to create user")
+    }
+
+    s.LogInfo("User registered successfully", logger.String("email", user.Email))
+    return user, nil
 }
 ```
 
 #### 3. Repository Pattern
 ```go
-// ✅ Good - Repository interface
+// ✅ Good - Repository interface with comprehensive methods
 type UserRepositoryInterface interface {
-    Create(user *User) (*User, error)
-    FindByID(id string) (*User, error)
-    FindByEmail(email string) (*User, error)
-    Update(id string, updates map[string]interface{}) (*User, error)
-    Delete(id string, deletedBy string) error
-    GetPaginated(cursor string, limit int) (*PaginatedResult[User], error)
+    BaseRepositoryInterface
+    
+    // User-specific methods
+    CreateUser(user *models.User) error
+    FindByID(id string) (*models.User, error)
+    FindByEmail(email string) (*models.User, error)
+    UpdateUser(user *models.User) error
+    DeleteUser(id string) error
+    GetUsersWithPagination(page, perPage int) (*repositories.PaginationResult, error)
+    GetUsersWithCursor(cursor string, limit int) (*repositories.CursorPaginationResult, error)
+    
+    // Role and permission methods
+    AssignRoleToUser(userID, roleID string, teamID ...string) error
+    RevokeRoleFromUser(userID, roleID string, teamID ...string) error
+    GetUserRoles(userID string) ([]models.Role, error)
+    GetUserPermissions(userID string) ([]models.Permission, error)
 }
 
-// ✅ Good - Repository implementation
+// ✅ Good - BaseRepository interface for common operations
+type BaseRepositoryInterface interface {
+    Create(model interface{}) error
+    Update(model interface{}) error
+    Delete(id string) error
+    SoftDelete(id string, deletedBy string) error
+    FindByID(id string, model interface{}) error
+    FindAll(models interface{}) error
+    FindWithPagination(models interface{}, page, perPage int) (*PaginationResult, error)
+    FindWithCursor(models interface{}, cursor string, limit int) (*CursorPaginationResult, error)
+    Count(model interface{}) (int64, error)
+    Exists(id string, model interface{}) (bool, error)
+    SetDB(db *database.Database)
+    SetContext(ctx context.Context)
+    GetDB() *gorm.DB
+    Transaction(fn func(*gorm.DB) error) error
+}
+
+// ✅ Good - Repository implementation extending BaseRepository
 type UserRepository struct {
-    db *gorm.DB
+    *BaseRepository
 }
 
-func (r *UserRepository) Create(user *User) (*User, error) {
-    if err := r.db.Create(user).Error; err != nil {
-        return nil, fmt.Errorf("failed to create user: %w", err)
+func NewUserRepository(db *database.Database) UserRepositoryInterface {
+    return &UserRepository{
+        BaseRepository: NewBaseRepository(db),
     }
-    return user, nil
 }
 
-func (r *UserRepository) GetPaginated(cursor string, limit int) (*PaginatedResult[User], error) {
-    var users []User
-    query := r.db.Where("deleted_at IS NULL").Order("id ASC")
+func (r *UserRepository) CreateUser(user *models.User) error {
+    if err := r.GetDB().Create(user).Error; err != nil {
+        return fmt.Errorf("failed to create user: %w", err)
+    }
+    return nil
+}
+
+func (r *UserRepository) FindByEmail(email string) (*models.User, error) {
+    var user models.User
+    if err := r.GetDB().Where("email = ? AND deleted_at IS NULL", email).First(&user).Error; err != nil {
+        return nil, err
+    }
+    return &user, nil
+}
+
+// ✅ Good - Cursor-based pagination implementation
+func (r *UserRepository) GetUsersWithCursor(cursor string, limit int) (*repositories.CursorPaginationResult, error) {
+    var users []models.User
+    query := r.GetDB().Where("deleted_at IS NULL").Order("id ASC")
     
     if cursor != "" {
         query = query.Where("id > ?", cursor)
@@ -496,20 +595,53 @@ func (r *UserRepository) GetPaginated(cursor string, limit int) (*PaginatedResul
         return nil, fmt.Errorf("failed to get paginated users: %w", err)
     }
     
-    hasNext := len(users) > limit
-    if hasNext {
+    hasMore := len(users) > limit
+    if hasMore {
         users = users[:limit]
     }
     
-    var nextCursor string
-    if hasNext && len(users) > 0 {
-        nextCursor = users[len(users)-1].ID
+    var nextCursor *string
+    if hasMore && len(users) > 0 {
+        cursor := users[len(users)-1].ID
+        nextCursor = &cursor
     }
     
-    return &PaginatedResult[User]{
+    return &repositories.CursorPaginationResult{
         Data:       users,
         NextCursor: nextCursor,
-        HasNext:    hasNext,
+        HasMore:    hasMore,
+    }, nil
+}
+
+// ✅ Good - Traditional pagination implementation
+func (r *UserRepository) GetUsersWithPagination(page, perPage int) (*repositories.PaginationResult, error) {
+    var users []models.User
+    var total int64
+    
+    db := r.GetDB().Where("deleted_at IS NULL")
+    
+    // Count total records
+    if err := db.Model(&models.User{}).Count(&total).Error; err != nil {
+        return nil, fmt.Errorf("failed to count users: %w", err)
+    }
+    
+    // Calculate pagination
+    offset := (page - 1) * perPage
+    lastPage := int((total + int64(perPage) - 1) / int64(perPage))
+    
+    // Get paginated data
+    if err := db.Offset(offset).Limit(perPage).Find(&users).Error; err != nil {
+        return nil, fmt.Errorf("failed to get paginated users: %w", err)
+    }
+    
+    return &repositories.PaginationResult{
+        Data:        users,
+        Total:       total,
+        PerPage:     perPage,
+        CurrentPage: page,
+        LastPage:    lastPage,
+        From:        offset + 1,
+        To:          offset + len(users),
     }, nil
 }
 ```
@@ -564,30 +696,47 @@ func RequirePermission(permission string) gin.HandlerFunc {
 
 #### 1. Role and Permission Models
 ```go
-// ✅ Good - Spatie-inspired RBAC
+// ✅ Good - Advanced Spatie-inspired RBAC with hierarchy
 type Role struct {
     BaseModel
-    Name        string       `json:"name" gorm:"unique;not null"`
-    GuardName   string       `json:"guard_name" gorm:"not null;default:'web'"`
-    Permissions []Permission `json:"permissions" gorm:"many2many:role_permissions;"`
+    Name        string       `json:"name" gorm:"unique;not null" validate:"required,min=2,max=50"`
+    GuardName   string       `json:"guard_name" gorm:"not null;default:'web'" validate:"required"`
+    Description string       `json:"description,omitempty"`
+    ParentID    *string      `json:"parent_id,omitempty" gorm:"type:char(26)"`
+    Level       int          `json:"level" gorm:"default:0"`
+    Path        string       `json:"path,omitempty"`
+    Permissions []Permission `json:"permissions,omitempty" gorm:"many2many:role_permissions;"`
+    Users       []User       `json:"users,omitempty" gorm:"many2many:user_roles;"`
+    Parent      *Role        `json:"parent,omitempty" gorm:"foreignKey:ParentID"`
+    Children    []Role       `json:"children,omitempty" gorm:"foreignKey:ParentID"`
 }
 
 type Permission struct {
     BaseModel
-    Name      string `json:"name" gorm:"unique;not null"`
-    GuardName string `json:"guard_name" gorm:"not null;default:'web'"`
-    Roles     []Role `json:"roles" gorm:"many2many:role_permissions;"`
+    Name        string `json:"name" gorm:"unique;not null" validate:"required,min=2,max=100"`
+    GuardName   string `json:"guard_name" gorm:"not null;default:'web'" validate:"required"`
+    Description string `json:"description,omitempty"`
+    Roles       []Role `json:"roles,omitempty" gorm:"many2many:role_permissions;"`
+    Users       []User `json:"users,omitempty" gorm:"many2many:user_permissions;"`
 }
 
-// ✅ Good - User with roles
+// ✅ Good - User with roles and direct permissions
 type User struct {
     BaseModel
-    Email string `json:"email" gorm:"unique;not null"`
-    Name  string `json:"name" gorm:"not null"`
-    Roles []Role `json:"roles" gorm:"many2many:user_roles;"`
+    Name            string     `json:"name" gorm:"not null" validate:"required,min=2,max=100"`
+    Email           string     `json:"email" gorm:"unique;not null" validate:"required,email"`
+    EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
+    Password        string     `json:"-" gorm:"not null" validate:"required,min=8"`
+    IsActive        bool       `json:"is_active" gorm:"default:true"`
+    LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
+
+    // Relationships
+    Roles       []Role       `json:"roles,omitempty" gorm:"many2many:user_roles;"`
+    Permissions []Permission `json:"permissions,omitempty" gorm:"many2many:user_permissions;"`
+    Tenants     []Tenant     `json:"tenants,omitempty" gorm:"many2many:user_tenants;"`
 }
 
-// ✅ Good - Permission checking methods
+// ✅ Good - Advanced permission checking with wildcard support
 func (u *User) HasRole(roleName string) bool {
     for _, role := range u.Roles {
         if role.Name == roleName {
@@ -598,13 +747,59 @@ func (u *User) HasRole(roleName string) bool {
 }
 
 func (u *User) HasPermission(permissionName string) bool {
-    for _, role := range u.Roles {
-        for _, permission := range role.Permissions {
-            if permission.Name == permissionName {
-                return true
-            }
+    // Check direct permissions first
+    for _, permission := range u.Permissions {
+        if permission.Name == permissionName || traits.MatchesWildcard(permission.Name, permissionName) {
+            return true
         }
     }
+
+    // Check permissions via roles
+    for _, role := range u.Roles {
+        if role.HasPermission(permissionName) || role.HasWildcardPermission(permissionName) {
+            return true
+        }
+    }
+    return false
+}
+
+// ✅ Good - Role permission checking with wildcard support
+func (r *Role) HasPermission(permissionName string) bool {
+    for _, permission := range r.Permissions {
+        if permission.Name == permissionName {
+            return true
+        }
+    }
+    return false
+}
+
+func (r *Role) HasWildcardPermission(permissionName string) bool {
+    for _, permission := range r.Permissions {
+        if traits.MatchesWildcard(permission.Name, permissionName) {
+            return true
+        }
+    }
+    return false
+}
+
+// ✅ Good - Wildcard permission matching
+func MatchesWildcard(wildcard, permission string) bool {
+    if wildcard == "*" {
+        return true
+    }
+
+    // Handle patterns like "users.*"
+    if strings.HasSuffix(wildcard, ".*") {
+        prefix := strings.TrimSuffix(wildcard, ".*")
+        return strings.HasPrefix(permission, prefix+".") && len(permission) > len(prefix)+1
+    }
+
+    // Handle patterns like "users.view.*"
+    if strings.HasSuffix(wildcard, "*") {
+        prefix := strings.TrimSuffix(wildcard, "*")
+        return strings.HasPrefix(permission, prefix)
+    }
+
     return false
 }
 ```
@@ -634,19 +829,59 @@ func SetupRoutes(r *gin.Engine, controllers *Controllers) {
 
 #### 1. Activity Log Model
 ```go
-// ✅ Good - Comprehensive activity logging
+// ✅ Good - Comprehensive activity logging (Spatie-inspired)
 type ActivityLog struct {
     BaseModel
-    LogName     string                 `json:"log_name" gorm:"index"`
-    Description string                 `json:"description"`
-    SubjectType string                 `json:"subject_type" gorm:"index"`
-    SubjectID   string                 `json:"subject_id" gorm:"type:char(26);index"`
-    CauserType  string                 `json:"causer_type" gorm:"index"`
-    CauserID    string                 `json:"causer_id" gorm:"type:char(26);index"`
-    Properties  map[string]interface{} `json:"properties" gorm:"type:jsonb"`
-    Event       string                 `json:"event" gorm:"index"`
-    BatchID     *string                `json:"batch_id,omitempty" gorm:"type:char(26);index"`
+
+    // Log information
+    LogName     string `json:"log_name" gorm:"index"`
+    Description string `json:"description" gorm:"not null"`
+
+    // Subject information (the model being acted upon)
+    SubjectType string `json:"subject_type" gorm:"index"`
+    SubjectID   string `json:"subject_id" gorm:"type:char(26);index"`
+
+    // Causer information (who performed the action)
+    CauserType string  `json:"causer_type" gorm:"index"`
+    CauserID   *string `json:"causer_id,omitempty" gorm:"type:char(26);index"`
+
+    // Additional data
+    Properties map[string]interface{} `json:"properties" gorm:"type:jsonb"`
+    Event      string                 `json:"event" gorm:"index"`
+    BatchID    *string                `json:"batch_id,omitempty" gorm:"type:char(26);index"`
 }
+
+// Helper methods for activity log
+func (al *ActivityLog) IsForSubject(subjectType, subjectID string) bool {
+    return al.SubjectType == subjectType && al.SubjectID == subjectID
+}
+
+func (al *ActivityLog) IsCausedBy(causerType, causerID string) bool {
+    if al.CauserID == nil {
+        return causerID == ""
+    }
+    return al.CauserType == causerType && *al.CauserID == causerID
+}
+
+// Common activity log constants
+const (
+    // Log names
+    LogNameDefault  = "default"
+    LogNameAuth     = "auth"
+    LogNameAdmin    = "admin"
+    LogNameSecurity = "security"
+    LogNameAPI      = "api"
+    LogNameSystem   = "system"
+
+    // Common events
+    EventCreated  = "created"
+    EventUpdated  = "updated"
+    EventDeleted  = "deleted"
+    EventRestored = "restored"
+    EventViewed   = "viewed"
+    EventLogin    = "login"
+    EventLogout   = "logout"
+)
 ```
 
 #### 2. Activity Logger Interface

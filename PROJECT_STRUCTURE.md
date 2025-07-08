@@ -37,27 +37,51 @@ The `app/` directory contains the core application components following the MVC 
   - `base_controller.go` - Base controller with common functionality
 
 ### Models (`app/models/`)
-- **Purpose**: Data models and business entities
+- **Purpose**: Data models and business entities with rich functionality
 - **Key Features**:
-  - All models embed `BaseModel` with ULID and audit fields
-  - Soft delete support
-  - GORM integration
+  - All models embed `BaseModel` with ULID and comprehensive audit fields
+  - Eloquent-style relationship management and query scopes
+  - Soft delete support with audit trail
+  - GORM integration with custom hooks and methods
   - **Key Models**:
-    - `user.go` - User entity with role-based permissions
-    - `role.go` - Role and permission system (Spatie-inspired)
-    - `activity_log.go` - Audit trail system
-    - `oauth.go` - OAuth2 authentication system
-    - `tenant.go` - Multi-tenancy support
+    - `user.go` - User entity with hierarchical role-based permissions, multi-tenant support
+    - `role.go` - Role and permission system with inheritance and wildcard support
+    - `activity_log.go` - Comprehensive audit trail with subject-causer pattern
+    - `oauth.go` - Complete OAuth2 server implementation (clients, tokens, scopes)
+    - `tenant.go` - Multi-tenancy with role-based access per tenant
+    - `session.go` - Advanced session management with device tracking and security
+    - `notification.go` - Multi-channel notification system with preferences
+    - `file.go` - File management with variants, sharing, and processing
+    - `setting.go` - Hierarchical settings system with user overrides
 
 ### Services (`app/services/`)
-- **Purpose**: Business logic layer
-- **Pattern**: Interface-based dependency injection
-- **Examples**: `user_service.go`, `auth_service.go`, `role_permission_service.go`
+- **Purpose**: Business logic layer with comprehensive functionality
+- **Pattern**: Interface-based dependency injection with base service inheritance
+- **Key Features**:
+  - All services extend `BaseService` with database, logger, and context management
+  - Transaction support for multi-step operations
+  - Comprehensive error handling and logging
+  - **Service Examples**:
+    - `user_service.go` - User management with role assignment and validation
+    - `auth_service.go` - Complete authentication with multi-tenant support
+    - `role_permission_service.go` - RBAC management with hierarchy support
+    - `session_service.go` - Session lifecycle and device management
+    - `file_service.go` - File upload, processing, and sharing
+    - `setting_service.go` - Configuration management with user overrides
+    - `notification_service.go` - Multi-channel notification delivery
 
 ### Repositories (`app/repositories/`)
-- **Purpose**: Data access layer
-- **Pattern**: Repository pattern with interfaces
-- **Features**: CRUD operations, cursor-based pagination, tenant scoping
+- **Purpose**: Data access layer with advanced query capabilities
+- **Pattern**: Repository pattern with interfaces extending `BaseRepository`
+- **Features**: 
+  - Standard CRUD operations with soft delete support
+  - Cursor-based and offset pagination with comprehensive metadata
+  - Advanced filtering, searching, and sorting capabilities
+  - Tenant-scoped data access with automatic filtering
+  - Transaction support and context management
+  - **Pagination Types**:
+    - `PaginationResult` - Traditional offset-based pagination
+    - `CursorPaginationResult` - Performance-optimized cursor pagination
 
 ### Middleware (`app/middleware/`)
 - **Purpose**: HTTP middleware for cross-cutting concerns
@@ -74,13 +98,59 @@ The `app/` directory contains the core application components following the MVC 
 
 ## CLI Commands (`cmd/`)
 
-Artisan-equivalent CLI commands for development and maintenance:
+Comprehensive Artisan-equivalent CLI commands for development and maintenance:
 
-- **Database**: `migrate.go`, `seed.go`, `db.go`
-- **Code Generation**: `make.go`, `model.go`, `factory.go`
-- **Authentication**: `auth.go`, `passport.go`
-- **Maintenance**: `cache.go`, `optimize.go`, `maintenance.go`
-- **Development**: `serve.go`, `tinker.go`
+### Database Operations
+- **Migrations**: `migrate`, `migrate:fresh`, `migrate:refresh`, `migrate:rollback`, `migrate:status`
+- **Seeding**: `db:seed`, with class-specific and environment-specific options
+- **Database Management**: `db:wipe`, `db:status`, `db:backup`, `db:restore`
+
+### Code Generation (`make:*`)
+- **Models**: `make:model` with migration and factory options
+- **Controllers**: `make:controller` with resource and API variants
+- **Services**: `make:service` with interface generation
+- **Repositories**: `make:repository` with interface patterns
+- **Middleware**: `make:middleware` with various templates
+- **Requests**: `make:request` with validation rules
+- **Events/Listeners**: `make:event`, `make:listener`
+- **Jobs**: `make:job` for background processing
+- **Notifications**: `make:notification` with multiple channels
+
+### Authentication & Authorization
+- **Auth Scaffolding**: `auth:install`, `auth:scaffold`, `auth:views`
+- **User Management**: `auth:user:create`, `auth:user:password`, `auth:user:verify`
+- **Session Management**: `auth:sessions:clear`, `auth:sessions:list`
+- **Token Management**: `auth:tokens:create`, `auth:tokens:revoke`, `auth:tokens:list`
+- **OAuth2**: `passport:install`, `passport:keys`, `passport:client:create`
+- **Sanctum**: `sanctum:install`, `sanctum:tokens:*`, `sanctum:prune-expired`
+
+### Performance & Optimization
+- **Caching**: `cache:clear`, `cache:config`, `cache:view`, `cache:route`, `cache:stats`
+- **Optimization**: `optimize`, `optimize:clear` for production performance
+- **Compilation**: `clear-compiled` for development cleanup
+
+### Development Tools
+- **Server**: `serve` with configurable host and port
+- **Interactive Shell**: `tinker` for REPL-style interaction
+- **Routes**: `route:list`, `route:cache`, `route:clear`
+- **Configuration**: `config:cache`, `config:clear`
+- **Views**: `view:cache`, `view:clear`
+
+### Maintenance & Monitoring
+- **Maintenance Mode**: `down`, `up` with custom messages and bypasses
+- **Logs**: `logs:clear`, `logs:tail`, `logs:stats`, `logs:rotate`
+- **Queues**: `queue:work`, `queue:restart`, `queue:retry`, `queue:failed`
+- **Events**: `event:generate`, `event:list`, `event:cache`, `event:test`
+- **Notifications**: `notification:send`, `notification:cleanup`, `notification:stats`
+
+### Internationalization
+- **Language**: `lang:publish`, `lang:js`, `lang:validate`, `lang:stats`
+
+### Package Management
+- **Packages**: `package:discover`, `package:list`, `package:install`, `package:publish`
+
+### API Documentation
+- **OpenAPI**: `openapi:generate`, `openapi:validate`, `openapi:serve`
 
 ## Internal Framework (`internal/`)
 
@@ -165,21 +235,25 @@ File storage organization:
 
 ### 1. ULID for All IDs
 - **Rationale**: Lexicographically sortable, URL-safe, globally unique
-- **Implementation**: Auto-generated in `BaseModel.BeforeCreate()`
-- **Benefits**: Natural ordering, better performance than UUID
+- **Implementation**: Auto-generated in `BaseModel.BeforeCreate()` using `ulid.Make().String()`
+- **Benefits**: Natural ordering, better performance than UUID, 26-character fixed length
+- **Storage**: All IDs use `char(26)` database type for optimal performance
 
-### 2. Audit Trail System
-All models include audit fields:
-- `created_at`, `created_by` - Creation tracking
-- `updated_at`, `updated_by` - Modification tracking
-- `deleted_at`, `deleted_by` - Soft deletion tracking
+### 2. Comprehensive Audit Trail System
+All models embed `BaseModel` with complete audit tracking:
+- `created_at`, `created_by` - Creation tracking with timestamp and user ID
+- `updated_at`, `updated_by` - Modification tracking with timestamp and user ID  
+- `deleted_at`, `deleted_by` - Soft deletion tracking with timestamp and user ID
+- **Additional Features**: Automatic ULID generation, Eloquent-style functionality, relationship management
 
 ### 3. Role-Based Access Control (RBAC)
-Spatie-inspired permission system:
-- Roles contain multiple permissions
-- Users can have multiple roles
-- Guard-based permission checking
-- Middleware for route protection
+Spatie-inspired permission system with advanced features:
+- **Hierarchical Roles**: Parent-child role relationships with path-based inheritance
+- **Wildcard Permissions**: Support for patterns like `users.*` and `admin.*`
+- **Guard-based System**: Multiple guards (web, api) for different contexts
+- **Direct User Permissions**: Users can have direct permissions beyond role-based ones
+- **Team/Tenant Scoping**: Role and permission assignments can be scoped to specific tenants
+- **Trait-based Implementation**: `HasRoles` trait provides permission checking utilities
 
 ### 4. Multi-Tenancy Support
 - Tenant-scoped repositories
@@ -193,12 +267,14 @@ Laravel Passport-inspired OAuth2 server:
 - Refresh token support
 - Scope-based permissions
 
-### 6. Activity Logging
-Comprehensive audit trail:
-- All model changes tracked
-- User action logging
-- Batch operation support
-- JSON property storage
+### 6. Activity Logging (Spatie-inspired)
+Comprehensive audit trail system:
+- **Subject-Causer Pattern**: Track what was changed and who changed it
+- **Flexible Property Storage**: JSONB properties for storing change details
+- **Event-based Logging**: Support for custom events (created, updated, deleted, etc.)
+- **Batch Operations**: Group related activities with batch IDs
+- **Log Namespacing**: Organize logs by categories (auth, admin, security, api)
+- **Morph Relationships**: Track activities across different model types
 
 ### 7. Cursor-Based Pagination
 - Better performance than offset pagination
