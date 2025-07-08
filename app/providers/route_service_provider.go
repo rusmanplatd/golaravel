@@ -1,11 +1,15 @@
 package providers
 
 import (
+	"github.com/gin-gonic/gin"
+
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/broadcasting"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
+	"github.com/rusman-plat-d/golaravel/routes/api"
+	"github.com/rusman-plat-d/golaravel/routes/web"
 )
 
 // RouteServiceProvider handles route registration
@@ -25,6 +29,60 @@ func (p *RouteServiceProvider) Register(app *framework.Application) error {
 // Boot registers application routes
 func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 	app.GetLogger().Info("RouteServiceProvider: Starting route registration...")
+
+	// Get router from application
+	router := app.GetRouter()
+	ginEngine := router.GetEngine()
+
+	// Get services from container
+	authService, err := p.getAuthService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get auth service", logger.ErrorField(err))
+		return err
+	}
+
+	userService, err := p.getUserService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get user service", logger.ErrorField(err))
+		return err
+	}
+
+	rolePermissionService, err := p.getRolePermissionService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get role permission service", logger.ErrorField(err))
+		return err
+	}
+
+	tenantService, err := p.getTenantService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get tenant service", logger.ErrorField(err))
+		return err
+	}
+
+	oauthService, err := p.getOAuthService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get oauth service", logger.ErrorField(err))
+		return err
+	}
+
+	// Register web authentication routes
+	app.GetLogger().Info("Registering web authentication routes...")
+	web.AuthRoutes(ginEngine, authService, userService, oauthService)
+
+	// Register API routes
+	app.GetLogger().Info("Registering API v1 routes...")
+	api.V1Routes(ginEngine, userService, rolePermissionService, tenantService, authService, oauthService)
+
+	// Register admin routes
+	app.GetLogger().Info("Registering admin routes...")
+	web.AdminRoutes(ginEngine, userService, rolePermissionService, tenantService, oauthService)
+
+	// Add a welcome route
+	ginEngine.GET("/", func(c *gin.Context) {
+		c.HTML(200, "welcome.blade.php", gin.H{
+			"title": "Welcome to GoLaravel",
+		})
+	})
 
 	app.GetLogger().Info("RouteServiceProvider: All routes registered successfully")
 	return nil
@@ -62,14 +120,6 @@ func (p *RouteServiceProvider) getRolePermissionService(app *framework.Applicati
 		return nil, err
 	}
 	return service.(services.RolePermissionServiceInterface), nil
-}
-
-func (p *RouteServiceProvider) getNotificationService(app *framework.Application) (services.NotificationServiceInterface, error) {
-	service, err := app.Make("notification.service")
-	if err != nil {
-		return nil, err
-	}
-	return service.(services.NotificationServiceInterface), nil
 }
 
 func (p *RouteServiceProvider) getOAuthService(app *framework.Application) (oauth.OAuthServiceInterface, error) {

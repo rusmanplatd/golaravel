@@ -60,6 +60,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 
 	// Register all service providers
 	app.RegisterProvider(providers.NewAppServiceProvider())
+	app.RegisterProvider(providers.NewTemplateServiceProvider()) // Add template service provider for HTML rendering
 	app.RegisterProvider(providers.NewRouteServiceProvider())
 	app.RegisterProvider(providers.NewFacadeServiceProvider())
 	app.RegisterProvider(providers.NewEventServiceProvider())

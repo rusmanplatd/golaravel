@@ -14,13 +14,17 @@ func V1Routes(router *gin.Engine,
 	userService services.UserServiceInterface,
 	rolePermissionService services.RolePermissionServiceInterface,
 	tenantService services.TenantServiceInterface,
+	authService services.AuthServiceInterface,
 	oauthService oauth.OAuthServiceInterface,
 ) {
 	// API v1 routes group
 	v1 := router.Group("/api/v1")
-	v1.Use(middleware.AuthMiddleware(oauthService))
 
 	// Initialize controllers
+	authController := api.NewAuthController(
+		authService,
+		userService,
+	)
 	userController := api.NewUserController(
 		userService,
 		rolePermissionService,
@@ -38,8 +42,55 @@ func V1Routes(router *gin.Engine,
 		userService,
 	)
 
+	// Public authentication routes (no authentication required)
+	auth := v1.Group("/auth")
+	{
+		// Registration and login
+		auth.POST("/register", authController.Register)
+		auth.POST("/login", authController.Login)
+
+		// Password reset
+		auth.POST("/forgot-password", authController.ForgotPassword)
+		auth.POST("/reset-password", authController.ResetPassword)
+
+		// Email verification
+		auth.POST("/verify-email", authController.VerifyEmail)
+		auth.POST("/resend-verification", authController.ResendVerification)
+
+		// Token refresh
+		auth.POST("/refresh", authController.RefreshToken)
+
+		// Multi-tenant authentication
+		auth.POST("/register/tenant", authController.MultiTenantRegister)
+		auth.POST("/login/tenant", authController.MultiTenantLogin)
+	}
+
+	// Protected authentication routes (authentication required)
+	authProtected := v1.Group("/auth")
+	authProtected.Use(middleware.AuthMiddleware(oauthService))
+	{
+		// Profile management
+		authProtected.GET("/profile", authController.GetProfile)
+		authProtected.PUT("/profile", authController.UpdateProfile)
+
+		// Password management
+		authProtected.POST("/change-password", authController.ChangePassword)
+
+		// Session management
+		authProtected.POST("/logout", authController.Logout)
+		authProtected.POST("/revoke-all", authController.RevokeAllTokens)
+
+		// User info
+		authProtected.GET("/me", authController.Me)
+		authProtected.GET("/check", authController.CheckAuth)
+	}
+
+	// Protected API routes (authentication required)
+	protected := v1.Group("/")
+	protected.Use(middleware.AuthMiddleware(oauthService))
+
 	// User Management API Routes
-	users := v1.Group("/users")
+	users := protected.Group("/users")
 	{
 		users.GET("", userController.Index)          // List users with pagination
 		users.POST("", userController.Store)         // Create user
@@ -69,7 +120,7 @@ func V1Routes(router *gin.Engine,
 	}
 
 	// Role Management API Routes (Admin only)
-	roles := v1.Group("/roles")
+	roles := protected.Group("/roles")
 	roles.Use(middleware.RoleMiddleware("admin"))
 	{
 		roles.GET("", roleController.Index)          // List roles with pagination
@@ -91,7 +142,7 @@ func V1Routes(router *gin.Engine,
 	}
 
 	// Permission Management API Routes (Admin only)
-	permissions := v1.Group("/permissions")
+	permissions := protected.Group("/permissions")
 	permissions.Use(middleware.RoleMiddleware("admin"))
 	{
 		permissions.GET("", permissionController.Index)          // List permissions with pagination
@@ -109,7 +160,7 @@ func V1Routes(router *gin.Engine,
 	}
 
 	// Tenant Management API Routes (Admin only)
-	tenants := v1.Group("/tenants")
+	tenants := protected.Group("/tenants")
 	tenants.Use(middleware.RoleMiddleware("admin"))
 	{
 		tenants.GET("", tenantController.Index)          // List tenants with pagination

@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.simple')
 
 @section('title', 'Welcome to GoLaravel')
 
@@ -30,21 +30,86 @@
 @endsection
 
 @section('content')
-<div class="hero-section">
-    <div class="container">
-        <h1 class="display-4 fw-bold mb-4">{{ trans('messages.welcome', ['app' => config('app.name', 'GoLaravel')]) }}</h1>
-        <p class="lead mb-4">A Laravel-inspired Go web framework that brings elegant syntax and powerful features to Go development.</p>
-        
-        @guest
-            <div class="mt-4">
-                <a href="{{ url('/register') }}" class="btn btn-light btn-lg me-3">{{ trans('auth.register') }}</a>
-                <a href="{{ url('/login') }}" class="btn btn-outline-light btn-lg">{{ trans('auth.login') }}</a>
+<div class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center">
+            <h1 class="text-4xl font-bold text-gray-900 sm:text-5xl md:text-6xl">
+                Welcome to <span class="text-indigo-600">GoLaravel</span>
+            </h1>
+            <p class="mt-3 max-w-md mx-auto text-base text-gray-500 sm:text-lg md:mt-5 md:text-xl md:max-w-3xl">
+                A Go framework inspired by Laravel's architecture, providing MVC pattern, routing, middleware, ORM-like functionality, and CLI tools.
+            </p>
+            <div class="mt-5 max-w-md mx-auto sm:flex sm:justify-center md:mt-8">
+                <div class="rounded-md shadow">
+                    <a href="/auth/login" class="w-full flex items-center justify-center px-8 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 md:py-4 md:text-lg md:px-10">
+                        Get Started
+                    </a>
+                </div>
+                <div class="mt-3 rounded-md shadow sm:mt-0 sm:ml-3">
+                    <a href="/auth/register" class="w-full flex items-center justify-center px-8 py-3 border border-transparent text-base font-medium rounded-md text-indigo-600 bg-white hover:bg-gray-50 md:py-4 md:text-lg md:px-10">
+                        Register
+                    </a>
+                </div>
             </div>
-        @else
-            <div class="mt-4">
-                <a href="{{ url('/dashboard') }}" class="btn btn-light btn-lg">{{ trans('navigation.dashboard') }}</a>
+        </div>
+
+        <div class="mt-20">
+            <div class="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="pt-6">
+                    <div class="flow-root bg-white rounded-lg px-6 pb-8">
+                        <div class="-mt-6">
+                            <div>
+                                <span class="inline-flex items-center justify-center p-3 bg-indigo-500 rounded-md shadow-lg">
+                                    <svg class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                    </svg>
+                                </span>
+                            </div>
+                            <h3 class="mt-8 text-lg font-medium text-gray-900 tracking-tight">Fast & Efficient</h3>
+                            <p class="mt-5 text-base text-gray-500">
+                                Built with Go's performance in mind, providing lightning-fast response times and efficient resource usage.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-6">
+                    <div class="flow-root bg-white rounded-lg px-6 pb-8">
+                        <div class="-mt-6">
+                            <div>
+                                <span class="inline-flex items-center justify-center p-3 bg-indigo-500 rounded-md shadow-lg">
+                                    <svg class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                    </svg>
+                                </span>
+                            </div>
+                            <h3 class="mt-8 text-lg font-medium text-gray-900 tracking-tight">Laravel-like Architecture</h3>
+                            <p class="mt-5 text-base text-gray-500">
+                                Familiar MVC pattern with controllers, models, middleware, and services that Laravel developers will recognize.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-6">
+                    <div class="flow-root bg-white rounded-lg px-6 pb-8">
+                        <div class="-mt-6">
+                            <div>
+                                <span class="inline-flex items-center justify-center p-3 bg-indigo-500 rounded-md shadow-lg">
+                                    <svg class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                    </svg>
+                                </span>
+                            </div>
+                            <h3 class="mt-8 text-lg font-medium text-gray-900 tracking-tight">Secure by Default</h3>
+                            <p class="mt-5 text-base text-gray-500">
+                                Built-in authentication, authorization, CSRF protection, and OAuth2 support to keep your application secure.
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </div>
-        @endguest
+        </div>
     </div>
 </div>
 
