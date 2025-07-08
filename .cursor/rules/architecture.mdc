@@ -344,6 +344,10 @@ type OAuthRefreshToken struct {
 - Keep first line under 50 characters
 - Provide detailed description when needed 
 
+## Development
+
+- when you need to kill running server use command: `lsof -i :8080` and `kill $pid`
+
 DB_CONNECTION=postgres
 DB_HOST=localhost
 DB_PORT=5432

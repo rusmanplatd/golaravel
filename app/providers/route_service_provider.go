@@ -12,7 +12,6 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
 	"github.com/rusman-plat-d/golaravel/internal/storage"
 	"github.com/rusman-plat-d/golaravel/routes/api"
-	"github.com/rusman-plat-d/golaravel/routes/web"
 )
 
 // RouteServiceProvider handles route registration
@@ -86,17 +85,9 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 		return err
 	}
 
-	// Register web authentication routes
-	app.GetLogger().Info("Registering web authentication routes...")
-	web.AuthRoutes(ginEngine, authService, userService, oauthService)
-
 	// Register API routes
 	app.GetLogger().Info("Registering API v1 routes...")
 	api.V1Routes(ginEngine, userService, rolePermissionService, tenantService, authService, notificationService, oauthService, activityLogService, storageService)
-
-	// Register admin routes
-	app.GetLogger().Info("Registering admin routes...")
-	web.AdminRoutes(ginEngine, userService, rolePermissionService, tenantService, oauthService)
 
 	// Add OAuth2 discovery and well-known endpoints
 	app.GetLogger().Info("Registering OAuth2 discovery endpoints...")
