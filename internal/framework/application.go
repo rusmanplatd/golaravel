@@ -146,6 +146,10 @@ func (app *Application) Boot() error {
 	app.httpKernel = NewHTTPKernel(app)
 	app.consoleKernel = NewConsoleKernel(app)
 
+	// Initialize Laravel-style Route facade
+	routeRegistrar := NewRouteRegistrar(app.router, app.httpKernel)
+	InitializeRouteFacade(routeRegistrar)
+
 	// Register core service providers automatically
 	if err := app.registerCoreProviders(); err != nil {
 		return fmt.Errorf("failed to register core providers: %w", err)

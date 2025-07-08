@@ -1,10 +1,16 @@
 package container
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 	"sync"
+)
+
+// Common errors
+var (
+	ErrServiceNotFound = errors.New("service not found")
 )
 
 // Container manages dependency injection for the application
