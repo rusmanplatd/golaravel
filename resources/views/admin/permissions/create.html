@@ -48,7 +48,7 @@
                 </div>
                 <div class="card-body">
                     <form method="POST" action="/admin/permissions">
-                        <input type="hidden" name="_token" value="{{.csrf_token}}">
+                        {{csrf_field}}
 
                         <div class="form-group">
                             <label for="name">Permission Name <span class="text-danger">*</span></label>

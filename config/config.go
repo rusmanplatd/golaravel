@@ -249,13 +249,21 @@ type ViewConfig struct {
 
 // SecurityConfig holds security configuration
 type SecurityConfig struct {
-	CSRFTokenLength int      `mapstructure:"csrf_token_length"`
-	CSRFCookieName  string   `mapstructure:"csrf_cookie_name"`
-	CSRFHeaderName  string   `mapstructure:"csrf_header_name"`
-	TrustedProxies  []string `mapstructure:"trusted_proxies"`
-	TrustedHosts    []string `mapstructure:"trusted_hosts"`
-	ForceHTTPS      bool     `mapstructure:"force_https"`
-	HSTSMaxAge      int      `mapstructure:"hsts_max_age"`
+	CSRFTokenLength    int      `mapstructure:"csrf_token_length"`
+	CSRFCookieName     string   `mapstructure:"csrf_cookie_name"`
+	CSRFHeaderName     string   `mapstructure:"csrf_header_name"`
+	CSRFTokenLookup    string   `mapstructure:"csrf_token_lookup"`
+	CSRFCookiePath     string   `mapstructure:"csrf_cookie_path"`
+	CSRFCookieDomain   string   `mapstructure:"csrf_cookie_domain"`
+	CSRFCookieSecure   bool     `mapstructure:"csrf_cookie_secure"`
+	CSRFCookieHTTPOnly bool     `mapstructure:"csrf_cookie_http_only"`
+	CSRFCookieSameSite string   `mapstructure:"csrf_cookie_same_site"`
+	CSRFCookieMaxAge   int      `mapstructure:"csrf_cookie_max_age"`
+	CSRFErrorHandler   string   `mapstructure:"csrf_error_handler"`
+	TrustedProxies     []string `mapstructure:"trusted_proxies"`
+	TrustedHosts       []string `mapstructure:"trusted_hosts"`
+	ForceHTTPS         bool     `mapstructure:"force_https"`
+	HSTSMaxAge         int      `mapstructure:"hsts_max_age"`
 }
 
 // LoadConfig loads configuration from environment variables and .env file
@@ -549,9 +557,17 @@ func (cm *ConfigManager) setDefaults() {
 	cm.viper.SetDefault("view.extension", ".html")
 
 	// Security defaults
-	cm.viper.SetDefault("security.csrf_token_length", 40)
-	cm.viper.SetDefault("security.csrf_cookie_name", "XSRF-TOKEN")
-	cm.viper.SetDefault("security.csrf_header_name", "X-CSRF-TOKEN")
+	cm.viper.SetDefault("security.csrf_token_length", 32)
+	cm.viper.SetDefault("security.csrf_cookie_name", "csrf_token")
+	cm.viper.SetDefault("security.csrf_header_name", "X-CSRF-Token")
+	cm.viper.SetDefault("security.csrf_token_lookup", "header:X-CSRF-Token,form:_token")
+	cm.viper.SetDefault("security.csrf_cookie_path", "/")
+	cm.viper.SetDefault("security.csrf_cookie_domain", "")
+	cm.viper.SetDefault("security.csrf_cookie_secure", false)
+	cm.viper.SetDefault("security.csrf_cookie_http_only", true)
+	cm.viper.SetDefault("security.csrf_cookie_same_site", "lax")
+	cm.viper.SetDefault("security.csrf_cookie_max_age", 0)
+	cm.viper.SetDefault("security.csrf_error_handler", "default")
 	cm.viper.SetDefault("security.trusted_proxies", []string{})
 	cm.viper.SetDefault("security.trusted_hosts", []string{})
 	cm.viper.SetDefault("security.force_https", false)

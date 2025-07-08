@@ -17,6 +17,9 @@
     <!-- Admin CSS -->
     <link rel="stylesheet" href="/css/admin.css">
     
+    <!-- CSRF Token -->
+    {{csrf_meta}}
+    
     <style>
         body { font-family: 'Inter', sans-serif; }
         .sidebar-link:hover {
@@ -121,6 +124,7 @@
                         Profile
                     </a>
                     <form method="POST" action="/auth/logout" class="block">
+                        {{csrf_field}}
                         <button type="submit" class="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-md">
                             <i class="fas fa-sign-out-alt mr-2"></i>
                             Logout

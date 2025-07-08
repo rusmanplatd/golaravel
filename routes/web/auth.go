@@ -33,14 +33,7 @@ func AuthRoutes(router *gin.Engine,
 		middleware.WebFlashMiddleware(),
 		middleware.WebOldInputMiddleware(),
 		middleware.WebValidationErrorsMiddleware(),
-		middleware.CSRFMiddleware(middleware.CSRFConfig{
-			TokenLookup: "form:_token,header:X-CSRF-TOKEN",
-			ContextKey:  "csrf_token",
-			Skipper: func(c *gin.Context) bool {
-				// Skip CSRF for GET requests to auth forms
-				return c.Request.Method == "GET"
-			},
-		}),
+		middleware.CreateCSRFMiddleware(middleware.CSRFProtectionBasic),
 	}
 
 	// Public authentication routes (no authentication required, but use guest middleware)

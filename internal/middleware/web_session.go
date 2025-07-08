@@ -168,10 +168,7 @@ func CreateWebMiddlewareGroup(config *WebSessionConfig) []gin.HandlerFunc {
 		WebFlashMiddleware(),
 		WebOldInputMiddleware(),
 		WebValidationErrorsMiddleware(),
-		CSRFMiddleware(CSRFConfig{
-			TokenLookup: "form:_token,header:X-CSRF-TOKEN",
-			ContextKey:  "csrf_token",
-		}),
+		CreateCSRFMiddleware(CSRFProtectionBasic),
 	}
 }
 

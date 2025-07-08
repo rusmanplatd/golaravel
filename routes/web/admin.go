@@ -31,14 +31,7 @@ func AdminRoutes(router *gin.Engine,
 		middleware.WebFlashMiddleware(),
 		middleware.WebOldInputMiddleware(),
 		middleware.WebValidationErrorsMiddleware(),
-		middleware.CSRFMiddleware(middleware.CSRFConfig{
-			TokenLookup: "form:_token,header:X-CSRF-TOKEN",
-			ContextKey:  "csrf_token",
-			Skipper: func(c *gin.Context) bool {
-				// Skip CSRF for GET requests
-				return c.Request.Method == "GET"
-			},
-		}),
+		middleware.CreateCSRFMiddleware(middleware.CSRFProtectionBasic),
 	}
 
 	// Admin routes group with authentication and admin middleware

@@ -209,10 +209,22 @@ func (p *TemplateServiceProvider) addAppTemplateFunctions(app *framework.Applica
 		return true
 	})
 
-	// Add CSRF token function
+	// Add CSRF token function - this will be overridden by context data
 	engine.AddFunction("csrf_token", func() string {
-		// This would generate/return CSRF token
+		// This will be overridden by template context data
 		return ""
+	})
+
+	// Add CSRF field function (Laravel-style helper)
+	engine.AddFunction("csrf_field", func() string {
+		// This will be overridden by template context data
+		return `<input type="hidden" name="_token" value="">`
+	})
+
+	// Add CSRF meta function for AJAX requests
+	engine.AddFunction("csrf_meta", func() string {
+		// This will be overridden by template context data
+		return `<meta name="csrf-token" content="">`
 	})
 
 	// Add session functions

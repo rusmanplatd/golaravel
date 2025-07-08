@@ -386,7 +386,7 @@ function duplicatePermission() {
         const csrfInput = document.createElement('input');
         csrfInput.type = 'hidden';
         csrfInput.name = '_token';
-        csrfInput.value = '{{.csrf_token}}';
+        csrfInput.value = '{{csrf_token}}';
         form.appendChild(csrfInput);
         
         const nameInput = document.createElement('input');
@@ -410,7 +410,7 @@ function revokeFromAllRoles() {
         const csrfInput = document.createElement('input');
         csrfInput.type = 'hidden';
         csrfInput.name = '_token';
-        csrfInput.value = '{{.csrf_token}}';
+        csrfInput.value = '{{csrf_token}}';
         form.appendChild(csrfInput);
         
         document.body.appendChild(form);
@@ -428,7 +428,7 @@ function deletePermission() {
         const csrfInput = document.createElement('input');
         csrfInput.type = 'hidden';
         csrfInput.name = '_token';
-        csrfInput.value = '{{.csrf_token}}';
+        csrfInput.value = '{{csrf_token}}';
         form.appendChild(csrfInput);
         
         const methodInput = document.createElement('input');

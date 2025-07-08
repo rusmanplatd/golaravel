@@ -49,7 +49,7 @@
                 <div class="card-body">
                     <form method="POST" action="/admin/roles/{{.role.ID}}">
                         <input type="hidden" name="_method" value="PUT">
-                        <input type="hidden" name="_token" value="{{.csrf_token}}">
+                        {{csrf_field}}
 
                         <div class="form-group">
                             <label for="name">Role Name <span class="text-danger">*</span></label>
@@ -108,7 +108,7 @@
                 </div>
                 <div class="card-body">
                     <form method="POST" action="/admin/roles/{{.role.ID}}/permissions">
-                        <input type="hidden" name="_token" value="{{.csrf_token}}">
+                        {{csrf_field}}
                         
                         <div class="form-group">
                             <label>Available Permissions</label>

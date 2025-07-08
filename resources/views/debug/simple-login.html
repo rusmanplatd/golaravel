@@ -18,7 +18,7 @@
     <div class="form-container">
         <h2>{{.title}}</h2>
         <form method="POST" action="/auth/login">
-            <input type="hidden" name="_token" value="{{.csrf_token}}">
+            {{csrf_field}}
             
             <div class="form-group">
                 <label for="email">Email Address</label>

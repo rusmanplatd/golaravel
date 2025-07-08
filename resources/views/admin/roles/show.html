@@ -231,7 +231,7 @@
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
                 <form method="POST" action="/admin/roles/{{.role.ID}}" class="d-inline">
                     <input type="hidden" name="_method" value="DELETE">
-                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    {{csrf_field}}
                     <button type="submit" class="btn btn-danger">
                         <i class="fas fa-trash"></i> Delete Role
                     </button>

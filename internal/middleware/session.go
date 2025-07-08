@@ -225,10 +225,7 @@ func WebMiddlewareGroup(config *SessionConfig) []gin.HandlerFunc {
 		SessionFlashMiddleware(),
 		OldInputMiddleware(),
 		ValidationErrorsMiddleware(),
-		CSRFMiddleware(CSRFConfig{
-			TokenLookup: "form:_token,header:X-CSRF-TOKEN",
-			ContextKey:  "csrf_token",
-		}),
+		CreateCSRFMiddleware(CSRFProtectionBasic),
 	}
 }
 

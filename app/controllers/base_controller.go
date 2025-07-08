@@ -592,9 +592,16 @@ func (bc *BaseController) TemplateData(ctx *gin.Context, data ...gin.H) gin.H {
 		}
 	}
 
-	// Add CSRF token
+	// Add CSRF token and helpers
 	if token := GetCSRFToken(ctx); token != "" {
 		templateData["csrf_token"] = token
+		templateData["csrf_field"] = `<input type="hidden" name="_token" value="` + token + `">`
+		templateData["csrf_meta"] = `<meta name="csrf-token" content="` + token + `">`
+	} else {
+		// Provide empty defaults if no token available
+		templateData["csrf_token"] = ""
+		templateData["csrf_field"] = `<input type="hidden" name="_token" value="">`
+		templateData["csrf_meta"] = `<meta name="csrf-token" content="">`
 	}
 
 	// Add flash messages from context (set by middleware)
@@ -648,15 +655,24 @@ func (bc *BaseController) RenderTemplate(ctx *gin.Context, templateName string, 
 
 // GetCSRFToken gets CSRF token from context (helper method)
 func GetCSRFToken(ctx *gin.Context) string {
+	// Try the standard context key first
+	if token, exists := ctx.Get("csrf_token"); exists {
+		if tokenStr, ok := token.(string); ok {
+			return tokenStr
+		}
+	}
+	// Try legacy key for backward compatibility
 	if token, exists := ctx.Get("csrf"); exists {
 		if tokenStr, ok := token.(string); ok {
 			return tokenStr
 		}
 	}
-	// Also try to get from csrf_token context key
-	if token, exists := ctx.Get("csrf_token"); exists {
-		if tokenStr, ok := token.(string); ok {
-			return tokenStr
+	// Try to get from session directly
+	if sess := sessions.Default(ctx); sess != nil {
+		if token := sess.Get("_token"); token != nil {
+			if tokenStr, ok := token.(string); ok {
+				return tokenStr
+			}
 		}
 	}
 	return ""

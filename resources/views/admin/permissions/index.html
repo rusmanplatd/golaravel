@@ -411,7 +411,7 @@
                     Cancel
                 </button>
                 <form id="delete-form" method="POST" class="inline">
-                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    {{csrf_field}}
                     <input type="hidden" name="_method" value="DELETE">
                     <button type="submit" 
                             class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700">
