@@ -408,7 +408,8 @@ func displayCommandsTable(namespaces []CommandNamespace, config ListConfig, verb
 
 	fmt.Printf("🚀 \033[36mGoLaravel\033[0m \033[90m%s\033[0m\n\n", rootCmd.Version)
 	fmt.Println("\033[33mUSAGE:\033[0m")
-	fmt.Println("  command [options] [arguments]\n")
+	fmt.Println("  command [options] [arguments]")
+	fmt.Println()
 
 	fmt.Println("\033[33mAVAILABLE COMMANDS:\033[0m")
 

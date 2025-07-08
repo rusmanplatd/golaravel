@@ -55,16 +55,19 @@ func displayGeneralHelpText(verbose bool) error {
 	fmt.Println("\033[33mDESCRIPTION:\033[0m")
 	fmt.Println("  GoLaravel is a Go web framework inspired by Laravel's elegant architecture.")
 	fmt.Println("  It provides familiar patterns for developers coming from PHP/Laravel while")
-	fmt.Println("  leveraging Go's performance and type safety.\n")
+	fmt.Println("  leveraging Go's performance and type safety.")
+	fmt.Println()
 
 	fmt.Println("\033[33mUSAGE:\033[0m")
-	fmt.Println("  golaravel [command] [options] [arguments]\n")
+	fmt.Println("  golaravel [command] [options] [arguments]")
+	fmt.Println()
 
 	fmt.Println("\033[33mGLOBAL OPTIONS:\033[0m")
 	fmt.Println("  -v, --verbose     Enable verbose output")
 	fmt.Println("  -e, --env string  Environment file to load")
 	fmt.Println("  -h, --help        Show help information")
-	fmt.Println("      --version     Show version information\n")
+	fmt.Println("      --version     Show version information")
+	fmt.Println()
 
 	fmt.Println("\033[33mCOMMON COMMANDS:\033[0m")
 	commonCommands := []struct {

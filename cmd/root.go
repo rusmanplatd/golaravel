@@ -57,6 +57,7 @@ func init() {
 	rootCmd.AddCommand(clearCompiledCmd)
 	rootCmd.AddCommand(listCmd)
 	rootCmd.AddCommand(helpCmd)
+	rootCmd.AddCommand(openapiCmd)
 }
 
 // getVerbose returns whether verbose mode is enabled

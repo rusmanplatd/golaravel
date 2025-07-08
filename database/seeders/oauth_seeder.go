@@ -207,7 +207,7 @@ func (os *OAuthSeeder) createSampleTokens(db *gorm.DB, clients []models.OAuthCli
 		token.UpdatedBy = adminUser.ID
 
 		if err := db.Create(&token).Error; err != nil {
-			return fmt.Errorf("failed to create access token %s: %w", token.Name, err)
+			return fmt.Errorf("failed to create access token %s: %w", *token.Name, err)
 		}
 
 		// Create refresh token for the access token
@@ -221,7 +221,7 @@ func (os *OAuthSeeder) createSampleTokens(db *gorm.DB, clients []models.OAuthCli
 		refreshToken.UpdatedBy = adminUser.ID
 
 		if err := db.Create(&refreshToken).Error; err != nil {
-			return fmt.Errorf("failed to create refresh token for %s: %w", token.Name, err)
+			return fmt.Errorf("failed to create refresh token for %s: %w", *token.Name, err)
 		}
 
 		os.logger.Info("OAuth token created successfully", logger.String("name", *token.Name))

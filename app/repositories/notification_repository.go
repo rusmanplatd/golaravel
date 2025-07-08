@@ -787,7 +787,7 @@ func (r *NotificationRepository) MarkAsFailed(notificationID string, channel str
 	}
 
 	// Create a dummy error for the MarkAsFailed method
-	err := fmt.Errorf(reason)
+	err := fmt.Errorf("%s", reason)
 	delivery.MarkAsFailed(err)
 
 	return db.Save(&delivery).Error
