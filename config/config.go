@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/viper"
@@ -12,13 +13,46 @@ import (
 type ConfigManager struct {
 	config *Config
 	viper  *viper.Viper
+	cache  ConfigCache
+	mu     sync.RWMutex
+}
+
+// ConfigCache interface for configuration caching
+type ConfigCache interface {
+	Get(key string) (interface{}, bool)
+	Set(key string, value interface{}, ttl time.Duration)
+	Delete(key string)
+	Clear()
+	Has(key string) bool
+}
+
+// MemoryConfigCache provides in-memory configuration caching
+type MemoryConfigCache struct {
+	items map[string]*cacheItem
+	mu    sync.RWMutex
+}
+
+type cacheItem struct {
+	value     interface{}
+	expiresAt time.Time
 }
 
 // NewConfigManager creates a new configuration manager
 func NewConfigManager() *ConfigManager {
 	return &ConfigManager{
 		viper: viper.New(),
+		cache: NewMemoryConfigCache(),
 	}
+}
+
+// NewMemoryConfigCache creates a new memory configuration cache
+func NewMemoryConfigCache() *MemoryConfigCache {
+	cache := &MemoryConfigCache{
+		items: make(map[string]*cacheItem),
+	}
+	// Start cleanup goroutine
+	go cache.cleanup()
+	return cache
 }
 
 // Config holds all configuration for the application
@@ -305,8 +339,11 @@ func (cm *ConfigManager) Load() (*Config, error) {
 	return config, nil
 }
 
-// Get retrieves a configuration value using dot notation
+// Get retrieves a configuration value using dot notation with caching
 func (cm *ConfigManager) Get(key string, defaultValue ...interface{}) interface{} {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	if cm.viper == nil {
 		if len(defaultValue) > 0 {
 			return defaultValue[0]
@@ -314,15 +351,29 @@ func (cm *ConfigManager) Get(key string, defaultValue ...interface{}) interface{
 		return nil
 	}
 
+	// Check cache first
+	if cm.cache != nil {
+		if value, exists := cm.cache.Get(key); exists {
+			return value
+		}
+	}
+
+	// Get from viper
+	var value interface{}
 	if cm.viper.IsSet(key) {
-		return cm.viper.Get(key)
+		value = cm.viper.Get(key)
+	} else if len(defaultValue) > 0 {
+		value = defaultValue[0]
+	} else {
+		return nil
 	}
 
-	if len(defaultValue) > 0 {
-		return defaultValue[0]
+	// Cache the value
+	if cm.cache != nil && value != nil {
+		cm.cache.Set(key, value, 0) // Use default TTL
 	}
 
-	return nil
+	return value
 }
 
 // GetString retrieves a string configuration value
@@ -771,4 +822,76 @@ func (c *Config) GetMailAddr() string {
 // GetAppAddr returns the application address
 func (c *Config) GetAppAddr() string {
 	return fmt.Sprintf(":%s", c.App.Port)
+}
+
+// MemoryConfigCache implementation
+
+// Get retrieves a value from cache
+func (mcc *MemoryConfigCache) Get(key string) (interface{}, bool) {
+	mcc.mu.RLock()
+	defer mcc.mu.RUnlock()
+
+	item, exists := mcc.items[key]
+	if !exists {
+		return nil, false
+	}
+
+	if time.Now().After(item.expiresAt) {
+		delete(mcc.items, key)
+		return nil, false
+	}
+
+	return item.value, true
+}
+
+// Set stores a value in cache with TTL
+func (mcc *MemoryConfigCache) Set(key string, value interface{}, ttl time.Duration) {
+	mcc.mu.Lock()
+	defer mcc.mu.Unlock()
+
+	if ttl == 0 {
+		ttl = time.Hour // Default TTL
+	}
+
+	mcc.items[key] = &cacheItem{
+		value:     value,
+		expiresAt: time.Now().Add(ttl),
+	}
+}
+
+// Delete removes a value from cache
+func (mcc *MemoryConfigCache) Delete(key string) {
+	mcc.mu.Lock()
+	defer mcc.mu.Unlock()
+	delete(mcc.items, key)
+}
+
+// Clear removes all values from cache
+func (mcc *MemoryConfigCache) Clear() {
+	mcc.mu.Lock()
+	defer mcc.mu.Unlock()
+	mcc.items = make(map[string]*cacheItem)
+}
+
+// Has checks if a key exists in cache
+func (mcc *MemoryConfigCache) Has(key string) bool {
+	_, exists := mcc.Get(key)
+	return exists
+}
+
+// cleanup removes expired items from cache
+func (mcc *MemoryConfigCache) cleanup() {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+
+	for range ticker.C {
+		mcc.mu.Lock()
+		now := time.Now()
+		for key, item := range mcc.items {
+			if now.After(item.expiresAt) {
+				delete(mcc.items, key)
+			}
+		}
+		mcc.mu.Unlock()
+	}
 }

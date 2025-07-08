@@ -21,6 +21,12 @@ type Container struct {
 	aliases            map[string]string
 	contextualBindings map[string]map[string]interface{}
 	resolving          map[string]bool
+	methodBindings     map[string]interface{}
+	extenders          map[string][]func(interface{}) interface{}
+	rebindCallbacks    map[string][]func()
+	beforeCallbacks    map[string][]func()
+	afterCallbacks     map[string][]func(interface{})
+	globalExtenders    []func(string, interface{}) interface{}
 	mu                 sync.RWMutex
 }
 
@@ -47,6 +53,12 @@ func NewContainer() *Container {
 		aliases:            make(map[string]string),
 		contextualBindings: make(map[string]map[string]interface{}),
 		resolving:          make(map[string]bool),
+		methodBindings:     make(map[string]interface{}),
+		extenders:          make(map[string][]func(interface{}) interface{}),
+		rebindCallbacks:    make(map[string][]func()),
+		beforeCallbacks:    make(map[string][]func()),
+		afterCallbacks:     make(map[string][]func(interface{})),
+		globalExtenders:    make([]func(string, interface{}) interface{}, 0),
 	}
 }
 
@@ -176,7 +188,7 @@ func (cb *ContextualBindingBuilder) GiveTagged(tag string) {
 	})
 }
 
-// Make resolves a service from the container with enhanced Laravel-like features
+// Make resolves a service from the container with Laravel-like features
 func (c *Container) Make(abstract string) (interface{}, error) {
 	return c.MakeWith(abstract, nil)
 }
@@ -187,6 +199,9 @@ func (c *Container) MakeWith(abstract string, parameters map[string]interface{})
 	if alias, exists := c.aliases[abstract]; exists {
 		abstract = alias
 	}
+
+	// Run before callbacks
+	c.runBeforeCallbacks(abstract)
 
 	// Check for circular dependencies
 	c.mu.Lock()
@@ -207,6 +222,10 @@ func (c *Container) MakeWith(abstract string, parameters map[string]interface{})
 	c.mu.RLock()
 	if instance, exists := c.instances[abstract]; exists {
 		c.mu.RUnlock()
+		// Apply extenders and callbacks even for existing instances
+		instance = c.applyExtenders(abstract, instance)
+		instance = c.applyGlobalExtenders(abstract, instance)
+		c.runAfterCallbacks(abstract, instance)
 		return instance, nil
 	}
 	c.mu.RUnlock()
@@ -217,6 +236,10 @@ func (c *Container) MakeWith(abstract string, parameters map[string]interface{})
 	if exists && binding.singleton {
 		if instance, exists := c.singletons[abstract]; exists {
 			c.mu.RUnlock()
+			// Apply extenders and callbacks even for singletons
+			instance = c.applyExtenders(abstract, instance)
+			instance = c.applyGlobalExtenders(abstract, instance)
+			c.runAfterCallbacks(abstract, instance)
 			return instance, nil
 		}
 	}
@@ -225,6 +248,10 @@ func (c *Container) MakeWith(abstract string, parameters map[string]interface{})
 	// Try to auto-resolve if not bound
 	if !exists {
 		if instance, err := c.autoResolve(abstract, parameters); err == nil {
+			// Apply extenders and callbacks for auto-resolved instances
+			instance = c.applyExtenders(abstract, instance)
+			instance = c.applyGlobalExtenders(abstract, instance)
+			c.runAfterCallbacks(abstract, instance)
 			return instance, nil
 		}
 		return nil, fmt.Errorf("service %s not found in container", abstract)
@@ -236,12 +263,19 @@ func (c *Container) MakeWith(abstract string, parameters map[string]interface{})
 		return nil, fmt.Errorf("failed to create instance for %s: %w", abstract, err)
 	}
 
+	// Apply extenders
+	instance = c.applyExtenders(abstract, instance)
+	instance = c.applyGlobalExtenders(abstract, instance)
+
 	// Store singleton instance
 	if binding.singleton {
 		c.mu.Lock()
 		c.singletons[abstract] = instance
 		c.mu.Unlock()
 	}
+
+	// Run after callbacks
+	c.runAfterCallbacks(abstract, instance)
 
 	return instance, nil
 }
@@ -611,9 +645,161 @@ func (c *Container) Extend(abstract string, extender func(interface{}) interface
 func (c *Container) Rebind(abstract string, factory interface{}) {
 	c.Forget(abstract)
 	c.Bind(abstract, factory)
+	c.runRebindCallbacks(abstract)
 }
 
 // Wrap wraps a service with additional functionality
 func (c *Container) Wrap(abstract string, wrapper func(interface{}) interface{}) {
 	c.Extend(abstract, wrapper)
+}
+
+// BindMethod binds a method to the container
+func (c *Container) BindMethod(method string, callback interface{}) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.methodBindings[method] = callback
+}
+
+// CallMethod calls a bound method
+func (c *Container) CallMethod(method string, parameters ...interface{}) ([]interface{}, error) {
+	c.mu.RLock()
+	callback, exists := c.methodBindings[method]
+	c.mu.RUnlock()
+
+	if !exists {
+		return nil, fmt.Errorf("method %s not bound", method)
+	}
+
+	return c.callFunction(callback, parameters...)
+}
+
+// ExtendService extends a service with additional functionality
+func (c *Container) ExtendService(abstract string, extender func(interface{}) interface{}) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.extenders[abstract] == nil {
+		c.extenders[abstract] = make([]func(interface{}) interface{}, 0)
+	}
+	c.extenders[abstract] = append(c.extenders[abstract], extender)
+}
+
+// AddGlobalExtender adds a global extender that applies to all services
+func (c *Container) AddGlobalExtender(extender func(string, interface{}) interface{}) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.globalExtenders = append(c.globalExtenders, extender)
+}
+
+// BeforeResolving adds a callback to run before resolving a service
+func (c *Container) BeforeResolving(abstract string, callback func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.beforeCallbacks[abstract] == nil {
+		c.beforeCallbacks[abstract] = make([]func(), 0)
+	}
+	c.beforeCallbacks[abstract] = append(c.beforeCallbacks[abstract], callback)
+}
+
+// AfterResolving adds a callback to run after resolving a service
+func (c *Container) AfterResolving(abstract string, callback func(interface{})) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.afterCallbacks[abstract] == nil {
+		c.afterCallbacks[abstract] = make([]func(interface{}), 0)
+	}
+	c.afterCallbacks[abstract] = append(c.afterCallbacks[abstract], callback)
+}
+
+// Rebinding adds a callback to run when a service is rebound
+func (c *Container) Rebinding(abstract string, callback func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.rebindCallbacks[abstract] == nil {
+		c.rebindCallbacks[abstract] = make([]func(), 0)
+	}
+	c.rebindCallbacks[abstract] = append(c.rebindCallbacks[abstract], callback)
+}
+
+// Helper methods for container functionality
+
+func (c *Container) runBeforeCallbacks(abstract string) {
+	c.mu.RLock()
+	callbacks := c.beforeCallbacks[abstract]
+	c.mu.RUnlock()
+
+	for _, callback := range callbacks {
+		callback()
+	}
+}
+
+func (c *Container) runAfterCallbacks(abstract string, instance interface{}) {
+	c.mu.RLock()
+	callbacks := c.afterCallbacks[abstract]
+	c.mu.RUnlock()
+
+	for _, callback := range callbacks {
+		callback(instance)
+	}
+}
+
+func (c *Container) runRebindCallbacks(abstract string) {
+	c.mu.RLock()
+	callbacks := c.rebindCallbacks[abstract]
+	c.mu.RUnlock()
+
+	for _, callback := range callbacks {
+		callback()
+	}
+}
+
+func (c *Container) applyExtenders(abstract string, instance interface{}) interface{} {
+	c.mu.RLock()
+	extenders := c.extenders[abstract]
+	c.mu.RUnlock()
+
+	for _, extender := range extenders {
+		instance = extender(instance)
+	}
+	return instance
+}
+
+func (c *Container) applyGlobalExtenders(abstract string, instance interface{}) interface{} {
+	c.mu.RLock()
+	globalExtenders := c.globalExtenders
+	c.mu.RUnlock()
+
+	for _, extender := range globalExtenders {
+		instance = extender(abstract, instance)
+	}
+	return instance
+}
+
+func (c *Container) callFunction(fn interface{}, parameters ...interface{}) ([]interface{}, error) {
+	fnValue := reflect.ValueOf(fn)
+	fnType := fnValue.Type()
+
+	if fnType.Kind() != reflect.Func {
+		return nil, fmt.Errorf("provided value is not a function")
+	}
+
+	// Prepare arguments
+	args := make([]reflect.Value, len(parameters))
+	for i, param := range parameters {
+		args[i] = reflect.ValueOf(param)
+	}
+
+	// Call function
+	results := fnValue.Call(args)
+
+	// Convert results to interface slice
+	resultInterfaces := make([]interface{}, len(results))
+	for i, result := range results {
+		resultInterfaces[i] = result.Interface()
+	}
+
+	return resultInterfaces, nil
 }

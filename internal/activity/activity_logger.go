@@ -496,6 +496,10 @@ func (s *ActivityLogService) Export(format string, filters map[string]interface{
 		var csv strings.Builder
 		csv.WriteString("ID,Log Name,Description,Event,Subject Type,Subject ID,Causer Type,Causer ID,Created At\n")
 		for _, activity := range activities {
+			causerID := ""
+			if activity.CauserID != nil {
+				causerID = *activity.CauserID
+			}
 			csv.WriteString(fmt.Sprintf("%s,%s,%s,%s,%s,%s,%s,%s,%s\n",
 				activity.ID,
 				activity.LogName,
@@ -504,7 +508,7 @@ func (s *ActivityLogService) Export(format string, filters map[string]interface{
 				activity.SubjectType,
 				activity.SubjectID,
 				activity.CauserType,
-				activity.CauserID,
+				causerID,
 				activity.CreatedAt.Format("2006-01-02 15:04:05"),
 			))
 		}

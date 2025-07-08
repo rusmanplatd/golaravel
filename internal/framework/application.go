@@ -12,6 +12,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/router"
+	"github.com/rusman-plat-d/golaravel/internal/validation"
 )
 
 // Application represents the main application
@@ -149,6 +150,9 @@ func (app *Application) Boot() error {
 	// Initialize Laravel-style Route facade
 	routeRegistrar := NewRouteRegistrar(app.router, app.httpKernel)
 	InitializeRouteFacade(routeRegistrar)
+
+	// Initialize Validator facade
+	validation.InitializeValidatorFacade(app.container, app.logger)
 
 	// Register core service providers automatically
 	if err := app.registerCoreProviders(); err != nil {
