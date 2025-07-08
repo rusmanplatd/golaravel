@@ -96,28 +96,28 @@ This document summarizes the improvements made to the OpenAPI feature in the GoL
 ### Generate Documentation
 ```bash
 # Generate JSON documentation
-./golaravel openapi generate --output=docs/openapi.json
+go run . openapi generate --output=docs/openapi.json
 
 # Generate YAML documentation
-./golaravel openapi generate --format=yaml --output=docs/openapi.yaml
+go run . openapi generate --format=yaml --output=docs/openapi.yaml
 
 # Generate with custom configuration
-./golaravel openapi generate --title="My API" --version="2.0.0" --host="api.example.com"
+go run . openapi generate --title="My API" --version="2.0.0" --host="api.example.com"
 ```
 
 ### Serve Documentation
 ```bash
 # Serve documentation with Swagger UI
-./golaravel openapi serve-docs --port=8081
+go run . openapi serve-docs --port=8081
 
 # Serve with basic authentication
-./golaravel openapi serve-docs --auth-user=admin --auth-pass=secret
+go run . openapi serve-docs --auth-user=admin --auth-pass=secret
 ```
 
 ### Validate Documentation
 ```bash
 # Validate OpenAPI specification
-./golaravel openapi validate docs/openapi.json
+go run . openapi validate docs/openapi.json
 ```
 
 ## Test Results

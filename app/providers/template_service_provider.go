@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,9 @@ func (p *TemplateServiceProvider) Register(app *framework.Application) error {
 
 		engine := template.NewHTMLEngine(viewsPath, log, debug)
 
+		// Add basic template functions that don't require app dependencies
+		p.addBasicTemplateFunctions(engine)
+
 		// Set global engine
 		template.SetGlobalHTMLEngine(engine)
 
@@ -43,8 +47,8 @@ func (p *TemplateServiceProvider) Boot(app *framework.Application) error {
 	// Get template engine
 	engine := app.GetContainer().MustMake("template.engine").(*template.HTMLEngine)
 
-	// Add enhanced template functions
-	p.addTemplateFunctions(app, engine)
+	// Add app-dependent template functions
+	p.addAppTemplateFunctions(app, engine)
 
 	// Load templates from resources/views directory
 	viewsPath := filepath.Join("resources", "views")
@@ -62,8 +66,67 @@ func (p *TemplateServiceProvider) Boot(app *framework.Application) error {
 	return nil
 }
 
-// addTemplateFunctions adds enhanced template functions
-func (p *TemplateServiceProvider) addTemplateFunctions(app *framework.Application, engine template.TemplateEngine) {
+// addBasicTemplateFunctions adds basic template functions that don't require app dependencies
+func (p *TemplateServiceProvider) addBasicTemplateFunctions(engine template.TemplateEngine) {
+	// Add utility functions
+	engine.AddFunction("str_limit", func(str string, limit int) string {
+		if len(str) <= limit {
+			return str
+		}
+		return str[:limit] + "..."
+	})
+
+	engine.AddFunction("str_upper", func(str string) string {
+		return strings.ToUpper(str)
+	})
+
+	engine.AddFunction("str_lower", func(str string) string {
+		return strings.ToLower(str)
+	})
+
+	engine.AddFunction("str_title", func(str string) string {
+		return strings.Title(str)
+	})
+
+	// Add substr function
+	engine.AddFunction("substr", func(str string, start int, length ...int) string {
+		if start < 0 || start >= len(str) {
+			return ""
+		}
+		if len(length) > 0 {
+			end := start + length[0]
+			if end > len(str) {
+				end = len(str)
+			}
+			return str[start:end]
+		}
+		return str[start:]
+	})
+
+	// Add date formatting function
+	engine.AddFunction("date", func(format string, timestamp ...interface{}) string {
+		// This would format dates
+		return format
+	})
+
+	// Add number formatting function
+	engine.AddFunction("number_format", func(number float64, decimals ...int) string {
+		// This would format numbers
+		return fmt.Sprintf("%.2f", number)
+	})
+
+	// Add JSON encoding function
+	engine.AddFunction("json", func(v interface{}) string {
+		bytes, err := json.Marshal(v)
+		if err != nil {
+			return "{}"
+		}
+		return string(bytes)
+	})
+}
+
+// addAppTemplateFunctions adds template functions that require app dependencies
+func (p *TemplateServiceProvider) addAppTemplateFunctions(app *framework.Application, engine template.TemplateEngine) {
 	// Add localization functions
 	engine.AddFunction("trans", func(key string, params ...interface{}) string {
 		if len(params) > 0 {
@@ -167,35 +230,4 @@ func (p *TemplateServiceProvider) addTemplateFunctions(app *framework.Applicatio
 		return map[string][]string{}
 	})
 
-	// Add utility functions
-	engine.AddFunction("str_limit", func(str string, limit int) string {
-		if len(str) <= limit {
-			return str
-		}
-		return str[:limit] + "..."
-	})
-
-	engine.AddFunction("str_upper", func(str string) string {
-		return strings.ToUpper(str)
-	})
-
-	engine.AddFunction("str_lower", func(str string) string {
-		return strings.ToLower(str)
-	})
-
-	engine.AddFunction("str_title", func(str string) string {
-		return strings.Title(str)
-	})
-
-	// Add date formatting function
-	engine.AddFunction("date", func(format string, timestamp ...interface{}) string {
-		// This would format dates
-		return format
-	})
-
-	// Add number formatting function
-	engine.AddFunction("number_format", func(number float64, decimals ...int) string {
-		// This would format numbers
-		return fmt.Sprintf("%.2f", number)
-	})
 }

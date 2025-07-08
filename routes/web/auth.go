@@ -91,4 +91,25 @@ func AuthRoutes(router *gin.Engine,
 	{
 		dashboard.GET("/dashboard", authController.Dashboard)
 	}
+
+	// Add convenience routes at root level (but not "/" since it's already registered)
+	router.GET("/login", func(ctx *gin.Context) {
+		ctx.Redirect(302, "/auth/login")
+	})
+	router.GET("/register", func(ctx *gin.Context) {
+		ctx.Redirect(302, "/auth/register")
+	})
+
+	// Debug route to test template rendering
+	router.GET("/test-template", func(ctx *gin.Context) {
+		ctx.HTML(200, "auth.login", gin.H{
+			"title":      "Test Template",
+			"csrf_token": "test-token",
+		})
+	})
+
+	// Simple HTML test without template
+	router.GET("/test-simple", func(ctx *gin.Context) {
+		ctx.Data(200, "text/html; charset=utf-8", []byte("<html><body><h1>Simple Test</h1></body></html>"))
+	})
 }

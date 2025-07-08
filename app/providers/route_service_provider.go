@@ -114,13 +114,6 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 	app.GetLogger().Info("Registering static asset routes...")
 	p.registerStaticAssets(ginEngine)
 
-	// Add a welcome route
-	ginEngine.GET("/", func(c *gin.Context) {
-		c.HTML(200, "welcome", gin.H{
-			"title": "Welcome to GoLaravel",
-		})
-	})
-
 	app.GetLogger().Info("RouteServiceProvider: All routes registered successfully")
 	return nil
 }

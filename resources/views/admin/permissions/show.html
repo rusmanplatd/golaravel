@@ -383,6 +383,12 @@ function duplicatePermission() {
         form.method = 'POST';
         form.action = '/admin/permissions/{{.permission.ID}}/duplicate';
         
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = '_token';
+        csrfInput.value = '{{.csrf_token}}';
+        form.appendChild(csrfInput);
+        
         const nameInput = document.createElement('input');
         nameInput.type = 'hidden';
         nameInput.name = 'new_name';
@@ -400,6 +406,13 @@ function revokeFromAllRoles() {
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = '/admin/permissions/{{.permission.ID}}/revoke-all';
+        
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = '_token';
+        csrfInput.value = '{{.csrf_token}}';
+        form.appendChild(csrfInput);
+        
         document.body.appendChild(form);
         form.submit();
     }
@@ -411,6 +424,12 @@ function deletePermission() {
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = '/admin/permissions/{{.permission.ID}}';
+        
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = '_token';
+        csrfInput.value = '{{.csrf_token}}';
+        form.appendChild(csrfInput);
         
         const methodInput = document.createElement('input');
         methodInput.type = 'hidden';

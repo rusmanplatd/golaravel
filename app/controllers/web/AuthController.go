@@ -1,8 +1,6 @@
 package web
 
 import (
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 
 	"github.com/rusman-plat-d/golaravel/app/controllers"
@@ -38,7 +36,7 @@ func (c *AuthController) ShowLoginForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/login", gin.H{
+	c.RenderTemplate(ctx, "auth.login", gin.H{
 		"title": "Login",
 	})
 }
@@ -104,7 +102,7 @@ func (c *AuthController) ShowRegisterForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/register", gin.H{
+	c.RenderTemplate(ctx, "auth.register", gin.H{
 		"title": "Register",
 	})
 }
@@ -164,7 +162,7 @@ func (c *AuthController) ShowForgotPasswordForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/forgot-password", gin.H{
+	c.RenderTemplate(ctx, "auth.forgot-password", gin.H{
 		"title": "Forgot Password",
 	})
 }
@@ -221,7 +219,7 @@ func (c *AuthController) ShowResetPasswordForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/reset-password", gin.H{
+	c.RenderTemplate(ctx, "auth.reset-password", gin.H{
 		"title": "Reset Password",
 		"token": token,
 		"email": email,
@@ -352,7 +350,7 @@ func (c *AuthController) ShowProfile(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/profile", gin.H{
+	c.RenderTemplate(ctx, "auth.profile", gin.H{
 		"title":   "Profile",
 		"profile": profile,
 	})
@@ -408,7 +406,7 @@ func (c *AuthController) ShowChangePasswordForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/change-password", gin.H{
+	c.RenderTemplate(ctx, "auth.change-password", gin.H{
 		"title": "Change Password",
 	})
 }
@@ -494,7 +492,7 @@ func (c *AuthController) Dashboard(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "dashboard", gin.H{
+	c.RenderTemplate(ctx, "dashboard", gin.H{
 		"title": "Dashboard",
 		"user":  user,
 	})

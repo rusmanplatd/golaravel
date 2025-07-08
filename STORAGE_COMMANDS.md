@@ -13,7 +13,7 @@ Creates a symbolic link from `public/storage` to `storage/app/public` to make fi
 
 **Usage:**
 ```bash
-./golaravel storage link
+go run . storage link
 ```
 
 **Features:**
@@ -27,7 +27,7 @@ Removes the symbolic link from `public/storage`.
 
 **Usage:**
 ```bash
-./golaravel storage unlink
+go run . storage unlink
 ```
 
 **Features:**
@@ -40,7 +40,7 @@ Cleans up temporary files, cache files, and other disposable storage files.
 
 **Usage:**
 ```bash
-./golaravel storage clean
+go run . storage clean
 ```
 
 **Features:**
@@ -55,7 +55,7 @@ Displays comprehensive storage information and statistics.
 
 **Usage:**
 ```bash
-./golaravel storage info
+go run . storage info
 ```
 
 **Features:**
@@ -69,7 +69,7 @@ Optimizes storage by analyzing files and identifying optimization opportunities.
 
 **Usage:**
 ```bash
-./golaravel storage optimize
+go run . storage optimize
 ```
 
 **Features:**
@@ -83,8 +83,8 @@ Creates a backup of storage files to the specified destination.
 
 **Usage:**
 ```bash
-./golaravel storage backup                    # Auto-generated filename
-./golaravel storage backup /path/to/backup   # Custom destination
+go run . storage backup                    # Auto-generated filename
+go run . storage backup /path/to/backup   # Custom destination
 ```
 
 **Features:**
@@ -98,7 +98,7 @@ Restores storage files from a backup.
 
 **Usage:**
 ```bash
-./golaravel storage restore /path/to/backup.tar.gz
+go run . storage restore /path/to/backup.tar.gz
 ```
 
 **Features:**
@@ -112,8 +112,8 @@ Shows detailed size information for storage directories with file type breakdown
 
 **Usage:**
 ```bash
-./golaravel storage size            # Analyze entire storage
-./golaravel storage size uploads    # Analyze specific directory
+go run . storage size            # Analyze entire storage
+go run . storage size uploads    # Analyze specific directory
 ```
 
 **Features:**
@@ -127,7 +127,7 @@ Tests storage functionality by performing read/write operations on configured di
 
 **Usage:**
 ```bash
-./golaravel storage test
+go run . storage test
 ```
 
 **Features:**
@@ -193,37 +193,37 @@ The commands integrate seamlessly with the existing GoLaravel storage system:
 ### Basic Workflow
 ```bash
 # Set up storage
-./golaravel storage link
+go run . storage link
 
 # Check storage status
-./golaravel storage info
+go run . storage info
 
 # Analyze storage usage
-./golaravel storage size
+go run . storage size
 
 # Clean up unnecessary files
-./golaravel storage clean
+go run . storage clean
 
 # Optimize storage
-./golaravel storage optimize
+go run . storage optimize
 
 # Create backup
-./golaravel storage backup
+go run . storage backup
 
 # Test storage functionality
-./golaravel storage test
+go run . storage test
 ```
 
 ### Advanced Usage
 ```bash
 # Analyze specific directory
-./golaravel storage size uploads
+go run . storage size uploads
 
 # Custom backup location
-./golaravel storage backup /backups/storage_$(date +%Y%m%d).tar.gz
+go run . storage backup /backups/storage_$(date +%Y%m%d).tar.gz
 
 # Restore from backup
-./golaravel storage restore /backups/storage_20240707.tar.gz
+go run . storage restore /backups/storage_20240707.tar.gz
 ```
 
 ## Future Enhancements

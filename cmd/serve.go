@@ -80,6 +80,28 @@ func runServe(cmd *cobra.Command, args []string) error {
 		api.GET("/status", func(c *gin.Context) {
 			c.JSON(200, gin.H{"status": "running"})
 		})
+
+		// Add debug routes for testing
+		r.GET("/debug/text", func(c *gin.Context) {
+			c.String(200, "Hello World - Text Response")
+		})
+
+		r.GET("/debug/html", func(c *gin.Context) {
+			c.Data(200, "text/html", []byte("<h1>Hello World - HTML Response</h1>"))
+		})
+
+		r.GET("/debug/template", func(c *gin.Context) {
+			c.HTML(200, "welcome", gin.H{
+				"title": "Debug Template Test",
+			})
+		})
+
+		// Add a welcome route
+		r.GET("/", func(c *gin.Context) {
+			c.HTML(200, "welcome", gin.H{
+				"title": "Welcome to GoLaravel",
+			})
+		})
 	})
 
 	// Boot application (this will register and boot all providers)

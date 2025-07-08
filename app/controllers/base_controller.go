@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 
 	"github.com/rusman-plat-d/golaravel/app/models"
@@ -576,4 +577,92 @@ func (bc *BaseController) CallAction(ctx *gin.Context, action string) {
 	if method.IsValid() {
 		method.Call([]reflect.Value{reflect.ValueOf(ctx)})
 	}
+}
+
+// Template Helpers
+
+// TemplateData creates a template data map with common variables
+func (bc *BaseController) TemplateData(ctx *gin.Context, data ...gin.H) gin.H {
+	templateData := gin.H{}
+
+	// Merge provided data first
+	if len(data) > 0 {
+		for key, value := range data[0] {
+			templateData[key] = value
+		}
+	}
+
+	// Add CSRF token
+	if token := GetCSRFToken(ctx); token != "" {
+		templateData["csrf_token"] = token
+	}
+
+	// Add flash messages from context (set by middleware)
+	if flashSuccess, exists := ctx.Get("flash_success"); exists {
+		if messages, ok := flashSuccess.([]interface{}); ok && len(messages) > 0 {
+			templateData["flash_success"] = messages[0]
+		}
+	}
+	if flashError, exists := ctx.Get("flash_error"); exists {
+		if messages, ok := flashError.([]interface{}); ok && len(messages) > 0 {
+			templateData["flash_error"] = messages[0]
+		}
+	}
+	if flashWarning, exists := ctx.Get("flash_warning"); exists {
+		if messages, ok := flashWarning.([]interface{}); ok && len(messages) > 0 {
+			templateData["flash_warning"] = messages[0]
+		}
+	}
+	if flashInfo, exists := ctx.Get("flash_info"); exists {
+		if messages, ok := flashInfo.([]interface{}); ok && len(messages) > 0 {
+			templateData["flash_info"] = messages[0]
+		}
+	}
+
+	// Add old input data from context
+	if oldInput, exists := ctx.Get("old_input"); exists {
+		templateData["old"] = oldInput
+	}
+
+	// Add validation errors from context
+	if errors, exists := ctx.Get("validation_errors"); exists {
+		templateData["errors"] = errors
+	}
+
+	// Add authenticated user
+	if user, exists := bc.User(ctx); exists {
+		templateData["user"] = user
+		templateData["auth"] = true
+	} else {
+		templateData["auth"] = false
+	}
+
+	return templateData
+}
+
+// RenderTemplate renders a template with common data
+func (bc *BaseController) RenderTemplate(ctx *gin.Context, templateName string, data ...gin.H) {
+	templateData := bc.TemplateData(ctx, data...)
+	ctx.HTML(http.StatusOK, templateName, templateData)
+}
+
+// GetCSRFToken gets CSRF token from context (helper method)
+func GetCSRFToken(ctx *gin.Context) string {
+	if token, exists := ctx.Get("csrf"); exists {
+		if tokenStr, ok := token.(string); ok {
+			return tokenStr
+		}
+	}
+	// Also try to get from csrf_token context key
+	if token, exists := ctx.Get("csrf_token"); exists {
+		if tokenStr, ok := token.(string); ok {
+			return tokenStr
+		}
+	}
+	return ""
+}
+
+// GetSession gets session from gin-contrib/sessions (helper method)
+func GetSession(ctx *gin.Context) sessions.Session {
+	return sessions.Default(ctx)
 }
