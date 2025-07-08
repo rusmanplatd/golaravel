@@ -129,32 +129,46 @@ func (sg *SchemaGenerator) generateStringSchema(t reflect.Type) *Schema {
 		Example: "string",
 	}
 
-	// Check for specific string types based on name
+	// Check for specific string types based on name and package
 	typeName := t.Name()
-	switch typeName {
-	case "ULID":
+	pkgPath := t.PkgPath()
+
+	// Handle ULID types from different packages
+	if strings.Contains(pkgPath, "ulid") || typeName == "ULID" || strings.HasSuffix(typeName, "ID") {
 		schema.Format = "ulid"
 		schema.Pattern = "^[0-9A-HJKMNP-TV-Z]{26}$"
 		schema.Example = "01H8XYZ123456789ABCDEF0123"
 		schema.Description = "ULID (Universally Unique Lexicographically Sortable Identifier)"
+		schema.MinLength = 26
+		schema.MaxLength = 26
+		return schema
+	}
+
+	switch typeName {
 	case "UUID":
 		schema.Format = "uuid"
 		schema.Pattern = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 		schema.Example = "550e8400-e29b-41d4-a716-446655440000"
 		schema.Description = "UUID (Universally Unique Identifier)"
+		schema.MinLength = 36
+		schema.MaxLength = 36
 	case "Email":
 		schema.Format = "email"
 		schema.Example = "user@example.com"
 		schema.Description = "Email address"
+		schema.MaxLength = 255
 	case "URL":
 		schema.Format = "uri"
 		schema.Example = "https://example.com"
 		schema.Description = "URL"
+		schema.MaxLength = 2048
 	case "Password":
 		schema.Format = "password"
 		schema.Example = "********"
 		schema.Description = "Password (hidden)"
 		schema.WriteOnly = true
+		schema.MinLength = 8
+		schema.MaxLength = 255
 	}
 
 	return schema
@@ -216,6 +230,12 @@ func (sg *SchemaGenerator) generateStructSchema(t reflect.Type, name string) *Sc
 			continue
 		}
 
+		// Handle embedded structs (like BaseModel)
+		if field.Anonymous {
+			sg.processEmbeddedStruct(schema, field)
+			continue
+		}
+
 		// Get field name from JSON tag or field name
 		fieldName := sg.getFieldName(field)
 		if fieldName == "-" {
@@ -227,6 +247,9 @@ func (sg *SchemaGenerator) generateStructSchema(t reflect.Type, name string) *Sc
 
 		// Add field information from tags
 		sg.enrichFieldSchema(fieldSchema, field)
+
+		// Special handling for GoLaravel patterns
+		sg.applyGoLaravelPatterns(fieldSchema, field, fieldName)
 
 		// Add to properties
 		schema.Properties[fieldName] = fieldSchema
@@ -245,6 +268,130 @@ func (sg *SchemaGenerator) generateStructSchema(t reflect.Type, name string) *Sc
 	return &Schema{Ref: fmt.Sprintf("#/components/schemas/%s", name)}
 }
 
+// processEmbeddedStruct processes embedded structs like BaseModel
+func (sg *SchemaGenerator) processEmbeddedStruct(schema *Schema, field reflect.StructField) {
+	embeddedType := field.Type
+
+	// Process fields from embedded struct
+	for i := 0; i < embeddedType.NumField(); i++ {
+		embeddedField := embeddedType.Field(i)
+
+		// Skip unexported fields
+		if !embeddedField.IsExported() {
+			continue
+		}
+
+		// Get field name from JSON tag or field name
+		fieldName := sg.getFieldName(embeddedField)
+		if fieldName == "-" {
+			continue
+		}
+
+		// Generate field schema
+		fieldSchema := sg.generateSchemaWithName(embeddedField.Type, "")
+
+		// Add field information from tags
+		sg.enrichFieldSchema(fieldSchema, embeddedField)
+
+		// Special handling for GoLaravel patterns
+		sg.applyGoLaravelPatterns(fieldSchema, embeddedField, fieldName)
+
+		// Add to properties
+		schema.Properties[fieldName] = fieldSchema
+
+		// Check if field is required
+		if sg.isFieldRequired(embeddedField) {
+			schema.Required = append(schema.Required, fieldName)
+		}
+	}
+}
+
+// applyGoLaravelPatterns applies GoLaravel-specific patterns to field schemas
+func (sg *SchemaGenerator) applyGoLaravelPatterns(schema *Schema, field reflect.StructField, fieldName string) {
+	// Handle common GoLaravel field patterns
+	switch fieldName {
+	case "id", "user_id", "role_id", "tenant_id", "created_by", "updated_by", "deleted_by":
+		// ULID fields
+		schema.Format = "ulid"
+		schema.Pattern = "^[0-9A-HJKMNP-TV-Z]{26}$"
+		schema.Example = "01H8XYZ123456789ABCDEF0123"
+		schema.Description = fmt.Sprintf("%s (ULID format)", strings.ReplaceAll(fieldName, "_", " "))
+		schema.MinLength = 26
+		schema.MaxLength = 26
+
+	case "created_at", "updated_at", "deleted_at":
+		// Timestamp fields
+		schema.Type = "string"
+		schema.Format = "date-time"
+		schema.Example = "2023-01-01T00:00:00Z"
+		schema.Description = fmt.Sprintf("%s timestamp", strings.ReplaceAll(fieldName, "_", " "))
+
+		// deleted_at is nullable
+		if fieldName == "deleted_at" {
+			schema.Nullable = true
+		}
+
+	case "email":
+		// Email fields
+		schema.Format = "email"
+		schema.Example = "user@example.com"
+		schema.Description = "Email address"
+		schema.MaxLength = 255
+
+	case "password", "password_hash":
+		// Password fields
+		schema.Format = "password"
+		schema.WriteOnly = true
+		schema.Description = "Password (write-only)"
+		schema.MinLength = 8
+		schema.MaxLength = 255
+
+	case "name", "title":
+		// Name/title fields
+		schema.Example = "Example Name"
+		schema.Description = fmt.Sprintf("%s field", strings.Title(fieldName))
+		schema.MinLength = 1
+		schema.MaxLength = 255
+
+	case "description":
+		// Description fields
+		schema.Example = "This is a description"
+		schema.Description = "Description field"
+		schema.MaxLength = 1000
+
+	case "status":
+		// Status fields often use enums
+		schema.Example = "active"
+		schema.Description = "Status field"
+
+	case "slug":
+		// Slug fields
+		schema.Pattern = "^[a-z0-9-]+$"
+		schema.Example = "example-slug"
+		schema.Description = "URL-friendly slug"
+		schema.MaxLength = 255
+	}
+
+	// Apply field type-specific patterns
+	fieldType := field.Type
+	if fieldType.Kind() == reflect.String {
+		// Apply string-specific patterns based on field name patterns
+		if strings.Contains(fieldName, "url") || strings.Contains(fieldName, "link") {
+			schema.Format = "uri"
+			schema.Example = "https://example.com"
+			schema.MaxLength = 2048
+		} else if strings.Contains(fieldName, "phone") {
+			schema.Pattern = "^\\+?[1-9]\\d{1,14}$"
+			schema.Example = "+1234567890"
+			schema.Description = "Phone number in E.164 format"
+		} else if strings.Contains(fieldName, "color") {
+			schema.Pattern = "^#[0-9A-Fa-f]{6}$"
+			schema.Example = "#FF0000"
+			schema.Description = "Hex color code"
+		}
+	}
+}
+
 // getFieldName extracts field name from JSON tag or uses field name
 func (sg *SchemaGenerator) getFieldName(field reflect.StructField) string {
 	jsonTag := field.Tag.Get("json")
@@ -261,17 +408,17 @@ func (sg *SchemaGenerator) getFieldName(field reflect.StructField) string {
 
 // enrichFieldSchema adds additional information to field schema from struct tags
 func (sg *SchemaGenerator) enrichFieldSchema(schema *Schema, field reflect.StructField) {
-	// Apply enhanced binding tags
+	// Apply binding tags
 	if binding := field.Tag.Get("binding"); binding != "" {
 		sg.applyBindingTagsWithDetails(schema, binding)
 	}
 
-	// Apply enhanced validation tags
+	// Apply validation tags
 	if validate := field.Tag.Get("validate"); validate != "" {
 		sg.applyValidationTagsWithDetails(schema, validate)
 	}
 
-	// Apply enhanced GORM tags
+	// Apply GORM tags
 	if gormTag := field.Tag.Get("gorm"); gormTag != "" {
 		sg.applyGormTagsWithDetails(schema, gormTag)
 	}
@@ -291,35 +438,35 @@ func (sg *SchemaGenerator) enrichFieldSchema(schema *Schema, field reflect.Struc
 		schema.Format = format
 	}
 
-	// Apply enhanced type mapping
-	if enhancedSchema := sg.getDetailedTypeMapping(field.Type); enhancedSchema != nil {
-		// Merge enhanced schema properties only if not already set
-		if schema.Format == "" && enhancedSchema.Format != "" {
-			schema.Format = enhancedSchema.Format
+	// Apply detailed type mapping
+	if detailedSchema := sg.getDetailedTypeMapping(field.Type); detailedSchema != nil {
+		// Merge detailed schema properties only if not already set
+		if schema.Format == "" && detailedSchema.Format != "" {
+			schema.Format = detailedSchema.Format
 		}
-		if schema.Pattern == "" && enhancedSchema.Pattern != "" {
-			schema.Pattern = enhancedSchema.Pattern
+		if schema.Pattern == "" && detailedSchema.Pattern != "" {
+			schema.Pattern = detailedSchema.Pattern
 		}
-		if schema.Example == nil && enhancedSchema.Example != nil {
-			schema.Example = enhancedSchema.Example
+		if schema.Example == nil && detailedSchema.Example != nil {
+			schema.Example = detailedSchema.Example
 		}
-		if schema.Description == "" && enhancedSchema.Description != "" {
-			schema.Description = enhancedSchema.Description
+		if schema.Description == "" && detailedSchema.Description != "" {
+			schema.Description = detailedSchema.Description
 		}
-		if schema.MinLength == 0 && enhancedSchema.MinLength > 0 {
-			schema.MinLength = enhancedSchema.MinLength
+		if schema.MinLength == 0 && detailedSchema.MinLength > 0 {
+			schema.MinLength = detailedSchema.MinLength
 		}
-		if schema.MaxLength == 0 && enhancedSchema.MaxLength > 0 {
-			schema.MaxLength = enhancedSchema.MaxLength
+		if schema.MaxLength == 0 && detailedSchema.MaxLength > 0 {
+			schema.MaxLength = detailedSchema.MaxLength
 		}
-		if schema.Minimum == 0 && enhancedSchema.Minimum != 0 {
-			schema.Minimum = enhancedSchema.Minimum
+		if schema.Minimum == 0 && detailedSchema.Minimum != 0 {
+			schema.Minimum = detailedSchema.Minimum
 		}
-		if schema.Maximum == 0 && enhancedSchema.Maximum != 0 {
-			schema.Maximum = enhancedSchema.Maximum
+		if schema.Maximum == 0 && detailedSchema.Maximum != 0 {
+			schema.Maximum = detailedSchema.Maximum
 		}
-		if !schema.Nullable && enhancedSchema.Nullable {
-			schema.Nullable = enhancedSchema.Nullable
+		if !schema.Nullable && detailedSchema.Nullable {
+			schema.Nullable = detailedSchema.Nullable
 		}
 	}
 }
@@ -439,7 +586,7 @@ func (sg *SchemaGenerator) toSnakeCase(str string) string {
 	return strings.ToLower(result.String())
 }
 
-// Enhanced type mapping with better inference
+// getDetailedTypeMapping provides detailed type mapping with better inference
 func (sg *SchemaGenerator) getDetailedTypeMapping(t reflect.Type) *Schema {
 	// Handle time.Time specifically
 	if t.String() == "time.Time" {
@@ -575,7 +722,7 @@ func getMaxValue(t reflect.Type) float64 {
 	return 0
 }
 
-// Enhanced validation tag processing
+// applyValidationTagsWithDetails provides detailed validation tag processing
 func (sg *SchemaGenerator) applyValidationTagsWithDetails(schema *Schema, validate string) {
 	tags := strings.Split(validate, ",")
 	for _, tag := range tags {
@@ -651,7 +798,7 @@ func (sg *SchemaGenerator) applyValidationTagsWithDetails(schema *Schema, valida
 	}
 }
 
-// Enhanced binding tag processing
+// applyBindingTagsWithDetails provides detailed binding tag processing
 func (sg *SchemaGenerator) applyBindingTagsWithDetails(schema *Schema, binding string) {
 	tags := strings.Split(binding, ",")
 	for _, tag := range tags {
@@ -696,7 +843,7 @@ func (sg *SchemaGenerator) applyBindingTagsWithDetails(schema *Schema, binding s
 	}
 }
 
-// Enhanced GORM tag processing
+// applyGormTagsWithDetails provides detailed GORM tag processing
 func (sg *SchemaGenerator) applyGormTagsWithDetails(schema *Schema, gorm string) {
 	tags := strings.Split(gorm, ";")
 	for _, tag := range tags {

@@ -3,6 +3,7 @@ package openapi
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -525,4 +526,196 @@ func (g *Generator) ToJSON() ([]byte, error) {
 // ToYAML converts the specification to YAML
 func (g *Generator) ToYAML() ([]byte, error) {
 	return yaml.Marshal(g.spec)
+}
+
+// AddPath adds a new path to the specification
+func (g *Generator) AddPath(path string, pathItem PathItem) {
+	if g.spec.Paths == nil {
+		g.spec.Paths = make(map[string]PathItem)
+	}
+	g.spec.Paths[path] = pathItem
+}
+
+// AddSchema adds a new schema to the components
+func (g *Generator) AddSchema(name string, schema *Schema) {
+	if g.spec.Components == nil {
+		g.spec.Components = &Components{}
+	}
+	if g.spec.Components.Schemas == nil {
+		g.spec.Components.Schemas = make(map[string]*Schema)
+	}
+	g.spec.Components.Schemas[name] = schema
+}
+
+// AddSecurityScheme adds a new security scheme to the components
+func (g *Generator) AddSecurityScheme(name string, scheme SecurityScheme) {
+	if g.spec.Components == nil {
+		g.spec.Components = &Components{}
+	}
+	if g.spec.Components.SecuritySchemes == nil {
+		g.spec.Components.SecuritySchemes = make(map[string]SecurityScheme)
+	}
+	g.spec.Components.SecuritySchemes[name] = scheme
+}
+
+// AddResponse adds a new response to the components
+func (g *Generator) AddResponse(name string, response Response) {
+	if g.spec.Components == nil {
+		g.spec.Components = &Components{}
+	}
+	if g.spec.Components.Responses == nil {
+		g.spec.Components.Responses = make(map[string]Response)
+	}
+	g.spec.Components.Responses[name] = response
+}
+
+// AddParameter adds a new parameter to the components
+func (g *Generator) AddParameter(name string, parameter Parameter) {
+	if g.spec.Components == nil {
+		g.spec.Components = &Components{}
+	}
+	if g.spec.Components.Parameters == nil {
+		g.spec.Components.Parameters = make(map[string]Parameter)
+	}
+	g.spec.Components.Parameters[name] = parameter
+}
+
+// AddTag adds a new tag to the specification
+func (g *Generator) AddTag(tag Tag) {
+	g.spec.Tags = append(g.spec.Tags, tag)
+}
+
+// AddServer adds a new server to the specification
+func (g *Generator) AddServer(server Server) {
+	g.spec.Servers = append(g.spec.Servers, server)
+}
+
+// SetInfo sets the info section of the specification
+func (g *Generator) SetInfo(info Info) {
+	g.spec.Info = info
+}
+
+// SetGlobalSecurity sets the global security requirements
+func (g *Generator) SetGlobalSecurity(security []SecurityRequirement) {
+	g.spec.Security = security
+}
+
+// GenerateSchemaFromType generates a schema from a Go type
+func (g *Generator) GenerateSchemaFromType(t reflect.Type, name string) *Schema {
+	schemaGen := NewSchemaGenerator(g)
+	return schemaGen.GenerateSchemaWithName(t, name)
+}
+
+// Validate validates the OpenAPI specification
+func (g *Generator) Validate() []string {
+	var errors []string
+
+	// Check required fields
+	if g.spec.Info.Title == "" {
+		errors = append(errors, "Info.Title is required")
+	}
+	if g.spec.Info.Version == "" {
+		errors = append(errors, "Info.Version is required")
+	}
+
+	// Validate paths
+	if len(g.spec.Paths) == 0 {
+		errors = append(errors, "At least one path is required")
+	}
+
+	for path, pathItem := range g.spec.Paths {
+		if !strings.HasPrefix(path, "/") {
+			errors = append(errors, fmt.Sprintf("Path '%s' must start with '/'", path))
+		}
+
+		// Validate operations
+		operations := []*Operation{
+			pathItem.Get, pathItem.Post, pathItem.Put, pathItem.Delete,
+			pathItem.Options, pathItem.Head, pathItem.Patch, pathItem.Trace,
+		}
+
+		hasOperation := false
+		for _, op := range operations {
+			if op != nil {
+				hasOperation = true
+				if len(op.Responses) == 0 {
+					errors = append(errors, fmt.Sprintf("Operation in path '%s' must have at least one response", path))
+				}
+			}
+		}
+
+		if !hasOperation {
+			errors = append(errors, fmt.Sprintf("Path '%s' must have at least one operation", path))
+		}
+	}
+
+	// Validate components
+	if g.spec.Components != nil {
+		// Validate schema references
+		for schemaName, schema := range g.spec.Components.Schemas {
+			if schema.Ref != "" {
+				refName := strings.TrimPrefix(schema.Ref, "#/components/schemas/")
+				if _, exists := g.spec.Components.Schemas[refName]; !exists {
+					errors = append(errors, fmt.Sprintf("Schema '%s' references non-existent schema '%s'", schemaName, refName))
+				}
+			}
+		}
+	}
+
+	return errors
+}
+
+// GetStatistics returns statistics about the OpenAPI specification
+func (g *Generator) GetStatistics() map[string]interface{} {
+	stats := make(map[string]interface{})
+
+	stats["openapi_version"] = g.spec.OpenAPI
+	stats["title"] = g.spec.Info.Title
+	stats["version"] = g.spec.Info.Version
+
+	// Count paths and operations
+	pathCount := len(g.spec.Paths)
+	operationCount := 0
+	for _, pathItem := range g.spec.Paths {
+		if pathItem.Get != nil {
+			operationCount++
+		}
+		if pathItem.Post != nil {
+			operationCount++
+		}
+		if pathItem.Put != nil {
+			operationCount++
+		}
+		if pathItem.Delete != nil {
+			operationCount++
+		}
+		if pathItem.Options != nil {
+			operationCount++
+		}
+		if pathItem.Head != nil {
+			operationCount++
+		}
+		if pathItem.Patch != nil {
+			operationCount++
+		}
+		if pathItem.Trace != nil {
+			operationCount++
+		}
+	}
+
+	stats["paths"] = pathCount
+	stats["operations"] = operationCount
+
+	// Count components
+	if g.spec.Components != nil {
+		stats["schemas"] = len(g.spec.Components.Schemas)
+		stats["responses"] = len(g.spec.Components.Responses)
+		stats["parameters"] = len(g.spec.Components.Parameters)
+		stats["security_schemes"] = len(g.spec.Components.SecuritySchemes)
+	}
+
+	stats["tags"] = len(g.spec.Tags)
+	stats["servers"] = len(g.spec.Servers)
+
+	return stats
 }

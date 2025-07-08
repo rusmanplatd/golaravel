@@ -228,6 +228,7 @@ func (ra *RouteAnalyzer) extractParametersFromPath(path string) []RouteParameter
 // enrichRouteFromHandler enriches route information from handler name
 func (ra *RouteAnalyzer) enrichRouteFromHandler(route *RouteInfo) {
 	handlerName := route.HandlerName
+	var methodName string
 
 	// Extract controller and method from handler name
 	// e.g., "github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Index-fm"
@@ -241,7 +242,7 @@ func (ra *RouteAnalyzer) enrichRouteFromHandler(route *RouteInfo) {
 
 			// Extract method name
 			methodPart := parts[len(parts)-1]
-			methodName := strings.Split(methodPart, "-")[0]
+			methodName = strings.Split(methodPart, "-")[0]
 
 			// Set summary and description based on controller and method
 			route.Summary = ra.generateSummary(controllerName, methodName, route.Method)
@@ -265,6 +266,118 @@ func (ra *RouteAnalyzer) enrichRouteFromHandler(route *RouteInfo) {
 	// Set request body for POST/PUT/PATCH methods
 	if route.Method == "POST" || route.Method == "PUT" || route.Method == "PATCH" {
 		route.RequestBody = ra.generateRequestBody(route.Path, route.Method)
+	}
+
+	// Apply method-specific patterns
+	if methodName != "" {
+		ra.applyMethodPatterns(route, methodName)
+	}
+}
+
+// applyMethodPatterns applies patterns based on method naming conventions
+func (ra *RouteAnalyzer) applyMethodPatterns(route *RouteInfo, methodName string) {
+	methodLower := strings.ToLower(methodName)
+
+	// Apply patterns based on method names
+	switch {
+	case strings.Contains(methodLower, "index") || strings.Contains(methodLower, "list"):
+		ra.addPaginationParameters(route)
+	case strings.Contains(methodLower, "search"):
+		ra.addSearchParameters(route)
+	case strings.Contains(methodLower, "login") || strings.Contains(methodLower, "register"):
+		// Remove authentication requirement for auth endpoints
+		route.Security = []SecurityRequirement{}
+	case strings.Contains(methodLower, "create") || strings.Contains(methodLower, "store"):
+		if route.RequestBody != nil {
+			route.RequestBody.Required = true
+		}
+	case strings.Contains(methodLower, "update"):
+		if route.RequestBody != nil {
+			route.RequestBody.Required = true
+		}
+	}
+}
+
+// addPaginationParameters adds common pagination parameters
+func (ra *RouteAnalyzer) addPaginationParameters(route *RouteInfo) {
+	paginationParams := []RouteParameter{
+		{
+			Name:        "page",
+			In:          "query",
+			Type:        "integer",
+			Required:    false,
+			Description: "Page number",
+			Example:     1,
+		},
+		{
+			Name:        "limit",
+			In:          "query",
+			Type:        "integer",
+			Required:    false,
+			Description: "Number of items per page",
+			Example:     15,
+		},
+		{
+			Name:        "sort",
+			In:          "query",
+			Type:        "string",
+			Required:    false,
+			Description: "Sort field and direction (e.g., 'name:asc', 'created_at:desc')",
+			Example:     "created_at:desc",
+		},
+	}
+
+	// Avoid duplicates
+	for _, newParam := range paginationParams {
+		exists := false
+		for _, existingParam := range route.Parameters {
+			if existingParam.Name == newParam.Name && existingParam.In == newParam.In {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			route.Parameters = append(route.Parameters, newParam)
+		}
+	}
+}
+
+// addSearchParameters adds common search parameters
+func (ra *RouteAnalyzer) addSearchParameters(route *RouteInfo) {
+	searchParams := []RouteParameter{
+		{
+			Name:        "q",
+			In:          "query",
+			Type:        "string",
+			Required:    false,
+			Description: "Search query",
+			Example:     "search term",
+		},
+		{
+			Name:        "filter",
+			In:          "query",
+			Type:        "string",
+			Required:    false,
+			Description: "Filter criteria",
+			Example:     "status:active",
+		},
+	}
+
+	// Add pagination as well for search endpoints
+	ra.addPaginationParameters(route)
+
+	// Add search-specific parameters
+	for _, newParam := range searchParams {
+		exists := false
+		for _, existingParam := range route.Parameters {
+			if existingParam.Name == newParam.Name && existingParam.In == newParam.In {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			route.Parameters = append(route.Parameters, newParam)
+		}
 	}
 }
 

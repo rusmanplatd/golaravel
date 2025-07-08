@@ -1,620 +1,675 @@
 package openapi
 
 import (
-	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 )
 
-// AnnotationParser parses OpenAPI annotations from Go comments
+// AnnotationParser parses OpenAPI annotations from Go source code
 type AnnotationParser struct {
-	// Compiled regex patterns for different annotation types
-	summaryPattern     *regexp.Regexp
-	descriptionPattern *regexp.Regexp
-	tagPattern         *regexp.Regexp
-	paramPattern       *regexp.Regexp
-	successPattern     *regexp.Regexp
-	failurePattern     *regexp.Regexp
-	securityPattern    *regexp.Regexp
-	deprecatedPattern  *regexp.Regexp
-	routerPattern      *regexp.Regexp
-	acceptPattern      *regexp.Regexp
-	producePattern     *regexp.Regexp
-	idPattern          *regexp.Regexp
+	fileSet *token.FileSet
 }
 
 // NewAnnotationParser creates a new annotation parser
 func NewAnnotationParser() *AnnotationParser {
 	return &AnnotationParser{
-		summaryPattern:     regexp.MustCompile(`@Summary\s+(.+)`),
-		descriptionPattern: regexp.MustCompile(`@Description\s+(.+)`),
-		tagPattern:         regexp.MustCompile(`@Tags\s+(.+)`),
-		paramPattern:       regexp.MustCompile(`@Param\s+(\w+)\s+(\w+)\s+(\w+)\s+(true|false)\s+"([^"]+)"(?:\s+(.+))?`),
-		successPattern:     regexp.MustCompile(`@Success\s+(\d+)\s+\{([^}]+)\}\s+(.+)`),
-		failurePattern:     regexp.MustCompile(`@Failure\s+(\d+)\s+\{([^}]+)\}\s+(.+)`),
-		securityPattern:    regexp.MustCompile(`@Security\s+(.+)`),
-		deprecatedPattern:  regexp.MustCompile(`@Deprecated`),
-		routerPattern:      regexp.MustCompile(`@Router\s+(.+)\s+\[(\w+)\]`),
-		acceptPattern:      regexp.MustCompile(`@Accept\s+(.+)`),
-		producePattern:     regexp.MustCompile(`@Produce\s+(.+)`),
-		idPattern:          regexp.MustCompile(`@ID\s+(.+)`),
+		fileSet: token.NewFileSet(),
 	}
 }
 
-// ParsedAnnotations holds parsed annotation information
-type ParsedAnnotations struct {
+// ControllerAnnotation represents parsed controller-level annotations
+type ControllerAnnotation struct {
+	Tags        []string
+	Security    []SecurityRequirement
+	Responses   map[string]Response
+	BasePath    string
+	Description string
+}
+
+// MethodAnnotation represents parsed method-level annotations
+type MethodAnnotation struct {
 	Summary     string
 	Description string
 	Tags        []string
-	Parameters  []AnnotationParameter
-	Responses   []AnnotationResponse
-	Security    []string
+	OperationID string
 	Deprecated  bool
-	Router      *AnnotationRouter
-	Accept      []string
-	Produce     []string
-	ID          string
+	Parameters  []Parameter
+	RequestBody *RequestBody
+	Responses   map[string]Response
+	Security    []SecurityRequirement
+	Examples    map[string]interface{}
 }
 
-// AnnotationParameter represents a parsed parameter annotation
-type AnnotationParameter struct {
-	Name        string
-	Type        string
-	In          string
-	Required    bool
-	Description string
-	Example     string
-}
-
-// AnnotationResponse represents a parsed response annotation
-type AnnotationResponse struct {
-	Code        int
-	Type        string
-	Description string
-}
-
-// AnnotationRouter represents a parsed router annotation
-type AnnotationRouter struct {
-	Path   string
-	Method string
-}
-
-// ParseAnnotations parses OpenAPI annotations from comment text
-func (ap *AnnotationParser) ParseAnnotations(commentText string) *ParsedAnnotations {
-	annotations := &ParsedAnnotations{
-		Tags:       make([]string, 0),
-		Parameters: make([]AnnotationParameter, 0),
-		Responses:  make([]AnnotationResponse, 0),
-		Security:   make([]string, 0),
-		Accept:     make([]string, 0),
-		Produce:    make([]string, 0),
+// ParseControllerFile parses a Go controller file for OpenAPI annotations
+func (ap *AnnotationParser) ParseControllerFile(filePath string) (*ControllerAnnotation, map[string]*MethodAnnotation, error) {
+	src, err := parser.ParseFile(ap.fileSet, filePath, nil, parser.ParseComments)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	lines := strings.Split(commentText, "\n")
+	controllerAnnotation := &ControllerAnnotation{
+		Tags:      []string{},
+		Security:  []SecurityRequirement{},
+		Responses: make(map[string]Response),
+	}
+
+	methodAnnotations := make(map[string]*MethodAnnotation)
+
+	// Parse package-level comments for controller annotations
+	if src.Doc != nil {
+		ap.parseControllerAnnotations(src.Doc.Text(), controllerAnnotation)
+	}
+
+	// Parse method annotations
+	ast.Inspect(src, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.FuncDecl:
+			if node.Doc != nil && node.Name.IsExported() {
+				methodName := node.Name.Name
+				annotation := ap.parseMethodAnnotations(node.Doc.Text())
+				if annotation != nil {
+					methodAnnotations[methodName] = annotation
+				}
+			}
+		}
+		return true
+	})
+
+	return controllerAnnotation, methodAnnotations, nil
+}
+
+// parseControllerAnnotations parses controller-level annotations
+func (ap *AnnotationParser) parseControllerAnnotations(docText string, annotation *ControllerAnnotation) {
+	lines := strings.Split(docText, "\n")
 
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 
-		// Remove comment prefixes
-		line = strings.TrimPrefix(line, "//")
-		line = strings.TrimPrefix(line, "/*")
-		line = strings.TrimSuffix(line, "*/")
+		// @Tags
+		if match := regexp.MustCompile(`@Tags\s+(.+)`).FindStringSubmatch(line); len(match) > 1 {
+			tags := strings.Split(match[1], ",")
+			for _, tag := range tags {
+				annotation.Tags = append(annotation.Tags, strings.TrimSpace(tag))
+			}
+		}
+
+		// @BasePath
+		if match := regexp.MustCompile(`@BasePath\s+(.+)`).FindStringSubmatch(line); len(match) > 1 {
+			annotation.BasePath = strings.TrimSpace(match[1])
+		}
+
+		// @Description
+		if match := regexp.MustCompile(`@Description\s+(.+)`).FindStringSubmatch(line); len(match) > 1 {
+			annotation.Description = strings.TrimSpace(match[1])
+		}
+
+		// @Security
+		if match := regexp.MustCompile(`@Security\s+(\w+)(?:\[([^\]]+)\])?`).FindStringSubmatch(line); len(match) > 1 {
+			securityName := match[1]
+			var scopes []string
+			if len(match) > 2 && match[2] != "" {
+				scopes = strings.Split(match[2], ",")
+				for i, scope := range scopes {
+					scopes[i] = strings.TrimSpace(scope)
+				}
+			}
+			annotation.Security = append(annotation.Security, SecurityRequirement{
+				securityName: scopes,
+			})
+		}
+	}
+}
+
+// parseMethodAnnotations parses method-level annotations
+func (ap *AnnotationParser) parseMethodAnnotations(docText string) *MethodAnnotation {
+	lines := strings.Split(docText, "\n")
+	annotation := &MethodAnnotation{
+		Tags:       []string{},
+		Parameters: []Parameter{},
+		Responses:  make(map[string]Response),
+		Security:   []SecurityRequirement{},
+		Examples:   make(map[string]interface{}),
+	}
+
+	hasAnnotations := false
+
+	for _, line := range lines {
 		line = strings.TrimSpace(line)
 
-		if line == "" {
-			continue
+		// @Summary
+		if match := regexp.MustCompile(`@Summary\s+(.+)`).FindStringSubmatch(line); len(match) > 1 {
+			annotation.Summary = strings.TrimSpace(match[1])
+			hasAnnotations = true
 		}
 
-		// Parse different annotation types
-		ap.parseSummary(line, annotations)
-		ap.parseDescription(line, annotations)
-		ap.parseTags(line, annotations)
-		ap.parseParameter(line, annotations)
-		ap.parseSuccess(line, annotations)
-		ap.parseFailure(line, annotations)
-		ap.parseSecurity(line, annotations)
-		ap.parseDeprecated(line, annotations)
-		ap.parseRouter(line, annotations)
-		ap.parseAccept(line, annotations)
-		ap.parseProduce(line, annotations)
-		ap.parseID(line, annotations)
+		// @Description
+		if match := regexp.MustCompile(`@Description\s+(.+)`).FindStringSubmatch(line); len(match) > 1 {
+			annotation.Description = strings.TrimSpace(match[1])
+			hasAnnotations = true
+		}
+
+		// @Tags
+		if match := regexp.MustCompile(`@Tags\s+(.+)`).FindStringSubmatch(line); len(match) > 1 {
+			tags := strings.Split(match[1], ",")
+			for _, tag := range tags {
+				annotation.Tags = append(annotation.Tags, strings.TrimSpace(tag))
+			}
+			hasAnnotations = true
+		}
+
+		// @ID or @OperationId
+		if match := regexp.MustCompile(`@(?:ID|OperationId)\s+(.+)`).FindStringSubmatch(line); len(match) > 1 {
+			annotation.OperationID = strings.TrimSpace(match[1])
+			hasAnnotations = true
+		}
+
+		// @Deprecated
+		if regexp.MustCompile(`@Deprecated`).MatchString(line) {
+			annotation.Deprecated = true
+			hasAnnotations = true
+		}
+
+		// @Param
+		if param := ap.parseParam(line); param != nil {
+			annotation.Parameters = append(annotation.Parameters, *param)
+			hasAnnotations = true
+		}
+
+		// @Success, @Failure, @Response
+		if response := ap.parseResponse(line); response != nil {
+			annotation.Responses[response.Code] = response.Response
+			hasAnnotations = true
+		}
+
+		// @Security
+		if security := ap.parseSecurity(line); security != nil {
+			annotation.Security = append(annotation.Security, *security)
+			hasAnnotations = true
+		}
+
+		// @RequestBody or @Body
+		if requestBody := ap.parseRequestBody(line); requestBody != nil {
+			annotation.RequestBody = requestBody
+			hasAnnotations = true
+		}
+
+		// @Example
+		if example := ap.parseExample(line); example != nil {
+			annotation.Examples[example.Name] = example.Value
+			hasAnnotations = true
+		}
 	}
 
-	return annotations
+	if !hasAnnotations {
+		return nil
+	}
+
+	return annotation
 }
 
-// parseSummary parses @Summary annotation
-func (ap *AnnotationParser) parseSummary(line string, annotations *ParsedAnnotations) {
-	if matches := ap.summaryPattern.FindStringSubmatch(line); matches != nil {
-		annotations.Summary = strings.TrimSpace(matches[1])
+// parseParam parses parameter annotations
+func (ap *AnnotationParser) parseParam(line string) *Parameter {
+	// @Param name in type required description
+	paramRegex := regexp.MustCompile(`@Param\s+(\w+)\s+(query|path|header|cookie|formData)\s+(\w+)\s+(true|false)\s+"([^"]+)"(?:\s+(.+))?`)
+	match := paramRegex.FindStringSubmatch(line)
+	if len(match) < 6 {
+		return nil
+	}
+
+	required := match[4] == "true"
+	param := &Parameter{
+		Name:        match[1],
+		In:          match[2],
+		Required:    required,
+		Description: match[5],
+		Schema: &Schema{
+			Type: match[3],
+		},
+	}
+
+	// Parse additional attributes
+	if len(match) > 6 && match[6] != "" {
+		ap.parseParamAttributes(match[6], param)
+	}
+
+	return param
+}
+
+// parseParamAttributes parses additional parameter attributes
+func (ap *AnnotationParser) parseParamAttributes(attrs string, param *Parameter) {
+	// Parse attributes like: default(1) minimum(1) maximum(100) enum(active,inactive)
+
+	// Default value
+	if match := regexp.MustCompile(`default\(([^)]+)\)`).FindStringSubmatch(attrs); len(match) > 1 {
+		param.Schema.Default = ap.parseValue(match[1], param.Schema.Type)
+	}
+
+	// Minimum
+	if match := regexp.MustCompile(`minimum\(([^)]+)\)`).FindStringSubmatch(attrs); len(match) > 1 {
+		if val, err := strconv.ParseFloat(match[1], 64); err == nil {
+			param.Schema.Minimum = val
+		}
+	}
+
+	// Maximum
+	if match := regexp.MustCompile(`maximum\(([^)]+)\)`).FindStringSubmatch(attrs); len(match) > 1 {
+		if val, err := strconv.ParseFloat(match[1], 64); err == nil {
+			param.Schema.Maximum = val
+		}
+	}
+
+	// Enum values
+	if match := regexp.MustCompile(`enum\(([^)]+)\)`).FindStringSubmatch(attrs); len(match) > 1 {
+		enumValues := strings.Split(match[1], ",")
+		for _, value := range enumValues {
+			param.Schema.Enum = append(param.Schema.Enum, strings.TrimSpace(value))
+		}
+	}
+
+	// Example
+	if match := regexp.MustCompile(`example\(([^)]+)\)`).FindStringSubmatch(attrs); len(match) > 1 {
+		param.Schema.Example = ap.parseValue(match[1], param.Schema.Type)
+	}
+
+	// Format
+	if match := regexp.MustCompile(`format\(([^)]+)\)`).FindStringSubmatch(attrs); len(match) > 1 {
+		param.Schema.Format = match[1]
 	}
 }
 
-// parseDescription parses @Description annotation
-func (ap *AnnotationParser) parseDescription(line string, annotations *ParsedAnnotations) {
-	if matches := ap.descriptionPattern.FindStringSubmatch(line); matches != nil {
-		if annotations.Description == "" {
-			annotations.Description = strings.TrimSpace(matches[1])
+// ResponseInfo holds parsed response information
+type ResponseInfo struct {
+	Code     string
+	Response Response
+}
+
+// parseResponse parses response annotations
+func (ap *AnnotationParser) parseResponse(line string) *ResponseInfo {
+	// @Success 200 {object} UserResponse "User details"
+	// @Failure 400 {object} ErrorResponse "Bad request"
+	responseRegex := regexp.MustCompile(`@(?:Success|Failure|Response)\s+(\d+)\s+\{(\w+)\}\s+(\w+)(?:\s+"([^"]+)")?`)
+	match := responseRegex.FindStringSubmatch(line)
+	if len(match) < 4 {
+		return nil
+	}
+
+	code := match[1]
+	dataType := match[2]
+	schemaName := match[3]
+	description := "Success"
+	if len(match) > 4 && match[4] != "" {
+		description = match[4]
+	}
+
+	response := Response{
+		Description: description,
+		Content: map[string]MediaType{
+			"application/json": {
+				Schema: &Schema{},
+			},
+		},
+	}
+
+	// Set schema reference or type
+	if dataType == "object" || dataType == "array" {
+		if dataType == "array" {
+			schema := &Schema{
+				Type: "array",
+				Items: &Schema{
+					Ref: "#/components/schemas/" + schemaName,
+				},
+			}
+			mediaType := response.Content["application/json"]
+			mediaType.Schema = schema
+			response.Content["application/json"] = mediaType
 		} else {
-			annotations.Description += " " + strings.TrimSpace(matches[1])
+			schema := &Schema{
+				Ref: "#/components/schemas/" + schemaName,
+			}
+			mediaType := response.Content["application/json"]
+			mediaType.Schema = schema
+			response.Content["application/json"] = mediaType
 		}
+	} else {
+		schema := &Schema{
+			Type: dataType,
+		}
+		mediaType := response.Content["application/json"]
+		mediaType.Schema = schema
+		response.Content["application/json"] = mediaType
+	}
+
+	return &ResponseInfo{
+		Code:     code,
+		Response: response,
 	}
 }
 
-// parseTags parses @Tags annotation
-func (ap *AnnotationParser) parseTags(line string, annotations *ParsedAnnotations) {
-	if matches := ap.tagPattern.FindStringSubmatch(line); matches != nil {
-		tagsStr := strings.TrimSpace(matches[1])
-		tags := strings.Split(tagsStr, ",")
-		for _, tag := range tags {
-			annotations.Tags = append(annotations.Tags, strings.TrimSpace(tag))
+// parseSecurity parses security annotations
+func (ap *AnnotationParser) parseSecurity(line string) *SecurityRequirement {
+	// @Security BearerAuth
+	// @Security OAuth2[read,write]
+	securityRegex := regexp.MustCompile(`@Security\s+(\w+)(?:\[([^\]]+)\])?`)
+	match := securityRegex.FindStringSubmatch(line)
+	if len(match) < 2 {
+		return nil
+	}
+
+	securityName := match[1]
+	var scopes []string
+	if len(match) > 2 && match[2] != "" {
+		scopes = strings.Split(match[2], ",")
+		for i, scope := range scopes {
+			scopes[i] = strings.TrimSpace(scope)
 		}
+	}
+
+	return &SecurityRequirement{
+		securityName: scopes,
 	}
 }
 
-// parseParameter parses @Param annotation
-func (ap *AnnotationParser) parseParameter(line string, annotations *ParsedAnnotations) {
-	if matches := ap.paramPattern.FindStringSubmatch(line); matches != nil {
-		param := AnnotationParameter{
-			Name:        matches[1],
-			In:          matches[2],
-			Type:        matches[3],
-			Required:    matches[4] == "true",
-			Description: matches[5],
-		}
-
-		if len(matches) > 6 && matches[6] != "" {
-			param.Example = matches[6]
-		}
-
-		annotations.Parameters = append(annotations.Parameters, param)
-	}
-}
-
-// parseSuccess parses @Success annotation
-func (ap *AnnotationParser) parseSuccess(line string, annotations *ParsedAnnotations) {
-	if matches := ap.successPattern.FindStringSubmatch(line); matches != nil {
-		code, err := strconv.Atoi(matches[1])
-		if err != nil {
-			return
-		}
-
-		response := AnnotationResponse{
-			Code:        code,
-			Type:        matches[2],
-			Description: matches[3],
-		}
-
-		annotations.Responses = append(annotations.Responses, response)
-	}
-}
-
-// parseFailure parses @Failure annotation
-func (ap *AnnotationParser) parseFailure(line string, annotations *ParsedAnnotations) {
-	if matches := ap.failurePattern.FindStringSubmatch(line); matches != nil {
-		code, err := strconv.Atoi(matches[1])
-		if err != nil {
-			return
-		}
-
-		response := AnnotationResponse{
-			Code:        code,
-			Type:        matches[2],
-			Description: matches[3],
-		}
-
-		annotations.Responses = append(annotations.Responses, response)
-	}
-}
-
-// parseSecurity parses @Security annotation
-func (ap *AnnotationParser) parseSecurity(line string, annotations *ParsedAnnotations) {
-	if matches := ap.securityPattern.FindStringSubmatch(line); matches != nil {
-		security := strings.TrimSpace(matches[1])
-		annotations.Security = append(annotations.Security, security)
-	}
-}
-
-// parseDeprecated parses @Deprecated annotation
-func (ap *AnnotationParser) parseDeprecated(line string, annotations *ParsedAnnotations) {
-	if ap.deprecatedPattern.MatchString(line) {
-		annotations.Deprecated = true
-	}
-}
-
-// parseRouter parses @Router annotation
-func (ap *AnnotationParser) parseRouter(line string, annotations *ParsedAnnotations) {
-	if matches := ap.routerPattern.FindStringSubmatch(line); matches != nil {
-		annotations.Router = &AnnotationRouter{
-			Path:   strings.TrimSpace(matches[1]),
-			Method: strings.ToUpper(strings.TrimSpace(matches[2])),
-		}
-	}
-}
-
-// parseAccept parses @Accept annotation
-func (ap *AnnotationParser) parseAccept(line string, annotations *ParsedAnnotations) {
-	if matches := ap.acceptPattern.FindStringSubmatch(line); matches != nil {
-		acceptStr := strings.TrimSpace(matches[1])
-		accepts := strings.Split(acceptStr, ",")
-		for _, accept := range accepts {
-			annotations.Accept = append(annotations.Accept, strings.TrimSpace(accept))
-		}
-	}
-}
-
-// parseProduce parses @Produce annotation
-func (ap *AnnotationParser) parseProduce(line string, annotations *ParsedAnnotations) {
-	if matches := ap.producePattern.FindStringSubmatch(line); matches != nil {
-		produceStr := strings.TrimSpace(matches[1])
-		produces := strings.Split(produceStr, ",")
-		for _, produce := range produces {
-			annotations.Produce = append(annotations.Produce, strings.TrimSpace(produce))
-		}
-	}
-}
-
-// parseID parses @ID annotation
-func (ap *AnnotationParser) parseID(line string, annotations *ParsedAnnotations) {
-	if matches := ap.idPattern.FindStringSubmatch(line); matches != nil {
-		annotations.ID = strings.TrimSpace(matches[1])
-	}
-}
-
-// ConvertToOpenAPI converts parsed annotations to OpenAPI structures
-func (ap *AnnotationParser) ConvertToOpenAPI(annotations *ParsedAnnotations) *Operation {
-	operation := &Operation{
-		Summary:     annotations.Summary,
-		Description: annotations.Description,
-		Tags:        annotations.Tags,
-		Deprecated:  annotations.Deprecated,
-		Parameters:  make([]Parameter, 0),
-		Responses:   make(map[string]Response),
+// parseRequestBody parses request body annotations
+func (ap *AnnotationParser) parseRequestBody(line string) *RequestBody {
+	// @RequestBody {object} CreateUserRequest "User creation data"
+	// @Body {object} CreateUserRequest true "User creation data"
+	bodyRegex := regexp.MustCompile(`@(?:RequestBody|Body)\s+\{(\w+)\}\s+(\w+)(?:\s+(true|false))?(?:\s+"([^"]+)")?`)
+	match := bodyRegex.FindStringSubmatch(line)
+	if len(match) < 3 {
+		return nil
 	}
 
-	// Set operation ID
-	if annotations.ID != "" {
-		operation.OperationID = annotations.ID
+	dataType := match[1]
+	schemaName := match[2]
+	required := true
+	if len(match) > 3 && match[3] == "false" {
+		required = false
+	}
+	description := "Request body"
+	if len(match) > 4 && match[4] != "" {
+		description = match[4]
 	}
 
-	// Convert parameters
-	for _, param := range annotations.Parameters {
-		parameter := Parameter{
-			Name:        param.Name,
-			In:          param.In,
-			Description: param.Description,
-			Required:    param.Required,
-			Schema: &Schema{
-				Type: ap.convertParamType(param.Type),
+	requestBody := &RequestBody{
+		Description: description,
+		Required:    required,
+		Content: map[string]MediaType{
+			"application/json": {
+				Schema: &Schema{},
+			},
+		},
+	}
+
+	// Set schema reference
+	if dataType == "array" {
+		schema := &Schema{
+			Type: "array",
+			Items: &Schema{
+				Ref: "#/components/schemas/" + schemaName,
 			},
 		}
-
-		if param.Example != "" {
-			parameter.Example = param.Example
+		mediaType := requestBody.Content["application/json"]
+		mediaType.Schema = schema
+		requestBody.Content["application/json"] = mediaType
+	} else {
+		schema := &Schema{
+			Ref: "#/components/schemas/" + schemaName,
 		}
-
-		operation.Parameters = append(operation.Parameters, parameter)
+		mediaType := requestBody.Content["application/json"]
+		mediaType.Schema = schema
+		requestBody.Content["application/json"] = mediaType
 	}
 
-	// Convert responses
-	for _, resp := range annotations.Responses {
-		response := Response{
-			Description: resp.Description,
+	return requestBody
+}
+
+// ExampleInfo holds parsed example information
+type ExampleInfo struct {
+	Name  string
+	Value interface{}
+}
+
+// parseExample parses example annotations
+func (ap *AnnotationParser) parseExample(line string) *ExampleInfo {
+	// @Example request {"name": "John", "email": "john@example.com"}
+	exampleRegex := regexp.MustCompile(`@Example\s+(\w+)\s+(.+)`)
+	match := exampleRegex.FindStringSubmatch(line)
+	if len(match) < 3 {
+		return nil
+	}
+
+	name := match[1]
+	valueStr := match[2]
+
+	// Try to parse as JSON
+	var value interface{}
+	if strings.HasPrefix(valueStr, "{") || strings.HasPrefix(valueStr, "[") {
+		// JSON object or array
+		value = valueStr
+	} else if strings.HasPrefix(valueStr, `"`) && strings.HasSuffix(valueStr, `"`) {
+		// String value
+		value = strings.Trim(valueStr, `"`)
+	} else {
+		// Try to parse as number or boolean
+		value = ap.parseValue(valueStr, "string")
+	}
+
+	return &ExampleInfo{
+		Name:  name,
+		Value: value,
+	}
+}
+
+// parseValue parses a string value based on the expected type
+func (ap *AnnotationParser) parseValue(valueStr, expectedType string) interface{} {
+	valueStr = strings.TrimSpace(valueStr)
+
+	switch expectedType {
+	case "integer", "int":
+		if val, err := strconv.Atoi(valueStr); err == nil {
+			return val
+		}
+	case "number", "float":
+		if val, err := strconv.ParseFloat(valueStr, 64); err == nil {
+			return val
+		}
+	case "boolean", "bool":
+		if val, err := strconv.ParseBool(valueStr); err == nil {
+			return val
+		}
+	}
+
+	// Remove quotes if present
+	if strings.HasPrefix(valueStr, `"`) && strings.HasSuffix(valueStr, `"`) {
+		return strings.Trim(valueStr, `"`)
+	}
+
+	return valueStr
+}
+
+// ParseControllerDirectory parses all Go files in a directory for annotations
+func (ap *AnnotationParser) ParseControllerDirectory(dirPath string) (map[string]*ControllerAnnotation, map[string]map[string]*MethodAnnotation, error) {
+	controllerAnnotations := make(map[string]*ControllerAnnotation)
+	methodAnnotations := make(map[string]map[string]*MethodAnnotation)
+
+	err := filepath.Walk(dirPath, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
 		}
 
-		// Add content based on type
-		if resp.Type != "" {
-			contentType := ap.getContentType(annotations.Produce)
-			response.Content = map[string]MediaType{
-				contentType: {
-					Schema: ap.convertResponseType(resp.Type),
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+
+		controllerAnnotation, methods, parseErr := ap.ParseControllerFile(path)
+		if parseErr != nil {
+			return parseErr
+		}
+
+		if controllerAnnotation != nil || len(methods) > 0 {
+			fileName := filepath.Base(path)
+			controllerAnnotations[fileName] = controllerAnnotation
+			methodAnnotations[fileName] = methods
+		}
+
+		return nil
+	})
+
+	return controllerAnnotations, methodAnnotations, err
+}
+
+// ApplyAnnotationsToSpec applies parsed annotations to an OpenAPI specification
+func (ap *AnnotationParser) ApplyAnnotationsToSpec(spec *OpenAPISpec, controllerAnnotations map[string]*ControllerAnnotation, methodAnnotations map[string]map[string]*MethodAnnotation) {
+	// Apply controller-level annotations
+	for _, controllerAnnotation := range controllerAnnotations {
+		if controllerAnnotation.BasePath != "" && spec.Servers == nil {
+			spec.Servers = []Server{
+				{
+					URL:         controllerAnnotation.BasePath,
+					Description: "Base server",
 				},
 			}
 		}
 
-		operation.Responses[strconv.Itoa(resp.Code)] = response
-	}
+		// Merge tags
+		for _, tag := range controllerAnnotation.Tags {
+			found := false
+			for _, existingTag := range spec.Tags {
+				if existingTag.Name == tag {
+					found = true
+					break
+				}
+			}
+			if !found {
+				spec.Tags = append(spec.Tags, Tag{Name: tag})
+			}
+		}
 
-	// Convert security
-	if len(annotations.Security) > 0 {
-		operation.Security = make([]SecurityRequirement, 0)
-		for _, sec := range annotations.Security {
-			operation.Security = append(operation.Security, SecurityRequirement{
-				sec: []string{},
-			})
+		// Merge security requirements
+		if len(controllerAnnotation.Security) > 0 {
+			spec.Security = append(spec.Security, controllerAnnotation.Security...)
 		}
 	}
 
-	return operation
-}
-
-// convertParamType converts annotation parameter type to OpenAPI type
-func (ap *AnnotationParser) convertParamType(paramType string) string {
-	switch strings.ToLower(paramType) {
-	case "int", "integer":
-		return "integer"
-	case "string":
-		return "string"
-	case "bool", "boolean":
-		return "boolean"
-	case "number", "float", "double":
-		return "number"
-	case "array":
-		return "array"
-	case "object":
-		return "object"
-	default:
-		return "string"
-	}
-}
-
-// convertResponseType converts annotation response type to OpenAPI schema
-func (ap *AnnotationParser) convertResponseType(responseType string) *Schema {
-	// Handle object references
-	if strings.Contains(responseType, ".") {
-		return &Schema{
-			Ref: fmt.Sprintf("#/components/schemas/%s", responseType),
-		}
-	}
-
-	// Handle array types
-	if strings.HasPrefix(responseType, "[]") {
-		itemType := strings.TrimPrefix(responseType, "[]")
-		return &Schema{
-			Type: "array",
-			Items: &Schema{
-				Ref: fmt.Sprintf("#/components/schemas/%s", itemType),
-			},
-		}
-	}
-
-	// Handle basic types
-	switch strings.ToLower(responseType) {
-	case "string":
-		return &Schema{Type: "string"}
-	case "integer", "int":
-		return &Schema{Type: "integer"}
-	case "boolean", "bool":
-		return &Schema{Type: "boolean"}
-	case "number", "float", "double":
-		return &Schema{Type: "number"}
-	case "object":
-		return &Schema{Type: "object"}
-	case "array":
-		return &Schema{Type: "array"}
-	default:
-		// Assume it's a schema reference
-		return &Schema{
-			Ref: fmt.Sprintf("#/components/schemas/%s", responseType),
+	// Apply method-level annotations to operations
+	for fileName, methods := range methodAnnotations {
+		for methodName, annotation := range methods {
+			ap.applyMethodAnnotationToOperation(spec, fileName, methodName, annotation)
 		}
 	}
 }
 
-// getContentType determines content type from produce annotations
-func (ap *AnnotationParser) getContentType(produce []string) string {
-	if len(produce) > 0 {
-		return produce[0]
-	}
-	return "application/json"
-}
+// applyMethodAnnotationToOperation applies method annotations to specific operations
+func (ap *AnnotationParser) applyMethodAnnotationToOperation(spec *OpenAPISpec, fileName, methodName string, annotation *MethodAnnotation) {
+	// This is a simplified implementation
+	// In a real implementation, you would need to map method names to specific paths and operations
+	// For now, we'll demonstrate the concept
 
-// AnnotationExtractor extracts annotations from controller methods
-type AnnotationExtractor struct {
-	parser *AnnotationParser
-}
-
-// NewAnnotationExtractor creates a new annotation extractor
-func NewAnnotationExtractor() *AnnotationExtractor {
-	return &AnnotationExtractor{
-		parser: NewAnnotationParser(),
-	}
-}
-
-// ExtractFromControllerMethod extracts annotations from a controller method
-func (ae *AnnotationExtractor) ExtractFromControllerMethod(methodDoc string) *ParsedAnnotations {
-	return ae.parser.ParseAnnotations(methodDoc)
-}
-
-// ExtractFromControllerFile extracts annotations from all methods in a controller file
-func (ae *AnnotationExtractor) ExtractFromControllerFile(filename string) (map[string]*ParsedAnnotations, error) {
-	// This would parse the Go file and extract method comments
-	// For now, return empty map
-	return make(map[string]*ParsedAnnotations), nil
-}
-
-// AnnotationValidator validates parsed annotations
-type AnnotationValidator struct{}
-
-// NewAnnotationValidator creates a new annotation validator
-func NewAnnotationValidator() *AnnotationValidator {
-	return &AnnotationValidator{}
-}
-
-// ValidateAnnotations validates parsed annotations for completeness and correctness
-func (av *AnnotationValidator) ValidateAnnotations(annotations *ParsedAnnotations) []ValidationError {
-	var errors []ValidationError
-
-	// Check required fields
-	if annotations.Summary == "" {
-		errors = append(errors, ValidationError{
-			Type:    "missing_summary",
-			Message: "Missing @Summary annotation",
-		})
-	}
-
-	if annotations.Description == "" {
-		errors = append(errors, ValidationError{
-			Type:    "missing_description",
-			Message: "Missing @Description annotation",
-		})
-	}
-
-	if len(annotations.Tags) == 0 {
-		errors = append(errors, ValidationError{
-			Type:    "missing_tags",
-			Message: "Missing @Tags annotation",
-		})
-	}
-
-	// Validate parameters
-	for i, param := range annotations.Parameters {
-		if param.Name == "" {
-			errors = append(errors, ValidationError{
-				Type:    "invalid_parameter",
-				Message: fmt.Sprintf("Parameter %d missing name", i),
-			})
+	for path, pathItem := range spec.Paths {
+		operations := map[string]*Operation{
+			"GET":    pathItem.Get,
+			"POST":   pathItem.Post,
+			"PUT":    pathItem.Put,
+			"DELETE": pathItem.Delete,
+			"PATCH":  pathItem.Patch,
 		}
 
-		if param.Type == "" {
-			errors = append(errors, ValidationError{
-				Type:    "invalid_parameter",
-				Message: fmt.Sprintf("Parameter %s missing type", param.Name),
-			})
-		}
+		for method, operation := range operations {
+			if operation == nil {
+				continue
+			}
 
-		if param.In == "" {
-			errors = append(errors, ValidationError{
-				Type:    "invalid_parameter",
-				Message: fmt.Sprintf("Parameter %s missing location (in)", param.Name),
-			})
+			// Simple matching based on method name patterns
+			if ap.matchesMethodPattern(methodName, method, path) {
+				ap.applyAnnotationToOperation(operation, annotation)
+			}
 		}
+	}
+}
 
-		// Validate parameter location
-		validLocations := []string{"query", "header", "path", "cookie", "formData"}
-		valid := false
-		for _, loc := range validLocations {
-			if param.In == loc {
-				valid = true
+// matchesMethodPattern checks if a method name matches an operation pattern
+func (ap *AnnotationParser) matchesMethodPattern(methodName, httpMethod, path string) bool {
+	methodLower := strings.ToLower(methodName)
+	httpLower := strings.ToLower(httpMethod)
+
+	// Simple pattern matching
+	patterns := map[string][]string{
+		"get":    {"get", "show", "index", "list", "find"},
+		"post":   {"post", "create", "store", "add"},
+		"put":    {"put", "update", "edit", "modify"},
+		"patch":  {"patch", "update", "edit"},
+		"delete": {"delete", "destroy", "remove"},
+	}
+
+	if httpPatterns, exists := patterns[httpLower]; exists {
+		for _, pattern := range httpPatterns {
+			if strings.Contains(methodLower, pattern) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// applyAnnotationToOperation applies a method annotation to an operation
+func (ap *AnnotationParser) applyAnnotationToOperation(operation *Operation, annotation *MethodAnnotation) {
+	if annotation.Summary != "" {
+		operation.Summary = annotation.Summary
+	}
+
+	if annotation.Description != "" {
+		operation.Description = annotation.Description
+	}
+
+	if annotation.OperationID != "" {
+		operation.OperationID = annotation.OperationID
+	}
+
+	if annotation.Deprecated {
+		operation.Deprecated = true
+	}
+
+	// Merge tags
+	for _, tag := range annotation.Tags {
+		found := false
+		for _, existingTag := range operation.Tags {
+			if existingTag == tag {
+				found = true
 				break
 			}
 		}
-		if !valid {
-			errors = append(errors, ValidationError{
-				Type:    "invalid_parameter",
-				Message: fmt.Sprintf("Parameter %s has invalid location: %s", param.Name, param.In),
-			})
+		if !found {
+			operation.Tags = append(operation.Tags, tag)
 		}
 	}
 
-	// Validate responses
-	if len(annotations.Responses) == 0 {
-		errors = append(errors, ValidationError{
-			Type:    "missing_responses",
-			Message: "No response annotations found",
-		})
+	// Add parameters
+	for _, param := range annotation.Parameters {
+		operation.Parameters = append(operation.Parameters, param)
 	}
 
-	for _, resp := range annotations.Responses {
-		if resp.Code < 100 || resp.Code > 599 {
-			errors = append(errors, ValidationError{
-				Type:    "invalid_response",
-				Message: fmt.Sprintf("Invalid response code: %d", resp.Code),
-			})
-		}
-
-		if resp.Description == "" {
-			errors = append(errors, ValidationError{
-				Type:    "invalid_response",
-				Message: fmt.Sprintf("Response %d missing description", resp.Code),
-			})
-		}
+	// Set request body
+	if annotation.RequestBody != nil {
+		operation.RequestBody = annotation.RequestBody
 	}
 
-	return errors
-}
-
-// ValidationError represents a validation error
-type ValidationError struct {
-	Type    string
-	Message string
-}
-
-// Error implements the error interface
-func (ve ValidationError) Error() string {
-	return fmt.Sprintf("%s: %s", ve.Type, ve.Message)
-}
-
-// AnnotationEnhancer enhances route information with annotations
-type AnnotationEnhancer struct {
-	extractor *AnnotationExtractor
-	validator *AnnotationValidator
-}
-
-// NewAnnotationEnhancer creates a new annotation enhancer
-func NewAnnotationEnhancer() *AnnotationEnhancer {
-	return &AnnotationEnhancer{
-		extractor: NewAnnotationExtractor(),
-		validator: NewAnnotationValidator(),
+	// Merge responses
+	if operation.Responses == nil {
+		operation.Responses = make(map[string]Response)
 	}
-}
-
-// EnhanceRouteWithAnnotations enhances a route with annotation information
-func (ae *AnnotationEnhancer) EnhanceRouteWithAnnotations(route *RouteInfo, methodDoc string) error {
-	// Extract annotations from method documentation
-	annotations := ae.extractor.ExtractFromControllerMethod(methodDoc)
-
-	// Validate annotations
-	errors := ae.validator.ValidateAnnotations(annotations)
-	if len(errors) > 0 {
-		// Log validation errors but don't fail
-		for _, err := range errors {
-			fmt.Printf("Annotation validation warning: %s\n", err.Message)
-		}
+	for code, response := range annotation.Responses {
+		operation.Responses[code] = response
 	}
 
-	// Enhance route with annotation information
-	if annotations.Summary != "" {
-		route.Summary = annotations.Summary
+	// Add security requirements
+	if len(annotation.Security) > 0 {
+		operation.Security = annotation.Security
 	}
-
-	if annotations.Description != "" {
-		route.Description = annotations.Description
-	}
-
-	if len(annotations.Tags) > 0 {
-		route.Tags = annotations.Tags
-	}
-
-	route.Deprecated = annotations.Deprecated
-
-	// Convert annotation parameters to route parameters
-	for _, param := range annotations.Parameters {
-		routeParam := RouteParameter{
-			Name:        param.Name,
-			In:          param.In,
-			Type:        param.Type,
-			Required:    param.Required,
-			Description: param.Description,
-			Example:     param.Example,
-		}
-		route.Parameters = append(route.Parameters, routeParam)
-	}
-
-	// Convert annotation responses to route responses
-	for _, resp := range annotations.Responses {
-		routeResp := RouteResponse{
-			Description: resp.Description,
-			ContentType: "application/json",
-		}
-
-		if resp.Type != "" {
-			parser := NewAnnotationParser()
-			routeResp.Schema = parser.convertResponseType(resp.Type)
-		}
-
-		route.Responses[strconv.Itoa(resp.Code)] = routeResp
-	}
-
-	// Convert security requirements
-	if len(annotations.Security) > 0 {
-		route.Security = make([]SecurityRequirement, 0)
-		for _, sec := range annotations.Security {
-			route.Security = append(route.Security, SecurityRequirement{
-				sec: []string{},
-			})
-		}
-	}
-
-	return nil
 }

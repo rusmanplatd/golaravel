@@ -6,9 +6,11 @@ import (
 	"io/ioutil"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 
 	"github.com/rusman-plat-d/golaravel/internal/openapi"
 )
@@ -19,7 +21,7 @@ var openapiCmd = &cobra.Command{
 	Short: "Generate OpenAPI documentation",
 	Long: `Generate OpenAPI v3 documentation for your API routes.
 
-This command analyzes your API routes and generates comprehensive OpenAPI documentation
+This command analyzes your API routes and generates complete OpenAPI documentation
 including schemas, parameters, responses, and security definitions.
 
 Examples:
@@ -127,6 +129,11 @@ func init() {
 }
 
 func runGenerate(cmd *cobra.Command, args []string) error {
+	// Validate flags
+	if err := validateGenerateFlags(); err != nil {
+		return fmt.Errorf("validation error: %w", err)
+	}
+
 	// Create generator options
 	options := &openapi.GeneratorOptions{
 		Title:       title,
@@ -147,19 +154,28 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 	engine := gin.New()
 
 	// Register routes (this would need to be adapted based on your actual route registration)
-	err := registerAPIRoutes(engine, builder)
-	if err != nil {
+	if err := registerAPIRoutes(engine, builder); err != nil {
 		return fmt.Errorf("failed to register routes: %w", err)
 	}
 
 	// Build documentation from routes
-	err = builder.BuildFromGinEngine(engine)
-	if err != nil {
+	if err := builder.BuildFromGinEngine(engine); err != nil {
 		return fmt.Errorf("failed to build documentation: %w", err)
+	}
+
+	// Validate the generated spec
+	if warnings := builder.GetGenerator().Validate(); len(warnings) > 0 {
+		fmt.Printf("⚠️  OpenAPI spec has %d warnings:\n", len(warnings))
+		for _, warning := range warnings {
+			fmt.Printf("  - %s\n", warning)
+		}
+		fmt.Println()
 	}
 
 	// Generate output
 	var output []byte
+	var err error
+
 	if format == "yaml" {
 		output, err = builder.GetGenerator().ToYAML()
 	} else {
@@ -182,11 +198,19 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("failed to create output directory: %w", err)
 		}
 
-		err = ioutil.WriteFile(outputFile, output, 0644)
-		if err != nil {
+		if err := ioutil.WriteFile(outputFile, output, 0644); err != nil {
 			return fmt.Errorf("failed to write output file: %w", err)
 		}
-		fmt.Printf("OpenAPI documentation generated: %s\n", outputFile)
+
+		// Show statistics
+		stats := builder.GetGenerator().GetStatistics()
+		fmt.Printf("✅ OpenAPI documentation generated: %s\n", outputFile)
+		fmt.Printf("📊 Statistics:\n")
+		fmt.Printf("  - Paths: %v\n", stats["paths"])
+		fmt.Printf("  - Schemas: %v\n", stats["schemas"])
+		fmt.Printf("  - Operations: %v\n", stats["operations"])
+		fmt.Printf("  - Parameters: %v\n", stats["parameters"])
+		fmt.Printf("  - Responses: %v\n", stats["responses"])
 	} else {
 		fmt.Print(string(output))
 	}
@@ -195,6 +219,11 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 }
 
 func runServeDocs(cmd *cobra.Command, args []string) error {
+	// Validate serve flags
+	if err := validateServeFlags(); err != nil {
+		return fmt.Errorf("validation error: %w", err)
+	}
+
 	// Create generator options
 	options := &openapi.GeneratorOptions{
 		Title:       title,
@@ -215,15 +244,22 @@ func runServeDocs(cmd *cobra.Command, args []string) error {
 	engine := gin.New()
 
 	// Register routes
-	err := registerAPIRoutes(engine, builder)
-	if err != nil {
+	if err := registerAPIRoutes(engine, builder); err != nil {
 		return fmt.Errorf("failed to register routes: %w", err)
 	}
 
 	// Build documentation from routes
-	err = builder.BuildFromGinEngine(engine)
-	if err != nil {
+	if err := builder.BuildFromGinEngine(engine); err != nil {
 		return fmt.Errorf("failed to build documentation: %w", err)
+	}
+
+	// Validate the generated spec
+	if warnings := builder.GetGenerator().Validate(); len(warnings) > 0 {
+		fmt.Printf("⚠️  OpenAPI spec has %d warnings:\n", len(warnings))
+		for _, warning := range warnings {
+			fmt.Printf("  - %s\n", warning)
+		}
+		fmt.Println()
 	}
 
 	// Create documentation server
@@ -232,17 +268,24 @@ func runServeDocs(cmd *cobra.Command, args []string) error {
 
 	// Configure middleware
 	middlewareConfig := &openapi.MiddlewareConfig{
-		BasePath:         docsPath,
-		SwaggerUIPath:    "/swagger",
-		DocsPath:         "/openapi.json",
-		RedocPath:        "/redoc",
-		SwaggerUIVersion: "4.15.5",
-		RedocVersion:     "2.0.0",
-		Title:            title,
-		EnableSwaggerUI:  true,
-		EnableRedoc:      true,
-		EnableAuth:       authUser != "" && authPass != "",
-		AuthUsers:        map[string]string{},
+		BasePath:          docsPath,
+		SwaggerUIPath:     "/swagger",
+		DocsPath:          "/openapi.json",
+		RedocPath:         "/redoc",
+		SwaggerUIVersion:  "4.15.5",
+		RedocVersion:      "2.0.0",
+		Title:             title,
+		EnableSwaggerUI:   true,
+		EnableRedoc:       true,
+		EnableAuth:        authUser != "" && authPass != "",
+		AuthUsers:         map[string]string{},
+		EnableCORS:        true,
+		CORSOrigins:       []string{"*"},
+		EnableRateLimit:   true,
+		RateLimitRequests: 100,
+		EnableSecurity:    true,
+		EnableCaching:     true,
+		CacheMaxAge:       3600,
 	}
 
 	if middlewareConfig.EnableAuth {
@@ -253,11 +296,21 @@ func runServeDocs(cmd *cobra.Command, args []string) error {
 	middleware := builder.GetMiddlewareWithConfig(middlewareConfig)
 	middleware.RegisterRoutes(docServer)
 
-	// Start server
-	fmt.Printf("OpenAPI documentation server starting on :%d\n", port)
-	fmt.Printf("Swagger UI: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.SwaggerUIPath)
-	fmt.Printf("Redoc: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.RedocPath)
-	fmt.Printf("OpenAPI JSON: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.DocsPath)
+	// Show statistics
+	stats := builder.GetGenerator().GetStatistics()
+	fmt.Printf("🚀 OpenAPI documentation server starting on :%d\n", port)
+	fmt.Printf("📊 Generated documentation with:\n")
+	fmt.Printf("  - Paths: %v\n", stats["paths"])
+	fmt.Printf("  - Schemas: %v\n", stats["schemas"])
+	fmt.Printf("  - Operations: %v\n", stats["operations"])
+	fmt.Printf("🌐 Access URLs:\n")
+	fmt.Printf("  - Swagger UI: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.SwaggerUIPath)
+	fmt.Printf("  - Redoc: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.RedocPath)
+	fmt.Printf("  - OpenAPI JSON: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.DocsPath)
+
+	if middlewareConfig.EnableAuth {
+		fmt.Printf("🔐 Authentication enabled (user: %s)\n", authUser)
+	}
 
 	return docServer.Run(fmt.Sprintf(":%d", port))
 }
@@ -270,57 +323,241 @@ func runValidate(cmd *cobra.Command, args []string) error {
 		filename = "docs/openapi.json"
 	}
 
+	// Check if file exists
+	if _, err := os.Stat(filename); os.IsNotExist(err) {
+		return fmt.Errorf("file does not exist: %s", filename)
+	}
+
 	// Read the file
 	data, err := ioutil.ReadFile(filename)
 	if err != nil {
 		return fmt.Errorf("failed to read file %s: %w", filename, err)
 	}
 
-	// Parse the OpenAPI spec
+	// Determine file format
 	var spec openapi.OpenAPISpec
-	err = json.Unmarshal(data, &spec)
-	if err != nil {
-		return fmt.Errorf("failed to parse OpenAPI spec: %w", err)
+	if strings.HasSuffix(filename, ".yaml") || strings.HasSuffix(filename, ".yml") {
+		// Parse YAML
+		if err := yaml.Unmarshal(data, &spec); err != nil {
+			return fmt.Errorf("failed to parse YAML OpenAPI spec: %w", err)
+		}
+	} else {
+		// Parse JSON
+		if err := json.Unmarshal(data, &spec); err != nil {
+			return fmt.Errorf("failed to parse JSON OpenAPI spec: %w", err)
+		}
 	}
 
-	// Basic validation
+	// Create a generator for validation
+	generator := openapi.NewGenerator(&openapi.GeneratorOptions{})
+	generator.SetInfo(spec.Info)
+
+	// Set the spec for validation
+	if spec.Components != nil {
+		for name, schema := range spec.Components.Schemas {
+			generator.AddSchema(name, schema)
+		}
+	}
+
+	for path, pathItem := range spec.Paths {
+		generator.AddPath(path, pathItem)
+	}
+
+	// Validate the spec
+	errors := generator.Validate()
+
+	// Basic required field validation
+	validationErrors := []string{}
+
 	if spec.OpenAPI == "" {
-		return fmt.Errorf("missing OpenAPI version")
+		validationErrors = append(validationErrors, "missing OpenAPI version")
+	} else if !strings.HasPrefix(spec.OpenAPI, "3.0") {
+		validationErrors = append(validationErrors, fmt.Sprintf("unsupported OpenAPI version: %s (expected 3.0.x)", spec.OpenAPI))
 	}
 
 	if spec.Info.Title == "" {
-		return fmt.Errorf("missing API title")
+		validationErrors = append(validationErrors, "missing API title in info section")
 	}
 
 	if spec.Info.Version == "" {
-		return fmt.Errorf("missing API version")
+		validationErrors = append(validationErrors, "missing API version in info section")
 	}
 
 	if len(spec.Paths) == 0 {
-		return fmt.Errorf("no paths defined")
+		validationErrors = append(validationErrors, "no paths defined")
 	}
 
 	// Additional strict validation
 	if strict {
 		// Validate each path
 		for path, pathItem := range spec.Paths {
-			if pathItem.Get == nil && pathItem.Post == nil && pathItem.Put == nil &&
-				pathItem.Delete == nil && pathItem.Patch == nil && pathItem.Options == nil {
-				return fmt.Errorf("path %s has no operations", path)
+			hasOperations := pathItem.Get != nil || pathItem.Post != nil || pathItem.Put != nil ||
+				pathItem.Delete != nil || pathItem.Patch != nil || pathItem.Options != nil || pathItem.Head != nil
+
+			if !hasOperations {
+				validationErrors = append(validationErrors, fmt.Sprintf("path %s has no operations", path))
+			}
+
+			// Validate operations
+			operations := []*openapi.Operation{pathItem.Get, pathItem.Post, pathItem.Put, pathItem.Delete, pathItem.Patch, pathItem.Options, pathItem.Head}
+			for _, op := range operations {
+				if op != nil {
+					if len(op.Responses) == 0 {
+						validationErrors = append(validationErrors, fmt.Sprintf("operation in path %s has no responses defined", path))
+					}
+					if op.OperationID == "" {
+						validationErrors = append(validationErrors, fmt.Sprintf("operation in path %s missing operationId", path))
+					}
+				}
 			}
 		}
 
 		// Validate schemas
 		if spec.Components != nil && spec.Components.Schemas != nil {
 			for name, schema := range spec.Components.Schemas {
-				if schema.Type == "" && schema.Ref == "" {
-					return fmt.Errorf("schema %s has no type or reference", name)
+				if schema.Type == "" && schema.Ref == "" && len(schema.AllOf) == 0 && len(schema.OneOf) == 0 && len(schema.AnyOf) == 0 {
+					validationErrors = append(validationErrors, fmt.Sprintf("schema %s has no type, reference, or composition", name))
+				}
+			}
+		}
+
+		// Validate security schemes
+		if len(spec.Security) > 0 {
+			if spec.Components == nil || spec.Components.SecuritySchemes == nil {
+				validationErrors = append(validationErrors, "security requirements defined but no security schemes provided")
+			}
+		}
+	}
+
+	// Combine all validation errors
+	allErrors := append(validationErrors, errors...)
+
+	if len(allErrors) > 0 {
+		fmt.Printf("❌ OpenAPI specification %s has %d validation errors:\n", filename, len(allErrors))
+		for i, err := range allErrors {
+			fmt.Printf("  %d. %s\n", i+1, err)
+		}
+		return fmt.Errorf("validation failed")
+	}
+
+	// Show success with statistics
+	stats := map[string]int{
+		"paths":      len(spec.Paths),
+		"operations": 0,
+		"schemas":    0,
+		"parameters": 0,
+		"responses":  0,
+	}
+
+	// Count operations
+	for _, pathItem := range spec.Paths {
+		if pathItem.Get != nil {
+			stats["operations"]++
+		}
+		if pathItem.Post != nil {
+			stats["operations"]++
+		}
+		if pathItem.Put != nil {
+			stats["operations"]++
+		}
+		if pathItem.Delete != nil {
+			stats["operations"]++
+		}
+		if pathItem.Patch != nil {
+			stats["operations"]++
+		}
+		if pathItem.Options != nil {
+			stats["operations"]++
+		}
+		if pathItem.Head != nil {
+			stats["operations"]++
+		}
+	}
+
+	// Count components
+	if spec.Components != nil {
+		if spec.Components.Schemas != nil {
+			stats["schemas"] = len(spec.Components.Schemas)
+		}
+		if spec.Components.Parameters != nil {
+			stats["parameters"] = len(spec.Components.Parameters)
+		}
+		if spec.Components.Responses != nil {
+			stats["responses"] = len(spec.Components.Responses)
+		}
+	}
+
+	fmt.Printf("✅ OpenAPI specification %s is valid\n", filename)
+	fmt.Printf("📊 Specification contains:\n")
+	fmt.Printf("  - OpenAPI version: %s\n", spec.OpenAPI)
+	fmt.Printf("  - API title: %s\n", spec.Info.Title)
+	fmt.Printf("  - API version: %s\n", spec.Info.Version)
+	fmt.Printf("  - Paths: %d\n", stats["paths"])
+	fmt.Printf("  - Operations: %d\n", stats["operations"])
+	fmt.Printf("  - Schemas: %d\n", stats["schemas"])
+	fmt.Printf("  - Parameters: %d\n", stats["parameters"])
+	fmt.Printf("  - Responses: %d\n", stats["responses"])
+
+	return nil
+}
+
+// validateGenerateFlags validates the generate command flags
+func validateGenerateFlags() error {
+	if title == "" {
+		return fmt.Errorf("title cannot be empty")
+	}
+
+	if version == "" {
+		return fmt.Errorf("version cannot be empty")
+	}
+
+	if format != "json" && format != "yaml" {
+		return fmt.Errorf("format must be 'json' or 'yaml', got: %s", format)
+	}
+
+	if outputFile != "" {
+		// Check if output directory is writable
+		dir := filepath.Dir(outputFile)
+		if dir != "." {
+			if _, err := os.Stat(dir); os.IsNotExist(err) {
+				// Directory doesn't exist, check if parent is writable
+				parent := filepath.Dir(dir)
+				if _, err := os.Stat(parent); os.IsNotExist(err) {
+					return fmt.Errorf("output directory parent does not exist: %s", parent)
 				}
 			}
 		}
 	}
 
-	fmt.Printf("✓ OpenAPI specification %s is valid\n", filename)
+	// Validate schemes
+	validSchemes := map[string]bool{"http": true, "https": true, "ws": true, "wss": true}
+	for _, scheme := range schemes {
+		if !validSchemes[scheme] {
+			return fmt.Errorf("invalid scheme: %s (valid: http, https, ws, wss)", scheme)
+		}
+	}
+
+	return nil
+}
+
+// validateServeFlags validates the serve command flags
+func validateServeFlags() error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("port must be between 1 and 65535, got: %d", port)
+	}
+
+	if !strings.HasPrefix(docsPath, "/") {
+		return fmt.Errorf("docs-path must start with '/', got: %s", docsPath)
+	}
+
+	if authUser != "" && authPass == "" {
+		return fmt.Errorf("auth-pass is required when auth-user is provided")
+	}
+
+	if authPass != "" && authUser == "" {
+		return fmt.Errorf("auth-user is required when auth-pass is provided")
+	}
+
 	return nil
 }
 

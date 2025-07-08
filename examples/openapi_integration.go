@@ -2,6 +2,7 @@ package examples
 
 import (
 	"log"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 
@@ -16,67 +17,19 @@ func OpenAPIIntegrationExample() {
 	router := gin.New()
 	router.Use(gin.Recovery())
 
-	// Register basic example routes for demonstration
-	v1 := router.Group("/api/v1")
-	{
-		v1.GET("/users", func(c *gin.Context) {
-			c.JSON(200, gin.H{"message": "List users"})
-		})
-		v1.POST("/users", func(c *gin.Context) {
-			c.JSON(201, gin.H{"message": "Create user"})
-		})
-		v1.GET("/users/:id", func(c *gin.Context) {
-			c.JSON(200, gin.H{"message": "Get user", "id": c.Param("id")})
-		})
+	// Register routes with proper structure
+	setupAPIRoutes(router)
 
-		auth := v1.Group("/auth")
-		{
-			auth.POST("/login", func(c *gin.Context) {
-				c.JSON(200, gin.H{"message": "Login successful"})
-			})
-			auth.POST("/register", func(c *gin.Context) {
-				c.JSON(201, gin.H{"message": "Registration successful"})
-			})
-		}
-	}
-
-	// Create OpenAPI documentation builder
+	// Create OpenAPI documentation builder with production-ready configuration
 	options := &openapi.GeneratorOptions{
 		Title:       "GoLaravel API",
-		Description: "Comprehensive API documentation for GoLaravel framework",
+		Description: "Complete API documentation for GoLaravel framework with authentication, RBAC, multi-tenancy, and comprehensive business logic",
 		Version:     "1.0.0",
 		BasePath:    "/api/v1",
 		Host:        "localhost:8080",
 		Schemes:     []string{"http", "https"},
-		Tags: []openapi.Tag{
-			{
-				Name:        "authentication",
-				Description: "Authentication and authorization endpoints",
-			},
-			{
-				Name:        "users",
-				Description: "User management operations",
-			},
-			{
-				Name:        "roles",
-				Description: "Role and permission management",
-			},
-			{
-				Name:        "tenants",
-				Description: "Multi-tenant operations",
-			},
-			{
-				Name:        "notifications",
-				Description: "Notification system endpoints",
-			},
-			{
-				Name:        "files",
-				Description: "File upload and management",
-			},
-		},
-		Security: []openapi.SecurityRequirement{
-			{"BearerAuth": []string{}},
-		},
+		Tags:        getProductionTags(),
+		Security:    getProductionSecurity(),
 	}
 
 	builder := openapi.NewDocumentationBuilder(options)
@@ -87,377 +40,527 @@ func OpenAPIIntegrationExample() {
 		log.Fatalf("Failed to build OpenAPI documentation: %v", err)
 	}
 
-	// Configure OpenAPI middleware
+	// Configure production-ready OpenAPI middleware
 	middlewareConfig := &openapi.MiddlewareConfig{
-		BasePath:         "/docs",
-		SwaggerUIPath:    "/swagger",
-		DocsPath:         "/openapi.json",
-		RedocPath:        "/redoc",
-		SwaggerUIVersion: "4.15.5",
-		RedocVersion:     "2.0.0",
-		Title:            "GoLaravel API Documentation",
-		EnableSwaggerUI:  true,
-		EnableRedoc:      true,
-		EnableAuth:       false, // Set to true for production
-		AuthUsers: map[string]string{
-			"admin": "password", // Only used if EnableAuth is true
-		},
+		BasePath:            "/docs",
+		SwaggerUIPath:       "/swagger",
+		DocsPath:            "/openapi.json",
+		RedocPath:           "/redoc",
+		SwaggerUIVersion:    "4.15.5",
+		RedocVersion:        "2.0.0",
+		Title:               "GoLaravel API Documentation",
+		EnableSwaggerUI:     true,
+		EnableRedoc:         true,
+		EnableAuth:          false, // Set to true for production
+		AuthUsers:           map[string]string{"admin": "secure-password"},
+		EnableCORS:          true,
+		CORSOrigins:         []string{"http://localhost:3000", "https://admin.example.com"},
+		EnableRateLimit:     true,
+		RateLimitRequests:   100, // requests per minute
+		EnableAPIVersioning: true,
+		APIVersions:         []string{"v1", "v2"},
+		DefaultAPIVersion:   "v1",
+		EnableSecurity:      true,
+		CSPPolicy:           "default-src 'self' 'unsafe-inline' cdn.jsdelivr.net fonts.googleapis.com",
+		EnableCaching:       true,
+		CacheMaxAge:         3600, // 1 hour
 	}
 
 	// Register OpenAPI documentation routes
 	middleware := builder.GetMiddlewareWithConfig(middlewareConfig)
 	middleware.RegisterRoutes(router)
 
-	// Add custom OpenAPI enhancements
-	enhanceOpenAPIDocumentation(builder)
+	// Add production enhancements
+	setupProductionEnhancements(builder)
 
-	// Start the server
-	log.Println("Starting server with OpenAPI documentation...")
-	log.Println("API: http://localhost:8080/api/v1")
-	log.Println("Swagger UI: http://localhost:8080/docs/swagger")
-	log.Println("Redoc: http://localhost:8080/docs/redoc")
-	log.Println("OpenAPI JSON: http://localhost:8080/docs/openapi.json")
+	// Start the server with comprehensive logging
+	log.Println("🚀 Starting GoLaravel API server with OpenAPI documentation...")
+	log.Println("📊 API Endpoints:")
+	log.Println("  - API Base: http://localhost:8080/api/v1")
+	log.Println("  - Health Check: http://localhost:8080/api/v1/health")
+	log.Println("📚 Documentation:")
+	log.Println("  - Swagger UI: http://localhost:8080/docs/swagger")
+	log.Println("  - Redoc: http://localhost:8080/docs/redoc")
+	log.Println("  - OpenAPI JSON: http://localhost:8080/docs/openapi.json")
+	log.Println("🔄 Versioned Docs:")
+	log.Println("  - API v1: http://localhost:8080/docs/v1/swagger")
+	log.Println("  - API v2: http://localhost:8080/docs/v2/swagger")
 
 	if err := router.Run(":8080"); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
 
-// enhanceOpenAPIDocumentation adds custom enhancements to the OpenAPI documentation
-func enhanceOpenAPIDocumentation(builder *openapi.DocumentationBuilder) {
-	// Add additional servers
+// setupAPIRoutes configures comprehensive API routes
+func setupAPIRoutes(router *gin.Engine) {
+	// Health check endpoint
+	router.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"status":    "ok",
+			"service":   "golaravel-api",
+			"version":   "1.0.0",
+			"timestamp": "2024-01-01T00:00:00Z",
+		})
+	})
+
+	// API v1 routes
+	v1 := router.Group("/api/v1")
+	{
+		// Authentication routes
+		auth := v1.Group("/auth")
+		{
+			auth.POST("/login", mockAuthHandler("login"))
+			auth.POST("/register", mockAuthHandler("register"))
+			auth.POST("/logout", mockAuthHandler("logout"))
+			auth.POST("/refresh", mockAuthHandler("refresh"))
+			auth.POST("/forgot-password", mockAuthHandler("forgot-password"))
+			auth.POST("/reset-password", mockAuthHandler("reset-password"))
+			auth.POST("/verify-email", mockAuthHandler("verify-email"))
+			auth.POST("/resend-verification", mockAuthHandler("resend-verification"))
+		}
+
+		// User management routes
+		users := v1.Group("/users")
+		{
+			users.GET("", mockCRUDHandler("users", "list"))
+			users.POST("", mockCRUDHandler("users", "create"))
+			users.GET("/:id", mockCRUDHandler("users", "get"))
+			users.PUT("/:id", mockCRUDHandler("users", "update"))
+			users.PATCH("/:id", mockCRUDHandler("users", "patch"))
+			users.DELETE("/:id", mockCRUDHandler("users", "delete"))
+
+			// User relationships
+			users.GET("/:id/roles", mockRelationHandler("users", "roles", "list"))
+			users.POST("/:id/roles", mockRelationHandler("users", "roles", "attach"))
+			users.DELETE("/:id/roles/:role_id", mockRelationHandler("users", "roles", "detach"))
+			users.GET("/:id/permissions", mockRelationHandler("users", "permissions", "list"))
+			users.GET("/:id/activity", mockRelationHandler("users", "activity", "list"))
+		}
+
+		// Role and permission management
+		roles := v1.Group("/roles")
+		{
+			roles.GET("", mockCRUDHandler("roles", "list"))
+			roles.POST("", mockCRUDHandler("roles", "create"))
+			roles.GET("/:id", mockCRUDHandler("roles", "get"))
+			roles.PUT("/:id", mockCRUDHandler("roles", "update"))
+			roles.DELETE("/:id", mockCRUDHandler("roles", "delete"))
+			roles.GET("/:id/permissions", mockRelationHandler("roles", "permissions", "list"))
+			roles.POST("/:id/permissions", mockRelationHandler("roles", "permissions", "attach"))
+			roles.DELETE("/:id/permissions/:permission_id", mockRelationHandler("roles", "permissions", "detach"))
+		}
+
+		permissions := v1.Group("/permissions")
+		{
+			permissions.GET("", mockCRUDHandler("permissions", "list"))
+			permissions.POST("", mockCRUDHandler("permissions", "create"))
+			permissions.GET("/:id", mockCRUDHandler("permissions", "get"))
+			permissions.PUT("/:id", mockCRUDHandler("permissions", "update"))
+			permissions.DELETE("/:id", mockCRUDHandler("permissions", "delete"))
+		}
+
+		// Multi-tenant management
+		tenants := v1.Group("/tenants")
+		{
+			tenants.GET("", mockCRUDHandler("tenants", "list"))
+			tenants.POST("", mockCRUDHandler("tenants", "create"))
+			tenants.GET("/:id", mockCRUDHandler("tenants", "get"))
+			tenants.PUT("/:id", mockCRUDHandler("tenants", "update"))
+			tenants.DELETE("/:id", mockCRUDHandler("tenants", "delete"))
+			tenants.GET("/:id/users", mockRelationHandler("tenants", "users", "list"))
+			tenants.POST("/:id/users", mockRelationHandler("tenants", "users", "attach"))
+			tenants.DELETE("/:id/users/:user_id", mockRelationHandler("tenants", "users", "detach"))
+			tenants.GET("/:id/settings", mockRelationHandler("tenants", "settings", "list"))
+		}
+
+		// OAuth2 management
+		oauth := v1.Group("/oauth")
+		{
+			oauth.POST("/token", mockOAuthHandler("token"))
+			oauth.POST("/refresh", mockOAuthHandler("refresh"))
+			oauth.POST("/revoke", mockOAuthHandler("revoke"))
+			oauth.GET("/clients", mockOAuthHandler("clients-list"))
+			oauth.POST("/clients", mockOAuthHandler("clients-create"))
+			oauth.GET("/clients/:id", mockOAuthHandler("clients-get"))
+			oauth.PUT("/clients/:id", mockOAuthHandler("clients-update"))
+			oauth.DELETE("/clients/:id", mockOAuthHandler("clients-delete"))
+			oauth.GET("/scopes", mockOAuthHandler("scopes"))
+		}
+
+		// Notification system
+		notifications := v1.Group("/notifications")
+		{
+			notifications.GET("", mockCRUDHandler("notifications", "list"))
+			notifications.POST("", mockCRUDHandler("notifications", "create"))
+			notifications.GET("/:id", mockCRUDHandler("notifications", "get"))
+			notifications.PUT("/:id", mockCRUDHandler("notifications", "update"))
+			notifications.DELETE("/:id", mockCRUDHandler("notifications", "delete"))
+			notifications.POST("/:id/mark-read", mockActionHandler("notifications", "mark-read"))
+			notifications.POST("/mark-all-read", mockActionHandler("notifications", "mark-all-read"))
+			notifications.GET("/unread-count", mockActionHandler("notifications", "unread-count"))
+		}
+
+		// File management
+		files := v1.Group("/files")
+		{
+			files.GET("", mockCRUDHandler("files", "list"))
+			files.POST("", mockFileHandler("upload"))
+			files.GET("/:id", mockCRUDHandler("files", "get"))
+			files.PUT("/:id", mockCRUDHandler("files", "update"))
+			files.DELETE("/:id", mockCRUDHandler("files", "delete"))
+			files.GET("/:id/download", mockFileHandler("download"))
+			files.GET("/:id/preview", mockFileHandler("preview"))
+		}
+
+		// Activity logging
+		activityLogs := v1.Group("/activity-logs")
+		{
+			activityLogs.GET("", mockCRUDHandler("activity-logs", "list"))
+			activityLogs.GET("/:id", mockCRUDHandler("activity-logs", "get"))
+			activityLogs.GET("/user/:user_id", mockFilterHandler("activity-logs", "by-user"))
+			activityLogs.GET("/subject/:subject_type/:subject_id", mockFilterHandler("activity-logs", "by-subject"))
+			activityLogs.GET("/events", mockFilterHandler("activity-logs", "events"))
+		}
+
+		// Settings management
+		settings := v1.Group("/settings")
+		{
+			settings.GET("", mockCRUDHandler("settings", "list"))
+			settings.POST("", mockCRUDHandler("settings", "create"))
+			settings.GET("/:key", mockCRUDHandler("settings", "get"))
+			settings.PUT("/:key", mockCRUDHandler("settings", "update"))
+			settings.DELETE("/:key", mockCRUDHandler("settings", "delete"))
+		}
+
+		// Dashboard and analytics
+		dashboard := v1.Group("/dashboard")
+		{
+			dashboard.GET("", mockDashboardHandler("overview"))
+			dashboard.GET("/stats", mockDashboardHandler("stats"))
+			dashboard.GET("/charts", mockDashboardHandler("charts"))
+			dashboard.GET("/recent", mockDashboardHandler("recent"))
+			dashboard.GET("/metrics", mockDashboardHandler("metrics"))
+		}
+	}
+
+	// API v2 routes (for versioning example)
+	v2 := router.Group("/api/v2")
+	{
+		v2.GET("/users", mockCRUDHandler("users-v2", "list"))
+		v2.POST("/users", mockCRUDHandler("users-v2", "create"))
+	}
+}
+
+// Mock handlers for demonstration
+func mockAuthHandler(action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		switch action {
+		case "login":
+			c.JSON(http.StatusOK, gin.H{
+				"access_token":  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+				"refresh_token": "def50200a1b2c3d4e5f6...",
+				"token_type":    "Bearer",
+				"expires_in":    3600,
+				"user": gin.H{
+					"id":    "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+					"email": "user@example.com",
+					"name":  "John Doe",
+				},
+			})
+		case "register":
+			c.JSON(http.StatusCreated, gin.H{
+				"message": "User registered successfully",
+				"user": gin.H{
+					"id":    "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+					"email": "user@example.com",
+					"name":  "John Doe",
+				},
+			})
+		default:
+			c.JSON(http.StatusOK, gin.H{"message": action + " successful"})
+		}
+	}
+}
+
+func mockCRUDHandler(resource, action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		switch action {
+		case "list":
+			c.JSON(http.StatusOK, gin.H{
+				"data": []gin.H{
+					{"id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "name": "Example " + resource},
+				},
+				"pagination": gin.H{
+					"current_page": 1,
+					"per_page":     15,
+					"total":        1,
+					"last_page":    1,
+				},
+			})
+		case "create":
+			c.JSON(http.StatusCreated, gin.H{
+				"message": resource + " created successfully",
+				"data":    gin.H{"id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"},
+			})
+		case "get":
+			c.JSON(http.StatusOK, gin.H{
+				"data": gin.H{
+					"id":   c.Param("id"),
+					"name": "Example " + resource,
+				},
+			})
+		case "update", "patch":
+			c.JSON(http.StatusOK, gin.H{
+				"message": resource + " updated successfully",
+				"data":    gin.H{"id": c.Param("id")},
+			})
+		case "delete":
+			c.JSON(http.StatusNoContent, nil)
+		}
+	}
+}
+
+func mockRelationHandler(resource, relation, action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"message": action + " " + relation + " for " + resource,
+			"data":    gin.H{resource + "_id": c.Param("id")},
+		})
+	}
+}
+
+func mockOAuthHandler(action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		switch action {
+		case "token":
+			c.JSON(http.StatusOK, gin.H{
+				"access_token":  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+				"refresh_token": "def50200a1b2c3d4e5f6...",
+				"token_type":    "Bearer",
+				"expires_in":    3600,
+				"scope":         "read write",
+			})
+		default:
+			c.JSON(http.StatusOK, gin.H{"message": "OAuth " + action + " successful"})
+		}
+	}
+}
+
+func mockFileHandler(action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		switch action {
+		case "upload":
+			c.JSON(http.StatusCreated, gin.H{
+				"message": "File uploaded successfully",
+				"data": gin.H{
+					"id":       "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+					"filename": "example.pdf",
+					"size":     1024,
+					"url":      "/files/01ARZ3NDEKTSV4RRFFQ69G5FAV/download",
+				},
+			})
+		default:
+			c.JSON(http.StatusOK, gin.H{"message": "File " + action + " successful"})
+		}
+	}
+}
+
+func mockActionHandler(resource, action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"message": action + " completed for " + resource,
+			"success": true,
+		})
+	}
+}
+
+func mockFilterHandler(resource, filter string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"data": []gin.H{
+				{"id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "type": filter},
+			},
+			"filter": filter,
+		})
+	}
+}
+
+func mockDashboardHandler(section string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		switch section {
+		case "stats":
+			c.JSON(http.StatusOK, gin.H{
+				"users":         1250,
+				"active_users":  890,
+				"total_revenue": 45000.50,
+				"growth_rate":   12.5,
+			})
+		case "charts":
+			c.JSON(http.StatusOK, gin.H{
+				"user_growth": []gin.H{
+					{"month": "Jan", "users": 100},
+					{"month": "Feb", "users": 150},
+				},
+			})
+		default:
+			c.JSON(http.StatusOK, gin.H{"section": section, "data": "Dashboard " + section})
+		}
+	}
+}
+
+// getProductionTags returns comprehensive API tags
+func getProductionTags() []openapi.Tag {
+	return []openapi.Tag{
+		{
+			Name:        "authentication",
+			Description: "User authentication and session management endpoints including login, registration, password reset, and email verification",
+		},
+		{
+			Name:        "users",
+			Description: "Complete user management operations including CRUD operations, role assignments, and profile management",
+		},
+		{
+			Name:        "roles",
+			Description: "Role-based access control (RBAC) management including role creation, permission assignment, and hierarchy management",
+		},
+		{
+			Name:        "permissions",
+			Description: "Permission management for fine-grained access control and authorization",
+		},
+		{
+			Name:        "tenants",
+			Description: "Multi-tenant architecture support with tenant isolation and management",
+		},
+		{
+			Name:        "oauth",
+			Description: "OAuth2 server implementation with client management, token issuance, and scope-based authorization",
+		},
+		{
+			Name:        "notifications",
+			Description: "Notification system for real-time and scheduled notifications across multiple channels",
+		},
+		{
+			Name:        "activity-logs",
+			Description: "Comprehensive activity logging and audit trail system for compliance and monitoring",
+		},
+		{
+			Name:        "dashboard",
+			Description: "Dashboard and analytics endpoints providing business intelligence and reporting",
+		},
+		{
+			Name:        "settings",
+			Description: "Application configuration and settings management with environment-specific overrides",
+		},
+		{
+			Name:        "files",
+			Description: "File upload, storage, and management system with support for multiple storage backends",
+		},
+	}
+}
+
+// getProductionSecurity returns production security requirements
+func getProductionSecurity() []openapi.SecurityRequirement {
+	return []openapi.SecurityRequirement{
+		{"BearerAuth": []string{}},
+		{"OAuth2": []string{"read", "write"}},
+	}
+}
+
+// setupProductionEnhancements adds production-ready enhancements
+func setupProductionEnhancements(builder *openapi.DocumentationBuilder) {
+	// Add multiple server environments
 	builder.AddServer(openapi.Server{
 		URL:         "https://api.example.com/v1",
 		Description: "Production server",
+		Variables: map[string]openapi.ServerVariable{
+			"version": {
+				Default:     "v1",
+				Enum:        []string{"v1", "v2"},
+				Description: "API version",
+			},
+		},
 	})
 
 	builder.AddServer(openapi.Server{
 		URL:         "https://staging-api.example.com/v1",
-		Description: "Staging server",
+		Description: "Staging server for testing",
 	})
 
-	// Add OAuth2 security scheme
+	builder.AddServer(openapi.Server{
+		URL:         "http://localhost:8080/api/v1",
+		Description: "Development server",
+	})
+
+	// Add comprehensive security schemes
 	builder.AddSecurityScheme("OAuth2", openapi.SecurityScheme{
 		Type:        "oauth2",
-		Description: "OAuth2 authentication with authorization code flow",
+		Description: "OAuth2 authentication with PKCE support and comprehensive scopes",
 		Flows: &openapi.OAuthFlows{
 			AuthorizationCode: &openapi.OAuthFlow{
 				AuthorizationURL: "/oauth/authorize",
 				TokenURL:         "/oauth/token",
 				RefreshURL:       "/oauth/refresh",
 				Scopes: map[string]string{
-					"read":        "Read access to resources",
-					"write":       "Write access to resources",
-					"admin":       "Administrative access",
-					"user:read":   "Read user information",
-					"user:write":  "Modify user information",
-					"roles:read":  "Read roles and permissions",
-					"roles:write": "Modify roles and permissions",
+					"read":                "Read access to resources",
+					"write":               "Write access to resources",
+					"admin":               "Administrative access to all resources",
+					"user:read":           "Read user information",
+					"user:write":          "Modify user information",
+					"user:delete":         "Delete user accounts",
+					"roles:read":          "Read roles and permissions",
+					"roles:write":         "Modify roles and permissions",
+					"tenant:read":         "Read tenant information",
+					"tenant:write":        "Modify tenant settings",
+					"oauth:read":          "Read OAuth client information",
+					"oauth:write":         "Manage OAuth clients",
+					"notifications:read":  "Read notifications",
+					"notifications:write": "Send and manage notifications",
+					"files:read":          "Read file metadata",
+					"files:write":         "Upload and manage files",
+					"logs:read":           "Read activity logs and audit trails",
+					"settings:read":       "Read application settings",
+					"settings:write":      "Modify application settings",
+				},
+			},
+			ClientCredentials: &openapi.OAuthFlow{
+				TokenURL: "/oauth/token",
+				Scopes: map[string]string{
+					"api:read":  "Machine-to-machine read access",
+					"api:write": "Machine-to-machine write access",
 				},
 			},
 		},
 	})
 
-	// Add API Key security scheme
 	builder.AddSecurityScheme("ApiKeyAuth", openapi.SecurityScheme{
 		Type:        "apiKey",
 		In:          "header",
 		Name:        "X-API-Key",
-		Description: "API key authentication",
+		Description: "API key authentication for server-to-server communication",
 	})
 
-	// Update API info
+	// Update comprehensive API information
 	builder.SetInfo(openapi.Info{
 		Title:          "GoLaravel API",
-		Description:    "A comprehensive API built with the GoLaravel framework, providing user management, authentication, multi-tenancy, and more.",
+		Description:    "A comprehensive REST API built with the GoLaravel framework, providing enterprise-grade features including user management, role-based access control, multi-tenancy, OAuth2 authentication, notification system, file management, activity logging, and business intelligence dashboard. This API follows OpenAPI 3.0.3 specification and implements industry best practices for security, performance, and scalability.",
 		Version:        "1.0.0",
-		TermsOfService: "https://example.com/terms",
+		TermsOfService: "https://example.com/terms-of-service",
 		Contact: &openapi.Contact{
-			Name:  "API Support",
+			Name:  "API Support Team",
 			URL:   "https://example.com/support",
-			Email: "support@example.com",
+			Email: "api-support@example.com",
 		},
 		License: &openapi.License{
-			Name: "MIT",
+			Name: "MIT License",
 			URL:  "https://opensource.org/licenses/MIT",
 		},
 	})
 
-	// Add custom schemas for enhanced documentation
-	addCustomSchemas(builder)
-}
-
-// addCustomSchemas adds custom schemas to enhance the documentation
-func addCustomSchemas(builder *openapi.DocumentationBuilder) {
-	generator := builder.GetGenerator()
-
-	// Add enhanced user schema
-	generator.GetSpec().Components.Schemas["UserDetailed"] = &openapi.Schema{
-		Type: "object",
-		Properties: map[string]*openapi.Schema{
-			"id": {
-				Type:        "string",
-				Format:      "ulid",
-				Description: "Unique user identifier",
-				Example:     "01H8XYZ123456789ABCDEF0123",
-			},
-			"name": {
-				Type:        "string",
-				Description: "User's full name",
-				Example:     "John Doe",
-				MinLength:   1,
-				MaxLength:   255,
-			},
-			"email": {
-				Type:        "string",
-				Format:      "email",
-				Description: "User's email address",
-				Example:     "john.doe@example.com",
-			},
-			"email_verified_at": {
-				Type:        "string",
-				Format:      "date-time",
-				Description: "Email verification timestamp",
-				Example:     "2023-01-01T00:00:00Z",
-				Nullable:    true,
-			},
-			"avatar_url": {
-				Type:        "string",
-				Format:      "uri",
-				Description: "User's avatar URL",
-				Example:     "https://example.com/avatars/user.jpg",
-				Nullable:    true,
-			},
-			"status": {
-				Type:        "string",
-				Description: "User account status",
-				Example:     "active",
-				Enum:        []interface{}{"active", "inactive", "suspended", "pending"},
-			},
-			"roles": {
-				Type: "array",
-				Items: &openapi.Schema{
-					Ref: "#/components/schemas/Role",
-				},
-				Description: "User's assigned roles",
-			},
-			"permissions": {
-				Type: "array",
-				Items: &openapi.Schema{
-					Ref: "#/components/schemas/Permission",
-				},
-				Description: "User's effective permissions",
-			},
-			"last_login_at": {
-				Type:        "string",
-				Format:      "date-time",
-				Description: "Last login timestamp",
-				Example:     "2023-01-01T00:00:00Z",
-				Nullable:    true,
-			},
-			"created_at": {
-				Type:        "string",
-				Format:      "date-time",
-				Description: "Account creation timestamp",
-				Example:     "2023-01-01T00:00:00Z",
-			},
-			"updated_at": {
-				Type:        "string",
-				Format:      "date-time",
-				Description: "Last update timestamp",
-				Example:     "2023-01-01T00:00:00Z",
-			},
-		},
-		Required: []string{"id", "name", "email", "status", "created_at", "updated_at"},
-	}
-
-	// Add role schema
-	generator.GetSpec().Components.Schemas["Role"] = &openapi.Schema{
-		Type: "object",
-		Properties: map[string]*openapi.Schema{
-			"id": {
-				Type:        "string",
-				Format:      "ulid",
-				Description: "Role identifier",
-				Example:     "01H8XYZ123456789ABCDEF0123",
-			},
-			"name": {
-				Type:        "string",
-				Description: "Role name",
-				Example:     "admin",
-			},
-			"guard_name": {
-				Type:        "string",
-				Description: "Guard name for the role",
-				Example:     "web",
-				Default:     "web",
-			},
-			"permissions": {
-				Type: "array",
-				Items: &openapi.Schema{
-					Ref: "#/components/schemas/Permission",
-				},
-				Description: "Permissions associated with this role",
-			},
-		},
-		Required: []string{"id", "name", "guard_name"},
-	}
-
-	// Add permission schema
-	generator.GetSpec().Components.Schemas["Permission"] = &openapi.Schema{
-		Type: "object",
-		Properties: map[string]*openapi.Schema{
-			"id": {
-				Type:        "string",
-				Format:      "ulid",
-				Description: "Permission identifier",
-				Example:     "01H8XYZ123456789ABCDEF0123",
-			},
-			"name": {
-				Type:        "string",
-				Description: "Permission name",
-				Example:     "user.create",
-			},
-			"guard_name": {
-				Type:        "string",
-				Description: "Guard name for the permission",
-				Example:     "web",
-				Default:     "web",
-			},
-		},
-		Required: []string{"id", "name", "guard_name"},
-	}
-
-	// Add tenant schema
-	generator.GetSpec().Components.Schemas["Tenant"] = &openapi.Schema{
-		Type: "object",
-		Properties: map[string]*openapi.Schema{
-			"id": {
-				Type:        "string",
-				Format:      "ulid",
-				Description: "Tenant identifier",
-				Example:     "01H8XYZ123456789ABCDEF0123",
-			},
-			"name": {
-				Type:        "string",
-				Description: "Tenant name",
-				Example:     "Acme Corporation",
-			},
-			"slug": {
-				Type:        "string",
-				Description: "Tenant URL slug",
-				Example:     "acme-corp",
-				Pattern:     "^[a-z0-9-]+$",
-			},
-			"domain": {
-				Type:        "string",
-				Format:      "hostname",
-				Description: "Tenant custom domain",
-				Example:     "acme.example.com",
-				Nullable:    true,
-			},
-			"settings": {
-				Type:                 "object",
-				Description:          "Tenant-specific settings",
-				AdditionalProperties: true,
-			},
-			"status": {
-				Type:        "string",
-				Description: "Tenant status",
-				Example:     "active",
-				Enum:        []interface{}{"active", "inactive", "suspended"},
-			},
-		},
-		Required: []string{"id", "name", "slug", "status"},
-	}
-
-	// Add notification schema
-	generator.GetSpec().Components.Schemas["Notification"] = &openapi.Schema{
-		Type: "object",
-		Properties: map[string]*openapi.Schema{
-			"id": {
-				Type:        "string",
-				Format:      "ulid",
-				Description: "Notification identifier",
-				Example:     "01H8XYZ123456789ABCDEF0123",
-			},
-			"title": {
-				Type:        "string",
-				Description: "Notification title",
-				Example:     "Welcome to the platform",
-			},
-			"message": {
-				Type:        "string",
-				Description: "Notification message",
-				Example:     "Thank you for joining our platform!",
-			},
-			"type": {
-				Type:        "string",
-				Description: "Notification type",
-				Example:     "info",
-				Enum:        []interface{}{"info", "success", "warning", "error", "announcement"},
-			},
-			"read_at": {
-				Type:        "string",
-				Format:      "date-time",
-				Description: "Read timestamp",
-				Example:     "2023-01-01T00:00:00Z",
-				Nullable:    true,
-			},
-			"data": {
-				Type:                 "object",
-				Description:          "Additional notification data",
-				AdditionalProperties: true,
-			},
-		},
-		Required: []string{"id", "title", "message", "type"},
-	}
-
-	// Add file upload response schema
-	generator.GetSpec().Components.Schemas["FileUploadResponse"] = &openapi.Schema{
-		Type: "object",
-		Properties: map[string]*openapi.Schema{
-			"id": {
-				Type:        "string",
-				Format:      "ulid",
-				Description: "File identifier",
-				Example:     "01H8XYZ123456789ABCDEF0123",
-			},
-			"name": {
-				Type:        "string",
-				Description: "Original filename",
-				Example:     "document.pdf",
-			},
-			"path": {
-				Type:        "string",
-				Description: "File storage path",
-				Example:     "uploads/documents/document_20230101_120000.pdf",
-			},
-			"url": {
-				Type:        "string",
-				Format:      "uri",
-				Description: "File access URL",
-				Example:     "https://example.com/storage/uploads/documents/document_20230101_120000.pdf",
-			},
-			"size": {
-				Type:        "integer",
-				Description: "File size in bytes",
-				Example:     1024576,
-			},
-			"mime_type": {
-				Type:        "string",
-				Description: "File MIME type",
-				Example:     "application/pdf",
-			},
-			"visibility": {
-				Type:        "string",
-				Description: "File visibility",
-				Example:     "private",
-				Enum:        []interface{}{"public", "private"},
-			},
-		},
-		Required: []string{"id", "name", "path", "url", "size", "mime_type", "visibility"},
-	}
+	// Set global security requirements
+	builder.SetGlobalSecurity([]openapi.SecurityRequirement{
+		{"BearerAuth": []string{}},
+		{"OAuth2": []string{"read"}},
+	})
 }
 
 // SimpleOpenAPIExample shows a minimal setup for OpenAPI documentation
