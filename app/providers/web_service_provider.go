@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/rusman-plat-d/golaravel/app/repositories"
 	"github.com/rusman-plat-d/golaravel/app/requests"
 	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
@@ -232,10 +234,27 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 		c.JSON(200, gin.H{"status": "ok"})
 	}).Name("health")
 
+	// Add simple test route to check database connection
+	r.GET("/test-db", func(c *gin.Context) {
+		db := app.MustMake("database").(*database.Database)
+		var result struct {
+			Count int `json:"count"`
+		}
+		err := db.Default().Raw("SELECT COUNT(*) as count FROM users").Scan(&result).Error
+		if err != nil {
+			c.JSON(500, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, gin.H{
+			"user_count": result.Count,
+			"db_status":  "connected",
+		})
+	}).Name("test.db")
+
 	// Add simple test user route without debug condition
 	r.GET("/test-user/:email", func(c *gin.Context) {
 		email := c.Param("email")
-		userRepo := app.MustMake("user_repository").(repositories.UserRepositoryInterface)
+		userRepo := app.MustMake("user.repository").(repositories.UserRepositoryInterface)
 		user, err := userRepo.FindByEmailWithRoles(strings.ToLower(email))
 		if err != nil {
 			c.JSON(404, gin.H{"error": err.Error()})
@@ -358,7 +377,7 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 		// Add user debugging routes
 		r.GET("/debug/user/:email", func(c *gin.Context) {
 			email := c.Param("email")
-			userRepo := app.MustMake("user_repository").(repositories.UserRepositoryInterface)
+			userRepo := app.MustMake("user.repository").(repositories.UserRepositoryInterface)
 			user, err := userRepo.FindByEmailWithRoles(strings.ToLower(email))
 			if err != nil {
 				c.JSON(404, gin.H{"error": err.Error()})
@@ -383,7 +402,7 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 				return
 			}
 
-			userRepo := app.MustMake("user_repository").(repositories.UserRepositoryInterface)
+			userRepo := app.MustMake("user.repository").(repositories.UserRepositoryInterface)
 			user, err := userRepo.FindByEmailWithRoles(strings.ToLower(req.Email))
 			if err != nil {
 				c.JSON(404, gin.H{"error": err.Error()})
@@ -397,6 +416,61 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 				"is_active":      user.IsActive,
 			})
 		}).Name("debug.check-password")
+
+		r.POST("/debug/test-hash", func(c *gin.Context) {
+			var req struct {
+				Hash     string `json:"hash"`
+				Password string `json:"password"`
+			}
+			if err := c.ShouldBindJSON(&req); err != nil {
+				c.JSON(400, gin.H{"error": err.Error()})
+				return
+			}
+
+			// Test the hash directly using bcrypt
+			err := bcrypt.CompareHashAndPassword([]byte(req.Hash), []byte(req.Password))
+			hashMatches := err == nil
+
+			c.JSON(200, gin.H{
+				"hash":         req.Hash,
+				"password":     req.Password,
+				"hash_matches": hashMatches,
+				"error": func() string {
+					if err != nil {
+						return err.Error()
+					}
+					return ""
+				}(),
+			})
+		}).Name("debug.test-hash")
+
+		r.POST("/debug/generate-hash", func(c *gin.Context) {
+			var req struct {
+				Password string `json:"password"`
+			}
+			if err := c.ShouldBindJSON(&req); err != nil {
+				c.JSON(400, gin.H{"error": err.Error()})
+				return
+			}
+
+			// Generate hash using bcrypt
+			hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+			if err != nil {
+				c.JSON(500, gin.H{"error": err.Error()})
+				return
+			}
+
+			// Test the generated hash
+			testErr := bcrypt.CompareHashAndPassword(hash, []byte(req.Password))
+			hashWorks := testErr == nil
+
+			c.JSON(200, gin.H{
+				"password":   req.Password,
+				"hash":       string(hash),
+				"hash_works": hashWorks,
+				"cost":       bcrypt.DefaultCost,
+			})
+		}).Name("debug.generate-hash")
 
 		r.GET("/debug/routes", func(c *gin.Context) {
 			routes := r.GetRoutes()
