@@ -41,12 +41,12 @@ func AdminRoutes(router *gin.Engine,
 
 	// Dashboard
 	admin.GET("/", func(c *gin.Context) {
-		c.HTML(200, "admin/dashboard.blade.php", gin.H{
+		c.HTML(200, "admin.dashboard", gin.H{
 			"title": "Admin Dashboard",
 		})
 	})
 	admin.GET("/dashboard", func(c *gin.Context) {
-		c.HTML(200, "admin/dashboard.blade.php", gin.H{
+		c.HTML(200, "admin.dashboard", gin.H{
 			"title": "Admin Dashboard",
 		})
 	})
@@ -115,14 +115,14 @@ func AdminRoutes(router *gin.Engine,
 
 	// Activity Logs
 	admin.GET("/activity", func(c *gin.Context) {
-		c.HTML(200, "admin/activity/index.blade.php", gin.H{
+		c.HTML(200, "admin.activity.index", gin.H{
 			"title": "Activity Logs",
 		})
 	})
 
 	// Settings
 	admin.GET("/settings", func(c *gin.Context) {
-		c.HTML(200, "admin/settings/index.blade.php", gin.H{
+		c.HTML(200, "admin.settings.index", gin.H{
 			"title": "System Settings",
 		})
 	})

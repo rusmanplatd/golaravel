@@ -129,7 +129,7 @@ func (p *ViewServiceProvider) registerViewCreators() {
 	})
 }
 
-// registerCustomDirectives registers custom Blade directives
+// registerCustomDirectives registers custom directives (deprecated for HTML templates)
 func (p *ViewServiceProvider) registerCustomDirectives() {
 	// @hello directive
 	facades.Directive("hello", func(args string) string {

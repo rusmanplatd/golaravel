@@ -189,7 +189,7 @@ return [];
 }
 
 func cacheViews(verbose bool) error {
-	// Implementation would compile all Blade templates
+	// Implementation would compile all HTML templates
 	cacheDir := filepath.Join("storage", "framework", "views")
 	if err := os.MkdirAll(cacheDir, 0755); err != nil {
 		return err

@@ -193,7 +193,7 @@ func init() {
 
 	// Add flags for auth:install
 	authInstallCmd.Flags().BoolP("force", "f", false, "Overwrite existing files")
-	authInstallCmd.Flags().StringP("ui", "u", "blade", "UI framework (blade, vue, react, api)")
+	authInstallCmd.Flags().StringP("ui", "u", "html", "UI framework (html, vue, react, api)")
 	authInstallCmd.Flags().BoolP("verification", "v", false, "Include email verification")
 
 	// Add flags for auth:scaffold
@@ -901,10 +901,10 @@ func (am *AuthManager) Install(config AuthInstallConfig) (*InstallResult, error)
 			"app/controllers/register_controller.go",
 			"app/controllers/password_controller.go",
 			"app/middleware/auth_middleware.go",
-			"resources/views/auth/login.blade.php",
-			"resources/views/auth/register.blade.php",
-			"resources/views/auth/passwords/email.blade.php",
-			"resources/views/auth/passwords/reset.blade.php",
+			"resources/views/auth/login.html",
+			"resources/views/auth/register.html",
+			"resources/views/auth/forgot-password.html",
+			"resources/views/auth/reset-password.html",
 		},
 		UpdatedFiles: []string{
 			"routes/web.go",
@@ -918,7 +918,7 @@ func (am *AuthManager) Install(config AuthInstallConfig) (*InstallResult, error)
 	if config.Verification {
 		result.GeneratedFiles = append(result.GeneratedFiles,
 			"app/controllers/email_verification_controller.go",
-			"resources/views/auth/verify.blade.php",
+			"resources/views/auth/verify.html",
 		)
 		result.Migrations = append(result.Migrations,
 			"add_email_verification_to_users_table.sql",
@@ -953,11 +953,11 @@ func (am *AuthManager) Scaffold(config AuthScaffoldConfig) (*ScaffoldResult, err
 func (am *AuthManager) GenerateViews(force bool, layout string) (*GenerateResult, error) {
 	return &GenerateResult{
 		GeneratedFiles: []string{
-			"resources/views/auth/login.blade.php",
-			"resources/views/auth/register.blade.php",
-			"resources/views/auth/passwords/email.blade.php",
-			"resources/views/auth/passwords/reset.blade.php",
-			"resources/views/auth/verify.blade.php",
+			"resources/views/auth/login.html",
+			"resources/views/auth/register.html",
+			"resources/views/auth/forgot-password.html",
+			"resources/views/auth/reset-password.html",
+			"resources/views/auth/verify.html",
 		},
 	}, nil
 }

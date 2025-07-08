@@ -191,8 +191,8 @@ func getPublishablePackages() []PublishablePackage {
 					Required:    true,
 				},
 				{
-					Source:      "resources/views/errors/404.blade.php",
-					Destination: "resources/views/errors/404.blade.php",
+					Source:      "resources/views/errors/404.html",
+					Destination: "resources/views/errors/404.html",
 					Type:        "view",
 					Required:    false,
 				},
@@ -205,14 +205,14 @@ func getPublishablePackages() []PublishablePackage {
 			Tags:        []string{"auth", "views", "assets"},
 			Assets: []PublishableAsset{
 				{
-					Source:      "vendor/auth/views/login.blade.php",
-					Destination: "resources/views/auth/login.blade.php",
+					Source:      "vendor/auth/views/login.html",
+					Destination: "resources/views/auth/login.html",
 					Type:        "view",
 					Required:    false,
 				},
 				{
-					Source:      "vendor/auth/views/register.blade.php",
-					Destination: "resources/views/auth/register.blade.php",
+					Source:      "vendor/auth/views/register.html",
+					Destination: "resources/views/auth/register.html",
 					Type:        "view",
 					Required:    false,
 				},
@@ -243,8 +243,8 @@ func getPublishablePackages() []PublishablePackage {
 					Required:    false,
 				},
 				{
-					Source:      "vendor/admin/views/dashboard.blade.php",
-					Destination: "resources/views/admin/dashboard.blade.php",
+					Source:      "vendor/admin/views/dashboard.html",
+					Destination: "resources/views/admin/dashboard.html",
 					Type:        "view",
 					Required:    false,
 				},

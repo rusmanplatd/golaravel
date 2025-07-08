@@ -15,7 +15,7 @@ import (
 var viewCmd = &cobra.Command{
 	Use:   "view",
 	Short: "Template management commands",
-	Long:  `Manage Blade templates including cache operations and compilation.`,
+	Long:  `Manage HTML templates including cache operations and compilation.`,
 }
 
 var viewClearCmd = &cobra.Command{
@@ -28,14 +28,14 @@ var viewClearCmd = &cobra.Command{
 var viewCompileCmd = &cobra.Command{
 	Use:   "compile",
 	Short: "Compile all templates",
-	Long:  `Precompile all Blade templates for better performance.`,
+	Long:  `Precompile all HTML templates for better performance.`,
 	RunE:  runViewCompile,
 }
 
 var viewListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List all available templates",
-	Long:  `List all Blade templates found in the views directory.`,
+	Long:  `List all HTML templates found in the views directory.`,
 	RunE:  runViewList,
 }
 
@@ -151,8 +151,8 @@ func runViewList(cmd *cobra.Command, args []string) error {
 			return nil
 		}
 
-		// Only process .blade.php or .blade files
-		if !strings.HasSuffix(path, ".blade.php") && !strings.HasSuffix(path, ".blade") {
+		// Only process .html, .htm, or .tmpl files
+		if !strings.HasSuffix(path, ".html") && !strings.HasSuffix(path, ".htm") && !strings.HasSuffix(path, ".tmpl") {
 			return nil
 		}
 
@@ -162,9 +162,8 @@ func runViewList(cmd *cobra.Command, args []string) error {
 			return err
 		}
 
-		// Remove .blade.php or .blade extension
-		name := strings.TrimSuffix(relPath, ".blade.php")
-		name = strings.TrimSuffix(name, ".blade")
+		// Remove file extension for template name
+		name := strings.TrimSuffix(relPath, filepath.Ext(relPath))
 
 		// Convert path separators to dots for template names
 		name = strings.ReplaceAll(name, string(filepath.Separator), ".")
@@ -189,9 +188,9 @@ func runViewList(cmd *cobra.Command, args []string) error {
 	for _, tmpl := range templates {
 		if details {
 			// Get file info
-			templatePath := filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".blade.php")
+			templatePath := filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".html")
 			if _, err := os.Stat(templatePath); os.IsNotExist(err) {
-				templatePath = filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".blade")
+				templatePath = filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".htm")
 			}
 
 			if info, err := os.Stat(templatePath); err == nil {
@@ -250,8 +249,8 @@ func runViewCheck(cmd *cobra.Command, args []string) error {
 				return nil
 			}
 
-			// Only process .blade.php or .blade files
-			if !strings.HasSuffix(path, ".blade.php") && !strings.HasSuffix(path, ".blade") {
+			// Only process .html, .htm, or .tmpl files
+			if !strings.HasSuffix(path, ".html") && !strings.HasSuffix(path, ".htm") && !strings.HasSuffix(path, ".tmpl") {
 				return nil
 			}
 
@@ -261,9 +260,8 @@ func runViewCheck(cmd *cobra.Command, args []string) error {
 				return err
 			}
 
-			// Remove .blade.php or .blade extension
-			name := strings.TrimSuffix(relPath, ".blade.php")
-			name = strings.TrimSuffix(name, ".blade")
+			// Remove file extension for template name
+			name := strings.TrimSuffix(relPath, filepath.Ext(relPath))
 
 			// Convert path separators to dots for template names
 			name = strings.ReplaceAll(name, string(filepath.Separator), ".")

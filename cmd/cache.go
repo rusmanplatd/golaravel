@@ -536,7 +536,7 @@ func cacheViewTemplates(cache *template.ViewCache, viewPath string, recursive bo
 		}
 
 		// For now, just store the raw content as "compiled" code
-		// In a real implementation, we'd compile the Blade template
+		// In a real implementation, we'd compile the HTML template
 		compiledCode := string(content)
 
 		// Generate view name from file path
@@ -591,7 +591,7 @@ func findViewFiles(viewPath string, recursive bool) ([]string, error) {
 
 func isViewFile(path string) bool {
 	ext := filepath.Ext(path)
-	return ext == ".blade.php" || ext == ".php" || ext == ".html" || ext == ".tpl"
+	return ext == ".html" || ext == ".htm" || ext == ".tmpl" || ext == ".php" || ext == ".tpl"
 }
 
 func getViewNameFromPath(filePath, basePath string) string {
@@ -604,9 +604,9 @@ func getViewNameFromPath(filePath, basePath string) string {
 	ext := filepath.Ext(name)
 	name = strings.TrimSuffix(name, ext)
 
-	// Remove .blade if present
-	if strings.HasSuffix(name, ".blade") {
-		name = strings.TrimSuffix(name, ".blade")
+	// Remove .htm if present
+	if strings.HasSuffix(name, ".htm") {
+		name = strings.TrimSuffix(name, ".htm")
 	}
 
 	// Convert path separators to dots

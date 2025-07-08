@@ -76,7 +76,7 @@ func (c *RoleController) Index(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin/roles/index.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "admin.roles.index", gin.H{
 		"roles":  roles,
 		"stats":  stats,
 		"search": search,
@@ -119,7 +119,7 @@ func (c *RoleController) Show(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin/roles/show.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "admin.roles.show", gin.H{
 		"role":        role,
 		"permissions": permissions,
 		"users":       users,
@@ -141,7 +141,7 @@ func (c *RoleController) Create(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin/roles/create.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "admin.roles.create", gin.H{
 		"permissions": permissions,
 	})
 }
@@ -220,7 +220,7 @@ func (c *RoleController) Edit(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin/roles/edit.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "admin.roles.edit", gin.H{
 		"role":            role,
 		"permissions":     permissions,
 		"rolePermissions": rolePermissions,
@@ -446,7 +446,7 @@ func (c *RoleController) GetUsersWithRole(ctx *gin.Context) {
 	}
 
 	// Render template for regular requests
-	ctx.HTML(http.StatusOK, "admin/roles/users.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "admin.roles.users", gin.H{
 		"users": users,
 		"role":  role,
 	})

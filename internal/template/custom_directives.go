@@ -10,7 +10,7 @@ import (
 // DirectiveHandler defines the function signature for custom directives
 type DirectiveHandler func(args string) string
 
-// DirectiveManager manages custom Blade directives
+// DirectiveManager manages custom HTML template directives (deprecated)
 type DirectiveManager struct {
 	mu         sync.RWMutex
 	directives map[string]DirectiveHandler

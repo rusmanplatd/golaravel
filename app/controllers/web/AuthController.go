@@ -37,7 +37,7 @@ func (c *AuthController) ShowLoginForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/login.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "auth/login", gin.H{
 		"title": "Login",
 	})
 }
@@ -104,7 +104,7 @@ func (c *AuthController) ShowRegisterForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/register.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "auth/register", gin.H{
 		"title": "Register",
 	})
 }
@@ -164,7 +164,7 @@ func (c *AuthController) ShowForgotPasswordForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/forgot-password.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "auth/forgot-password", gin.H{
 		"title": "Forgot Password",
 	})
 }
@@ -221,7 +221,7 @@ func (c *AuthController) ShowResetPasswordForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/reset-password.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "auth/reset-password", gin.H{
 		"title": "Reset Password",
 		"token": token,
 		"email": email,
@@ -352,7 +352,7 @@ func (c *AuthController) ShowProfile(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/profile.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "auth/profile", gin.H{
 		"title":   "Profile",
 		"profile": profile,
 	})
@@ -408,7 +408,7 @@ func (c *AuthController) ShowChangePasswordForm(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "auth/change-password.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "auth/change-password", gin.H{
 		"title": "Change Password",
 	})
 }
@@ -510,7 +510,7 @@ func (c *AuthController) Dashboard(ctx *gin.Context) {
 		return
 	}
 
-	ctx.HTML(http.StatusOK, "dashboard.blade.php", gin.H{
+	ctx.HTML(http.StatusOK, "dashboard", gin.H{
 		"title": "Dashboard",
 		"user":  user,
 	})

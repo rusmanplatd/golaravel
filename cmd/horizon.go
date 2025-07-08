@@ -573,7 +573,7 @@ func (hm *HorizonManager) Install(config HorizonInstallConfig) (*HorizonInstallR
 	if config.Dashboard {
 		// Generate dashboard files
 		dashboardFiles := []string{
-			"resources/views/horizon/dashboard.blade.php",
+			"resources/views/horizon/dashboard.html",
 			"public/horizon/app.js",
 			"public/horizon/app.css",
 		}
@@ -599,7 +599,7 @@ func (hm *HorizonManager) Publish(config HorizonPublishConfig) (*HorizonPublishR
 	// Mock implementation
 	publishableFiles := map[string][]string{
 		"config":    {"config/horizon.go"},
-		"dashboard": {"resources/views/horizon/dashboard.blade.php"},
+		"dashboard": {"resources/views/horizon/dashboard.html"},
 		"assets":    {"public/horizon/app.js", "public/horizon/app.css"},
 	}
 
@@ -1000,7 +1000,7 @@ func DefaultHorizonConfig() *HorizonConfig {
 
 func generateHorizonDashboardFile(filename string) string {
 	switch {
-	case strings.Contains(filename, "dashboard.blade.php"):
+	case strings.Contains(filename, "dashboard.html"):
 		return `<!DOCTYPE html>
 <html>
 <head>

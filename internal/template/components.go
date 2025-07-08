@@ -10,7 +10,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
-// ComponentManager manages Blade components
+// ComponentManager manages HTML template components
 type ComponentManager struct {
 	components map[string]Component
 	aliases    map[string]string
@@ -18,7 +18,7 @@ type ComponentManager struct {
 	mu         sync.RWMutex
 }
 
-// Component represents a Blade component
+// Component represents an HTML template component
 type Component interface {
 	Render(attributes map[string]interface{}, slot string) (string, error)
 	GetName() string

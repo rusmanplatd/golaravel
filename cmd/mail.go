@@ -717,7 +717,7 @@ func (mm *MailManager) ListTemplates() ([]*MailTemplate, error) {
 		{
 			Name:        "welcome",
 			Subject:     "Welcome to {{app_name}}",
-			Path:        "resources/views/emails/welcome.blade.php",
+			Path:        "resources/views/emails/welcome.html",
 			Type:        "html",
 			Variables:   []string{"user_name", "app_name", "verification_url"},
 			Description: "Welcome email for new users",
@@ -727,7 +727,7 @@ func (mm *MailManager) ListTemplates() ([]*MailTemplate, error) {
 		{
 			Name:        "password-reset",
 			Subject:     "Reset Your Password",
-			Path:        "resources/views/emails/password-reset.blade.php",
+			Path:        "resources/views/emails/password-reset.html",
 			Type:        "html",
 			Variables:   []string{"user_name", "reset_url", "expires_at"},
 			Description: "Password reset email",
@@ -737,7 +737,7 @@ func (mm *MailManager) ListTemplates() ([]*MailTemplate, error) {
 		{
 			Name:        "newsletter",
 			Subject:     "Weekly Newsletter",
-			Path:        "resources/views/emails/newsletter.blade.php",
+			Path:        "resources/views/emails/newsletter.html",
 			Type:        "html",
 			Variables:   []string{"user_name", "articles", "unsubscribe_url"},
 			Description: "Weekly newsletter template",

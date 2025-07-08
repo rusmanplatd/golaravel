@@ -79,7 +79,7 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 
 	// Add a welcome route
 	ginEngine.GET("/", func(c *gin.Context) {
-		c.HTML(200, "welcome.blade.php", gin.H{
+		c.HTML(200, "welcome", gin.H{
 			"title": "Welcome to GoLaravel",
 		})
 	})
