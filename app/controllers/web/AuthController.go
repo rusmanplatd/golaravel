@@ -8,6 +8,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/app/controllers"
 	"github.com/rusman-plat-d/golaravel/app/requests"
 	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/middleware"
 )
 
 // AuthController handles web authentication operations
@@ -76,9 +77,8 @@ func (c *AuthController) Login(ctx *gin.Context) {
 		return
 	}
 
-	// Set session data
-	ctx.Set("user_id", loginResponse.Auth.User.ID)
-	ctx.Set("access_token", loginResponse.Auth.AccessToken)
+	// Use session-based authentication for web
+	middleware.WebLoginUser(ctx, loginResponse.Auth.User.ID)
 
 	// Set cookies if remember me is checked
 	if remember {
@@ -469,24 +469,8 @@ func (c *AuthController) Logout(ctx *gin.Context) {
 		return
 	}
 
-	// Get authenticated user ID and token
-	userID, _ := c.UserID(ctx)
-	accessToken := ctx.GetString("access_token")
-
-	// Create logout request
-	logoutReq := &requests.LogoutRequest{}
-
-	// Logout user
-	if accessToken != "" {
-		_, err := c.authService.Logout(userID, accessToken, logoutReq)
-		if err != nil {
-			// Log error but continue with logout
-		}
-	}
-
-	// Clear session data
-	ctx.Set("user_id", nil)
-	ctx.Set("access_token", nil)
+	// Use session-based logout for web
+	middleware.WebLogoutUser(ctx)
 
 	// Clear cookies
 	ctx.SetCookie("remember_token", "", -1, "/", "", false, true)

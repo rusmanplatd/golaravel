@@ -26,8 +26,9 @@
 
     <!-- Edit User Form -->
     <div class="max-w-4xl">
-        <form method="POST" action="/admin/users/{{.user.ID}}" class="space-y-8">
-            <input type="hidden" name="_method" value="PUT">
+            <form method="POST" action="/admin/users/{{.user.ID}}" class="space-y-8">
+        <input type="hidden" name="_token" value="{{.csrf_token}}">
+        <input type="hidden" name="_method" value="PUT">
             
             <!-- Basic Information -->
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -391,6 +392,7 @@
                     Cancel
                 </button>
                 <form id="delete-form" method="POST" class="inline">
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
                     <input type="hidden" name="_method" value="DELETE">
                     <button type="submit" 
                             class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700">
@@ -408,6 +410,7 @@
         <div class="mt-3">
             <h3 class="text-lg font-medium text-gray-900 mb-4">Reset User Password</h3>
             <form id="reset-password-form" method="POST">
+                <input type="hidden" name="_token" value="{{.csrf_token}}">
                 <div class="mb-4">
                     <label class="flex items-center mb-3">
                         <input type="radio" name="reset_type" value="generate" checked

@@ -110,6 +110,10 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 	// Authorization consent screen
 	ginEngine.GET("/oauth/authorize", oauthController.AuthorizeGET)
 
+	// Register static asset routes
+	app.GetLogger().Info("Registering static asset routes...")
+	p.registerStaticAssets(ginEngine)
+
 	// Add a welcome route
 	ginEngine.GET("/", func(c *gin.Context) {
 		c.HTML(200, "welcome", gin.H{
@@ -209,4 +213,21 @@ func (p *RouteServiceProvider) getStorageService(app *framework.Application) (st
 		return nil, err
 	}
 	return service.(storage.Storage), nil
+}
+
+// registerStaticAssets registers static asset serving routes
+func (p *RouteServiceProvider) registerStaticAssets(ginEngine *gin.Engine) {
+	// Serve static assets from public directory
+	ginEngine.Static("/css", "./public/css")
+	ginEngine.Static("/js", "./public/js")
+	ginEngine.Static("/images", "./public/images")
+	ginEngine.Static("/fonts", "./public/fonts")
+	ginEngine.Static("/assets", "./public")
+
+	// Serve uploaded files from storage
+	ginEngine.Static("/storage", "./storage/app/public")
+
+	// Serve favicon
+	ginEngine.StaticFile("/favicon.ico", "./public/favicon.ico")
+	ginEngine.StaticFile("/robots.txt", "./public/robots.txt")
 }

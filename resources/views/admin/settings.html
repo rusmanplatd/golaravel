@@ -21,6 +21,7 @@
 
     <!-- Settings Form -->
     <form method="POST" action="/admin/settings" class="space-y-8">
+        <input type="hidden" name="_token" value="{{.csrf_token}}">
         <!-- General Settings -->
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
@@ -408,6 +409,7 @@
                     Cancel
                 </button>
                 <form method="POST" action="/admin/settings/reset" class="inline">
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
                     <button type="submit" 
                             class="px-4 py-2 text-sm font-medium text-white bg-yellow-600 rounded-lg hover:bg-yellow-700">
                         Reset Settings

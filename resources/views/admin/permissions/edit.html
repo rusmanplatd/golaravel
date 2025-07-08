@@ -1,0 +1,286 @@
+{{template "layouts/admin.html" .}}
+
+{{define "content"}}
+<div class="p-6">
+    <!-- Header -->
+    <div class="mb-8">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-900">Edit Permission</h1>
+                <p class="text-gray-600 mt-2">Update {{.permission.Name}} permission</p>
+            </div>
+            <div class="flex items-center space-x-4">
+                <a href="/admin/permissions/{{.permission.ID}}" 
+                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
+                    <i class="fas fa-eye mr-2"></i>
+                    View Permission
+                </a>
+                <a href="/admin/permissions" 
+                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
+                    <i class="fas fa-arrow-left mr-2"></i>
+                    Back to Permissions
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Permission Form -->
+    <form method="POST" action="/admin/permissions/{{.permission.ID}}" class="space-y-8">
+        <input type="hidden" name="_token" value="{{.csrf_token}}">
+        <input type="hidden" name="_method" value="PUT">
+        
+        <!-- Basic Information -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6">Permission Details</h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Permission Name -->
+                <div>
+                    <label for="name" class="block text-sm font-medium text-gray-700 mb-2">
+                        Permission Name <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" id="name" name="name" required
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                           placeholder="e.g., users.create"
+                           value="{{.permission.Name}}">
+                    <p class="mt-1 text-sm text-gray-500">Use dot notation (e.g., users.create, posts.edit)</p>
+                    {{if .errors.name}}
+                    <p class="mt-1 text-sm text-red-600">{{.errors.name}}</p>
+                    {{end}}
+                </div>
+
+                <!-- Guard Name -->
+                <div>
+                    <label for="guard_name" class="block text-sm font-medium text-gray-700 mb-2">
+                        Guard Name <span class="text-red-500">*</span>
+                    </label>
+                    <select id="guard_name" name="guard_name" required
+                            class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="web" {{if eq .permission.GuardName "web"}}selected{{end}}>Web</option>
+                        <option value="api" {{if eq .permission.GuardName "api"}}selected{{end}}>API</option>
+                        <option value="admin" {{if eq .permission.GuardName "admin"}}selected{{end}}>Admin</option>
+                    </select>
+                    <p class="mt-1 text-sm text-gray-500">Which guard this permission applies to</p>
+                    {{if .errors.guard_name}}
+                    <p class="mt-1 text-sm text-red-600">{{.errors.guard_name}}</p>
+                    {{end}}
+                </div>
+
+                <!-- Display Name -->
+                <div>
+                    <label for="display_name" class="block text-sm font-medium text-gray-700 mb-2">
+                        Display Name
+                    </label>
+                    <input type="text" id="display_name" name="display_name"
+                           class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                           placeholder="e.g., Create Users"
+                           value="{{.permission.DisplayName}}">
+                    <p class="mt-1 text-sm text-gray-500">Human-readable name for the permission</p>
+                </div>
+
+                <!-- Category -->
+                <div>
+                    <label for="category" class="block text-sm font-medium text-gray-700 mb-2">
+                        Category
+                    </label>
+                    <select id="category" name="category"
+                            class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="">Select Category</option>
+                        <option value="users" {{if eq .permission.Category "users"}}selected{{end}}>User Management</option>
+                        <option value="roles" {{if eq .permission.Category "roles"}}selected{{end}}>Role Management</option>
+                        <option value="permissions" {{if eq .permission.Category "permissions"}}selected{{end}}>Permission Management</option>
+                        <option value="tenants" {{if eq .permission.Category "tenants"}}selected{{end}}>Tenant Management</option>
+                        <option value="files" {{if eq .permission.Category "files"}}selected{{end}}>File Management</option>
+                        <option value="settings" {{if eq .permission.Category "settings"}}selected{{end}}>System Settings</option>
+                        <option value="reports" {{if eq .permission.Category "reports"}}selected{{end}}>Reports</option>
+                        <option value="api" {{if eq .permission.Category "api"}}selected{{end}}>API Access</option>
+                        <option value="other" {{if eq .permission.Category "other"}}selected{{end}}>Other</option>
+                    </select>
+                    <p class="mt-1 text-sm text-gray-500">Group permissions by category</p>
+                </div>
+
+                <!-- Description -->
+                <div class="md:col-span-2">
+                    <label for="description" class="block text-sm font-medium text-gray-700 mb-2">
+                        Description
+                    </label>
+                    <textarea id="description" name="description" rows="3"
+                              class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                              placeholder="Describe what this permission allows">{{.permission.Description}}</textarea>
+                    <p class="mt-1 text-sm text-gray-500">Explain what actions this permission grants</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Role Assignment -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6">Role Assignment</h3>
+            
+            <div class="space-y-4">
+                <p class="text-sm text-gray-600">Select which roles should have this permission:</p>
+                
+                {{if .roles}}
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {{range .roles}}
+                    <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50 cursor-pointer">
+                        <input type="checkbox" name="role_ids[]" value="{{.ID}}" class="mr-3"
+                               {{range $.permission.Roles}}{{if eq .ID $.ID}}checked{{end}}{{end}}>
+                        <div class="flex-1">
+                            <div class="text-sm font-medium text-gray-900">{{.Name}}</div>
+                            <div class="text-xs text-gray-600">{{.GuardName}} guard</div>
+                            {{if .Description}}
+                            <div class="text-xs text-gray-500 mt-1">{{.Description}}</div>
+                            {{end}}
+                        </div>
+                    </label>
+                    {{end}}
+                </div>
+                {{else}}
+                <div class="text-center py-8">
+                    <div class="w-16 h-16 mx-auto bg-gray-100 rounded-full flex items-center justify-center mb-4">
+                        <i class="fas fa-shield-alt text-gray-400 text-xl"></i>
+                    </div>
+                    <p class="text-gray-600 mb-4">No roles available</p>
+                    <a href="/admin/roles/create" 
+                       class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                        <i class="fas fa-plus mr-2"></i>
+                        Create Role
+                    </a>
+                </div>
+                {{end}}
+            </div>
+        </div>
+
+        <!-- Permission Usage -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6">Permission Usage</h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-blue-600">{{len .permission.Roles}}</div>
+                    <div class="text-sm text-gray-600">Roles</div>
+                </div>
+                
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-green-600">{{.stats.users_with_permission}}</div>
+                    <div class="text-sm text-gray-600">Users (via roles)</div>
+                </div>
+                
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-purple-600">{{.stats.direct_assignments}}</div>
+                    <div class="text-sm text-gray-600">Direct Assignments</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Audit Information -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-6">Audit Information</h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Created</label>
+                    <div class="text-sm text-gray-900">
+                        {{.permission.CreatedAt.Format "January 2, 2006 at 3:04 PM"}}
+                    </div>
+                    <div class="text-sm text-gray-600">
+                        by {{.permission.CreatedByUser.Name}}
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Last Updated</label>
+                    <div class="text-sm text-gray-900">
+                        {{.permission.UpdatedAt.Format "January 2, 2006 at 3:04 PM"}}
+                    </div>
+                    <div class="text-sm text-gray-600">
+                        by {{.permission.UpdatedByUser.Name}}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex justify-between">
+            <div class="flex items-center space-x-4">
+                <button type="button" onclick="deletePermission()" 
+                        class="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700">
+                    <i class="fas fa-trash mr-2"></i>
+                    Delete Permission
+                </button>
+            </div>
+            
+            <div class="flex items-center space-x-4">
+                <a href="/admin/permissions/{{.permission.ID}}" 
+                   class="bg-white border border-gray-300 text-gray-700 px-6 py-2 rounded-lg text-sm font-medium hover:bg-gray-50">
+                    Cancel
+                </a>
+                <button type="submit" 
+                        class="bg-blue-600 text-white px-6 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">
+                    <i class="fas fa-save mr-2"></i>
+                    Update Permission
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+function deletePermission() {
+    const permissionName = '{{.permission.Name}}';
+    if (confirm(`Are you sure you want to delete the permission "${permissionName}"? This will remove it from all roles and users.`)) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/admin/permissions/{{.permission.ID}}';
+        
+        const methodInput = document.createElement('input');
+        methodInput.type = 'hidden';
+        methodInput.name = '_method';
+        methodInput.value = 'DELETE';
+        form.appendChild(methodInput);
+        
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
+// Auto-generate display name from permission name
+document.getElementById('name').addEventListener('input', function() {
+    const name = this.value;
+    const displayNameField = document.getElementById('display_name');
+    
+    if (!displayNameField.value || displayNameField.dataset.autoGenerated === 'true') {
+        // Convert permission name to display name
+        const displayName = name
+            .split('.')
+            .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+            .join(' ');
+        
+        displayNameField.value = displayName;
+        displayNameField.dataset.autoGenerated = 'true';
+    }
+});
+
+// Mark display name as manually edited
+document.getElementById('display_name').addEventListener('input', function() {
+    this.dataset.autoGenerated = 'false';
+});
+
+// Auto-select category based on permission name
+document.getElementById('name').addEventListener('input', function() {
+    const name = this.value.toLowerCase();
+    const categoryField = document.getElementById('category');
+    
+    if (!categoryField.value) {
+        if (name.startsWith('users.')) categoryField.value = 'users';
+        else if (name.startsWith('roles.')) categoryField.value = 'roles';
+        else if (name.startsWith('permissions.')) categoryField.value = 'permissions';
+        else if (name.startsWith('tenants.')) categoryField.value = 'tenants';
+        else if (name.startsWith('files.')) categoryField.value = 'files';
+        else if (name.startsWith('settings.')) categoryField.value = 'settings';
+        else if (name.startsWith('reports.')) categoryField.value = 'reports';
+        else if (name.startsWith('api.')) categoryField.value = 'api';
+    }
+});
+</script>
+{{end}} 

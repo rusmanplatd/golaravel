@@ -81,7 +81,7 @@ func (c *UserController) Index(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.users.index", gin.H{
+	ctx.HTML(http.StatusOK, "admin/users/index", gin.H{
 		"users":      result.Data,
 		"pagination": result,
 		"roles":      roles,
@@ -146,7 +146,7 @@ func (c *UserController) Show(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.users.show", gin.H{
+	ctx.HTML(http.StatusOK, "admin/users/show", gin.H{
 		"user":        user,
 		"roles":       userRoles,
 		"permissions": userPermissions,
@@ -177,7 +177,7 @@ func (c *UserController) Create(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.users.create", gin.H{
+	ctx.HTML(http.StatusOK, "admin/users/create", gin.H{
 		"roles":   roles,
 		"tenants": tenants,
 	})
@@ -288,7 +288,7 @@ func (c *UserController) Edit(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.users.edit", gin.H{
+	ctx.HTML(http.StatusOK, "admin/users/edit", gin.H{
 		"user":        user,
 		"roles":       roles,
 		"userRoles":   userRoles,

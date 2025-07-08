@@ -1,0 +1,185 @@
+{{template "layouts/admin" .}}
+
+{{define "title"}}Edit Role{{end}}
+
+{{define "content"}}
+<div class="container-fluid">
+    <!-- Page Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">Edit Role</h1>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="/admin/dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="/admin/roles">Roles</a></li>
+                <li class="breadcrumb-item active">Edit</li>
+            </ol>
+        </nav>
+    </div>
+
+    <!-- Flash Messages -->
+    {{if .flash_error}}
+        {{range .flash_error}}
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {{.}}
+            <button type="button" class="close" data-dismiss="alert">
+                <span>&times;</span>
+            </button>
+        </div>
+        {{end}}
+    {{end}}
+
+    {{if .flash_success}}
+        {{range .flash_success}}
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{.}}
+            <button type="button" class="close" data-dismiss="alert">
+                <span>&times;</span>
+            </button>
+        </div>
+        {{end}}
+    {{end}}
+
+    <!-- Edit Role Form -->
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Role Information</h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" action="/admin/roles/{{.role.ID}}">
+                        <input type="hidden" name="_method" value="PUT">
+                        <input type="hidden" name="_token" value="{{.csrf_token}}">
+
+                        <div class="form-group">
+                            <label for="name">Role Name <span class="text-danger">*</span></label>
+                            <input type="text" 
+                                   class="form-control {{if .validation_errors.name}}is-invalid{{end}}" 
+                                   id="name" 
+                                   name="name" 
+                                   value="{{.role.Name}}" 
+                                   required>
+                            {{if .validation_errors.name}}
+                                <div class="invalid-feedback">
+                                    {{index .validation_errors.name 0}}
+                                </div>
+                            {{end}}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="description">Description</label>
+                            <textarea class="form-control {{if .validation_errors.description}}is-invalid{{end}}" 
+                                      id="description" 
+                                      name="description" 
+                                      rows="3">{{.role.Description}}</textarea>
+                            {{if .validation_errors.description}}
+                                <div class="invalid-feedback">
+                                    {{index .validation_errors.description 0}}
+                                </div>
+                            {{end}}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="guard_name">Guard Name</label>
+                            <select class="form-control" id="guard_name" name="guard_name">
+                                <option value="web" {{if eq .role.GuardName "web"}}selected{{end}}>Web</option>
+                                <option value="api" {{if eq .role.GuardName "api"}}selected{{end}}>API</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Update Role
+                            </button>
+                            <a href="/admin/roles" class="btn btn-secondary">
+                                <i class="fas fa-times"></i> Cancel
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <!-- Permissions -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Permissions</h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" action="/admin/roles/{{.role.ID}}/permissions">
+                        <input type="hidden" name="_token" value="{{.csrf_token}}">
+                        
+                        <div class="form-group">
+                            <label>Available Permissions</label>
+                            <div class="max-height-300 overflow-auto border p-2">
+                                {{range .permissions}}
+                                <div class="form-check">
+                                    <input class="form-check-input" 
+                                           type="checkbox" 
+                                           name="permissions[]" 
+                                           value="{{.ID}}" 
+                                           id="permission_{{.ID}}"
+                                           {{range $.rolePermissions}}
+                                               {{if eq .ID $.ID}}checked{{end}}
+                                           {{end}}>
+                                    <label class="form-check-label" for="permission_{{.ID}}">
+                                        {{.Name}}
+                                        {{if .Description}}
+                                            <small class="text-muted d-block">{{.Description}}</small>
+                                        {{end}}
+                                    </label>
+                                </div>
+                                {{end}}
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-sm btn-success">
+                            <i class="fas fa-check"></i> Update Permissions
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Role Stats -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Role Statistics</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center mb-2">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                Created
+                            </div>
+                            <div class="text-sm text-gray-900">{{.role.CreatedAt.Format "Jan 2, 2006"}}</div>
+                        </div>
+                    </div>
+                    <div class="row no-gutters align-items-center mb-2">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                Last Updated
+                            </div>
+                            <div class="text-sm text-gray-900">{{.role.UpdatedAt.Format "Jan 2, 2006"}}</div>
+                        </div>
+                    </div>
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                Guard
+                            </div>
+                            <div class="text-sm text-gray-900">{{.role.GuardName}}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.max-height-300 {
+    max-height: 300px;
+}
+</style>
+{{end}} 

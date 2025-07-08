@@ -18,8 +18,35 @@ func AuthRoutes(router *gin.Engine,
 	// Initialize controller
 	authController := web.NewAuthController(authService, userService)
 
-	// Public authentication routes (no authentication required)
+	// Configure web session middleware
+	sessionConfig := &middleware.WebSessionConfig{
+		Name:      "golaravel_web_session",
+		MaxAge:    86400 * 30, // 30 days
+		Path:      "/",
+		HTTPOnly:  true,
+		SecretKey: "your-secret-key-here", // Should come from environment
+	}
+
+	// Apply web middleware group to all web routes
+	webMiddleware := []gin.HandlerFunc{
+		middleware.WebSessionMiddleware(sessionConfig),
+		middleware.WebFlashMiddleware(),
+		middleware.WebOldInputMiddleware(),
+		middleware.WebValidationErrorsMiddleware(),
+		middleware.CSRFMiddleware(middleware.CSRFConfig{
+			TokenLookup: "form:_token,header:X-CSRF-TOKEN",
+			ContextKey:  "csrf_token",
+			Skipper: func(c *gin.Context) bool {
+				// Skip CSRF for GET requests to auth forms
+				return c.Request.Method == "GET"
+			},
+		}),
+	}
+
+	// Public authentication routes (no authentication required, but use guest middleware)
 	auth := router.Group("/auth")
+	auth.Use(webMiddleware...)
+	auth.Use(middleware.WebGuestMiddleware()) // Redirect authenticated users away
 	{
 		// Login routes
 		auth.GET("/login", authController.ShowLoginForm)
@@ -35,14 +62,15 @@ func AuthRoutes(router *gin.Engine,
 		auth.GET("/reset-password", authController.ShowResetPasswordForm)
 		auth.POST("/reset-password", authController.ResetPassword)
 
-		// Email verification routes
+		// Email verification routes (don't redirect authenticated users)
 		auth.GET("/verify-email", authController.VerifyEmail)
 		auth.POST("/resend-verification", authController.ResendVerification)
 	}
 
 	// Protected authentication routes (authentication required)
 	authProtected := router.Group("/auth")
-	authProtected.Use(middleware.AuthMiddleware(oauthService))
+	authProtected.Use(webMiddleware...)
+	authProtected.Use(middleware.WebAuthenticationMiddleware()) // Use web auth instead of OAuth
 	{
 		// Profile routes
 		authProtected.GET("/profile", authController.ShowProfile)
@@ -58,7 +86,8 @@ func AuthRoutes(router *gin.Engine,
 
 	// Dashboard route (authentication required)
 	dashboard := router.Group("/")
-	dashboard.Use(middleware.AuthMiddleware(oauthService))
+	dashboard.Use(webMiddleware...)
+	dashboard.Use(middleware.WebAuthenticationMiddleware()) // Use web auth instead of OAuth
 	{
 		dashboard.GET("/dashboard", authController.Dashboard)
 	}

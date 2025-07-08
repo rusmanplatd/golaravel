@@ -16,9 +16,35 @@ func AdminRoutes(router *gin.Engine,
 	tenantService services.TenantServiceInterface,
 	oauthService oauth.OAuthServiceInterface,
 ) {
+	// Configure web session middleware
+	sessionConfig := &middleware.WebSessionConfig{
+		Name:      "golaravel_web_session",
+		MaxAge:    86400 * 30, // 30 days
+		Path:      "/",
+		HTTPOnly:  true,
+		SecretKey: "your-secret-key-here", // Should come from environment
+	}
+
+	// Apply web middleware group to all admin routes
+	webMiddleware := []gin.HandlerFunc{
+		middleware.WebSessionMiddleware(sessionConfig),
+		middleware.WebFlashMiddleware(),
+		middleware.WebOldInputMiddleware(),
+		middleware.WebValidationErrorsMiddleware(),
+		middleware.CSRFMiddleware(middleware.CSRFConfig{
+			TokenLookup: "form:_token,header:X-CSRF-TOKEN",
+			ContextKey:  "csrf_token",
+			Skipper: func(c *gin.Context) bool {
+				// Skip CSRF for GET requests
+				return c.Request.Method == "GET"
+			},
+		}),
+	}
+
 	// Admin routes group with authentication and admin middleware
 	admin := router.Group("/admin")
-	admin.Use(middleware.AuthMiddleware(oauthService))
+	admin.Use(webMiddleware...)
+	admin.Use(middleware.WebAuthenticationMiddleware()) // Use web auth instead of OAuth
 	admin.Use(middleware.RoleMiddleware("admin"))
 
 	// Initialize controllers
@@ -41,12 +67,12 @@ func AdminRoutes(router *gin.Engine,
 
 	// Dashboard
 	admin.GET("/", func(c *gin.Context) {
-		c.HTML(200, "admin.dashboard", gin.H{
+		c.HTML(200, "admin/dashboard", gin.H{
 			"title": "Admin Dashboard",
 		})
 	})
 	admin.GET("/dashboard", func(c *gin.Context) {
-		c.HTML(200, "admin.dashboard", gin.H{
+		c.HTML(200, "admin/dashboard", gin.H{
 			"title": "Admin Dashboard",
 		})
 	})
@@ -115,14 +141,14 @@ func AdminRoutes(router *gin.Engine,
 
 	// Activity Logs
 	admin.GET("/activity", func(c *gin.Context) {
-		c.HTML(200, "admin.activity.index", gin.H{
+		c.HTML(200, "admin/activity", gin.H{
 			"title": "Activity Logs",
 		})
 	})
 
 	// Settings
 	admin.GET("/settings", func(c *gin.Context) {
-		c.HTML(200, "admin.settings.index", gin.H{
+		c.HTML(200, "admin/settings", gin.H{
 			"title": "System Settings",
 		})
 	})

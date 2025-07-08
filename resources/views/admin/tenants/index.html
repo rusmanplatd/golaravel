@@ -1,0 +1,311 @@
+{{template "layouts/admin" .}}
+
+{{define "title"}}Tenants{{end}}
+
+{{define "content"}}
+<div class="container-fluid">
+    <!-- Page Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">Tenants</h1>
+        <a href="/admin/tenants/create" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus"></i> Create Tenant
+        </a>
+    </div>
+
+    <!-- Flash Messages -->
+    {{if .flash_error}}
+        {{range .flash_error}}
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {{.}}
+            <button type="button" class="close" data-dismiss="alert">
+                <span>&times;</span>
+            </button>
+        </div>
+        {{end}}
+    {{end}}
+
+    {{if .flash_success}}
+        {{range .flash_success}}
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{.}}
+            <button type="button" class="close" data-dismiss="alert">
+                <span>&times;</span>
+            </button>
+        </div>
+        {{end}}
+    {{end}}
+
+    <!-- Statistics Cards -->
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                Total Tenants
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{.stats.total_tenants}}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-building fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-success shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                Active Tenants
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{.stats.active_tenants}}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-check-circle fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                Total Users
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{.stats.total_users}}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-users fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-warning shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
+                                With Domains
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{.stats.tenants_with_domains}}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-globe fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Filters</h6>
+        </div>
+        <div class="card-body">
+            <form method="GET" action="/admin/tenants">
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="search">Search</label>
+                            <input type="text" class="form-control" id="search" name="search" 
+                                   value="{{.search}}" placeholder="Search tenants...">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label for="status">Status</label>
+                            <select class="form-control" id="status" name="status">
+                                <option value="">All Statuses</option>
+                                <option value="active" {{if eq .status "active"}}selected{{end}}>Active</option>
+                                <option value="inactive" {{if eq .status "inactive"}}selected{{end}}>Inactive</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label>&nbsp;</label>
+                            <div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-search"></i> Filter
+                                </button>
+                                <a href="/admin/tenants" class="btn btn-secondary">
+                                    <i class="fas fa-times"></i> Clear
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tenants Table -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">Tenants List</h6>
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" 
+                        data-toggle="dropdown">
+                    <i class="fas fa-download"></i> Export
+                </button>
+                <div class="dropdown-menu">
+                    <a class="dropdown-item" href="/admin/tenants/export?format=csv">
+                        <i class="fas fa-file-csv"></i> Export as CSV
+                    </a>
+                    <a class="dropdown-item" href="/admin/tenants/export?format=excel">
+                        <i class="fas fa-file-excel"></i> Export as Excel
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="card-body">
+            {{if .tenants}}
+            <div class="table-responsive">
+                <table class="table table-bordered" width="100%" cellspacing="0">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Slug</th>
+                            <th>Domain</th>
+                            <th>Status</th>
+                            <th>Users</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{range .tenants}}
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    {{if .Logo}}
+                                        <img src="{{.Logo}}" class="rounded me-2" width="32" height="32">
+                                    {{else}}
+                                        <div class="bg-primary rounded d-flex align-items-center justify-content-center me-2" 
+                                             style="width: 32px; height: 32px; color: white;">
+                                            {{substr .Name 0 1}}
+                                        </div>
+                                    {{end}}
+                                    <div class="ms-2">
+                                        <div class="fw-bold">{{.Name}}</div>
+                                        {{if .Description}}
+                                            <small class="text-muted">{{.Description}}</small>
+                                        {{end}}
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                {{if .Slug}}
+                                    <code>{{.Slug}}</code>
+                                {{else}}
+                                    <span class="text-muted">-</span>
+                                {{end}}
+                            </td>
+                            <td>
+                                {{if .Domain}}
+                                    <a href="https://{{.Domain}}" target="_blank" class="text-decoration-none">
+                                        {{.Domain}} <i class="fas fa-external-link-alt fa-xs"></i>
+                                    </a>
+                                {{else}}
+                                    <span class="text-muted">No domain</span>
+                                {{end}}
+                            </td>
+                            <td>
+                                {{if .IsActive}}
+                                    <span class="badge badge-success">Active</span>
+                                {{else}}
+                                    <span class="badge badge-secondary">Inactive</span>
+                                {{end}}
+                            </td>
+                            <td>
+                                <a href="/admin/tenants/{{.ID}}/users" class="text-decoration-none">
+                                    <i class="fas fa-users"></i> View Users
+                                </a>
+                            </td>
+                            <td>{{.CreatedAt.Format "Jan 2, 2006"}}</td>
+                            <td>
+                                <div class="btn-group" role="group">
+                                    <a href="/admin/tenants/{{.ID}}" class="btn btn-sm btn-outline-primary" title="View">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="/admin/tenants/{{.ID}}/edit" class="btn btn-sm btn-outline-secondary" title="Edit">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" 
+                                            title="Delete" onclick="deleteTenant('{{.ID}}', '{{.Name}}')">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+            {{else}}
+            <div class="text-center py-5">
+                <i class="fas fa-building fa-3x text-gray-300 mb-3"></i>
+                <h5 class="text-gray-600">No tenants found</h5>
+                <p class="text-muted">Get started by creating your first tenant.</p>
+                <a href="/admin/tenants/create" class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Create Tenant
+                </a>
+            </div>
+            {{end}}
+        </div>
+    </div>
+</div>
+
+<!-- Delete Tenant Modal -->
+<div class="modal fade" id="deleteTenantModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete Tenant</h5>
+                <button type="button" class="close" data-dismiss="modal">
+                    <span>&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete the tenant <strong id="tenantName"></strong>?</p>
+                <p class="text-danger">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    This action cannot be undone. All data associated with this tenant will be permanently deleted.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <form method="POST" id="deleteTenantForm" class="d-inline">
+                    <input type="hidden" name="_method" value="DELETE">
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    <button type="submit" class="btn btn-danger">
+                        <i class="fas fa-trash"></i> Delete Tenant
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function deleteTenant(tenantId, tenantName) {
+    document.getElementById('tenantName').textContent = tenantName;
+    document.getElementById('deleteTenantForm').action = '/admin/tenants/' + tenantId;
+    $('#deleteTenantModal').modal('show');
+}
+</script>
+{{end}} 

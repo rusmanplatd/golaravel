@@ -95,7 +95,7 @@ func (c *TenantController) Index(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.tenants.index", gin.H{
+	ctx.HTML(http.StatusOK, "admin/tenants/index", gin.H{
 		"tenants": tenants,
 		"stats":   stats,
 		"search":  search,
@@ -148,7 +148,7 @@ func (c *TenantController) Show(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.tenants.show", gin.H{
+	ctx.HTML(http.StatusOK, "admin/tenants/show", gin.H{
 		"tenant":    tenant,
 		"users":     users,
 		"roleStats": roleStats,
@@ -163,7 +163,7 @@ func (c *TenantController) Create(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.tenants.create", gin.H{})
+	ctx.HTML(http.StatusOK, "admin/tenants/create", gin.H{})
 }
 
 // Store handles the creation of a new tenant
@@ -232,7 +232,7 @@ func (c *TenantController) Edit(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.tenants.edit", gin.H{
+	ctx.HTML(http.StatusOK, "admin/tenants/edit", gin.H{
 		"tenant": tenant,
 	})
 }
@@ -379,7 +379,7 @@ func (c *TenantController) AddUser(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.tenants.add-user", gin.H{
+	ctx.HTML(http.StatusOK, "admin/tenants/add-user", gin.H{
 		"tenant":         tenant,
 		"availableUsers": availableUsers,
 	})
@@ -515,7 +515,7 @@ func (c *TenantController) GetTenantUsers(ctx *gin.Context) {
 	}
 
 	// Render template for regular requests
-	ctx.HTML(http.StatusOK, "admin.tenants.users", gin.H{
+	ctx.HTML(http.StatusOK, "admin/tenants/users", gin.H{
 		"users":  users,
 		"tenant": tenant,
 	})
@@ -542,7 +542,7 @@ func (c *TenantController) Settings(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin.tenants.settings", gin.H{
+	ctx.HTML(http.StatusOK, "admin/tenants/settings", gin.H{
 		"tenant": tenant,
 	})
 }

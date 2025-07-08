@@ -21,8 +21,9 @@
 
     <!-- Create Role Form -->
     <div class="max-w-4xl">
-        <form method="POST" action="/admin/roles" class="space-y-8">
-            <!-- Basic Information -->
+            <form method="POST" action="/admin/roles" class="space-y-8">
+        <input type="hidden" name="_token" value="{{.csrf_token}}">
+        <!-- Basic Information -->
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
                 <h3 class="text-lg font-semibold text-gray-900 mb-6">Basic Information</h3>
                 

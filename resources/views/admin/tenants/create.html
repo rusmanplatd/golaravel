@@ -1,0 +1,363 @@
+{{template "layouts/admin.html" .}}
+
+{{define "content"}}
+<div class="p-6">
+    <!-- Header -->
+    <div class="mb-8">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-900">Create New Tenant</h1>
+                <p class="text-gray-600 mt-2">Set up a new tenant organization</p>
+            </div>
+            <div class="flex items-center space-x-4">
+                <a href="/admin/tenants" 
+                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
+                    <i class="fas fa-arrow-left mr-2"></i>
+                    Back to Tenants
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Multi-step Progress -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <div class="flex items-center">
+                    <div class="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium">1</div>
+                    <span class="ml-2 text-sm font-medium text-gray-900">Basic Info</span>
+                </div>
+                <div class="w-8 h-px bg-gray-300"></div>
+                <div class="flex items-center">
+                    <div class="w-8 h-8 bg-gray-300 text-gray-600 rounded-full flex items-center justify-center text-sm font-medium" id="step-2">2</div>
+                    <span class="ml-2 text-sm font-medium text-gray-500" id="step-2-text">Configuration</span>
+                </div>
+                <div class="w-8 h-px bg-gray-300"></div>
+                <div class="flex items-center">
+                    <div class="w-8 h-8 bg-gray-300 text-gray-600 rounded-full flex items-center justify-center text-sm font-medium" id="step-3">3</div>
+                    <span class="ml-2 text-sm font-medium text-gray-500" id="step-3-text">Review</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Tenant Form -->
+    <form method="POST" action="/admin/tenants" id="tenant-form" class="space-y-8">
+        <input type="hidden" name="_token" value="{{.csrf_token}}">
+        <!-- Step 1: Basic Information -->
+        <div class="step-content" id="step-1-content">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Basic Information</h3>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Tenant Name -->
+                    <div class="md:col-span-2">
+                        <label for="name" class="block text-sm font-medium text-gray-700 mb-2">
+                            Tenant Name <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" id="name" name="name" required
+                               class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                               placeholder="Enter tenant name"
+                               value="{{.old.name}}">
+                        {{if .errors.name}}
+                        <p class="mt-1 text-sm text-red-600">{{.errors.name}}</p>
+                        {{end}}
+                    </div>
+
+                    <!-- Slug -->
+                    <div>
+                        <label for="slug" class="block text-sm font-medium text-gray-700 mb-2">
+                            Slug <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" id="slug" name="slug" required
+                               class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                               placeholder="tenant-slug"
+                               value="{{.old.slug}}">
+                        <p class="mt-1 text-sm text-gray-500">Used in URLs and API endpoints</p>
+                        {{if .errors.slug}}
+                        <p class="mt-1 text-sm text-red-600">{{.errors.slug}}</p>
+                        {{end}}
+                    </div>
+
+                    <!-- Domain -->
+                    <div>
+                        <label for="domain" class="block text-sm font-medium text-gray-700 mb-2">
+                            Domain
+                        </label>
+                        <input type="text" id="domain" name="domain"
+                               class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                               placeholder="tenant.example.com"
+                               value="{{.old.domain}}">
+                        <p class="mt-1 text-sm text-gray-500">Optional custom domain</p>
+                        {{if .errors.domain}}
+                        <p class="mt-1 text-sm text-red-600">{{.errors.domain}}</p>
+                        {{end}}
+                    </div>
+
+                    <!-- Description -->
+                    <div class="md:col-span-2">
+                        <label for="description" class="block text-sm font-medium text-gray-700 mb-2">
+                            Description
+                        </label>
+                        <textarea id="description" name="description" rows="3"
+                                  class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                  placeholder="Brief description of the tenant">{{.old.description}}</textarea>
+                        {{if .errors.description}}
+                        <p class="mt-1 text-sm text-red-600">{{.errors.description}}</p>
+                        {{end}}
+                    </div>
+                </div>
+
+                <div class="flex justify-end mt-6">
+                    <button type="button" onclick="nextStep()" 
+                            class="bg-blue-600 text-white px-6 py-3 rounded-xl text-sm font-medium hover:bg-blue-700">
+                        Next: Configuration
+                        <i class="fas fa-arrow-right ml-2"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: Configuration -->
+        <div class="step-content hidden" id="step-2-content">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Configuration</h3>
+                
+                <div class="space-y-6">
+                    <!-- Status -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Status</label>
+                        <div class="flex items-center space-x-4">
+                            <label class="flex items-center">
+                                <input type="radio" name="status" value="active" class="mr-2" {{if eq .old.status "active"}}checked{{end}}>
+                                <span class="text-sm text-gray-700">Active</span>
+                            </label>
+                            <label class="flex items-center">
+                                <input type="radio" name="status" value="inactive" class="mr-2" {{if eq .old.status "inactive"}}checked{{end}}>
+                                <span class="text-sm text-gray-700">Inactive</span>
+                            </label>
+                            <label class="flex items-center">
+                                <input type="radio" name="status" value="suspended" class="mr-2" {{if eq .old.status "suspended"}}checked{{end}}>
+                                <span class="text-sm text-gray-700">Suspended</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Features -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-4">Features</label>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
+                                <input type="checkbox" name="features[]" value="users" class="mr-3" {{if .old.features.users}}checked{{end}}>
+                                <div>
+                                    <div class="text-sm font-medium text-gray-900">User Management</div>
+                                    <div class="text-sm text-gray-600">Manage tenant users</div>
+                                </div>
+                            </label>
+                            
+                            <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
+                                <input type="checkbox" name="features[]" value="api" class="mr-3" {{if .old.features.api}}checked{{end}}>
+                                <div>
+                                    <div class="text-sm font-medium text-gray-900">API Access</div>
+                                    <div class="text-sm text-gray-600">Enable API endpoints</div>
+                                </div>
+                            </label>
+                            
+                            <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
+                                <input type="checkbox" name="features[]" value="storage" class="mr-3" {{if .old.features.storage}}checked{{end}}>
+                                <div>
+                                    <div class="text-sm font-medium text-gray-900">File Storage</div>
+                                    <div class="text-sm text-gray-600">Upload and manage files</div>
+                                </div>
+                            </label>
+                            
+                            <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
+                                <input type="checkbox" name="features[]" value="notifications" class="mr-3" {{if .old.features.notifications}}checked{{end}}>
+                                <div>
+                                    <div class="text-sm font-medium text-gray-900">Notifications</div>
+                                    <div class="text-sm text-gray-600">Send notifications</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Limits -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-4">Resource Limits</label>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label for="max_users" class="block text-sm font-medium text-gray-700 mb-2">Max Users</label>
+                                <input type="number" id="max_users" name="max_users" min="1"
+                                       class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                       placeholder="100"
+                                       value="{{.old.max_users}}">
+                            </div>
+                            
+                            <div>
+                                <label for="max_storage" class="block text-sm font-medium text-gray-700 mb-2">Max Storage (GB)</label>
+                                <input type="number" id="max_storage" name="max_storage" min="1"
+                                       class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                       placeholder="10"
+                                       value="{{.old.max_storage}}">
+                            </div>
+                            
+                            <div>
+                                <label for="max_api_calls" class="block text-sm font-medium text-gray-700 mb-2">Max API Calls/Day</label>
+                                <input type="number" id="max_api_calls" name="max_api_calls" min="1"
+                                       class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                       placeholder="10000"
+                                       value="{{.old.max_api_calls}}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-between mt-6">
+                    <button type="button" onclick="prevStep()" 
+                            class="bg-white border border-gray-300 text-gray-700 px-6 py-3 rounded-xl text-sm font-medium hover:bg-gray-50">
+                        <i class="fas fa-arrow-left mr-2"></i>
+                        Previous
+                    </button>
+                    <button type="button" onclick="nextStep()" 
+                            class="bg-blue-600 text-white px-6 py-3 rounded-xl text-sm font-medium hover:bg-blue-700">
+                        Next: Review
+                        <i class="fas fa-arrow-right ml-2"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 3: Review -->
+        <div class="step-content hidden" id="step-3-content">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Review & Create</h3>
+                
+                <div class="space-y-6">
+                    <!-- Basic Info Review -->
+                    <div>
+                        <h4 class="text-md font-medium text-gray-900 mb-3">Basic Information</h4>
+                        <div class="bg-gray-50 rounded-lg p-4 space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-600">Name:</span>
+                                <span class="text-sm font-medium text-gray-900" id="review-name">-</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-600">Slug:</span>
+                                <span class="text-sm font-medium text-gray-900" id="review-slug">-</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-600">Domain:</span>
+                                <span class="text-sm font-medium text-gray-900" id="review-domain">-</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Configuration Review -->
+                    <div>
+                        <h4 class="text-md font-medium text-gray-900 mb-3">Configuration</h4>
+                        <div class="bg-gray-50 rounded-lg p-4 space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-600">Status:</span>
+                                <span class="text-sm font-medium text-gray-900" id="review-status">-</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-600">Features:</span>
+                                <span class="text-sm font-medium text-gray-900" id="review-features">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-between mt-6">
+                    <button type="button" onclick="prevStep()" 
+                            class="bg-white border border-gray-300 text-gray-700 px-6 py-3 rounded-xl text-sm font-medium hover:bg-gray-50">
+                        <i class="fas fa-arrow-left mr-2"></i>
+                        Previous
+                    </button>
+                    <button type="submit" 
+                            class="bg-green-600 text-white px-6 py-3 rounded-xl text-sm font-medium hover:bg-green-700">
+                        <i class="fas fa-check mr-2"></i>
+                        Create Tenant
+                    </button>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+let currentStep = 1;
+
+function nextStep() {
+    if (currentStep < 3) {
+        // Hide current step
+        document.getElementById(`step-${currentStep}-content`).classList.add('hidden');
+        
+        // Update step indicator
+        document.getElementById(`step-${currentStep}`).classList.remove('bg-blue-600', 'text-white');
+        document.getElementById(`step-${currentStep}`).classList.add('bg-green-600', 'text-white');
+        
+        currentStep++;
+        
+        // Show next step
+        document.getElementById(`step-${currentStep}-content`).classList.remove('hidden');
+        
+        // Update step indicator
+        document.getElementById(`step-${currentStep}`).classList.remove('bg-gray-300', 'text-gray-600');
+        document.getElementById(`step-${currentStep}`).classList.add('bg-blue-600', 'text-white');
+        document.getElementById(`step-${currentStep}-text`).classList.remove('text-gray-500');
+        document.getElementById(`step-${currentStep}-text`).classList.add('text-gray-900');
+        
+        // Update review if on step 3
+        if (currentStep === 3) {
+            updateReview();
+        }
+    }
+}
+
+function prevStep() {
+    if (currentStep > 1) {
+        // Hide current step
+        document.getElementById(`step-${currentStep}-content`).classList.add('hidden');
+        
+        // Update step indicator
+        document.getElementById(`step-${currentStep}`).classList.remove('bg-blue-600', 'text-white');
+        document.getElementById(`step-${currentStep}`).classList.add('bg-gray-300', 'text-gray-600');
+        document.getElementById(`step-${currentStep}-text`).classList.remove('text-gray-900');
+        document.getElementById(`step-${currentStep}-text`).classList.add('text-gray-500');
+        
+        currentStep--;
+        
+        // Show previous step
+        document.getElementById(`step-${currentStep}-content`).classList.remove('hidden');
+        
+        // Update step indicator
+        document.getElementById(`step-${currentStep}`).classList.remove('bg-green-600');
+        document.getElementById(`step-${currentStep}`).classList.add('bg-blue-600', 'text-white');
+    }
+}
+
+function updateReview() {
+    document.getElementById('review-name').textContent = document.getElementById('name').value || '-';
+    document.getElementById('review-slug').textContent = document.getElementById('slug').value || '-';
+    document.getElementById('review-domain').textContent = document.getElementById('domain').value || '-';
+    
+    const status = document.querySelector('input[name="status"]:checked');
+    document.getElementById('review-status').textContent = status ? status.value : '-';
+    
+    const features = Array.from(document.querySelectorAll('input[name="features[]"]:checked'))
+        .map(cb => cb.value).join(', ');
+    document.getElementById('review-features').textContent = features || 'None';
+}
+
+// Auto-generate slug from name
+document.getElementById('name').addEventListener('input', function() {
+    const slug = this.value.toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-')
+        .trim('-');
+    document.getElementById('slug').value = slug;
+});
+</script>
+{{end}} 

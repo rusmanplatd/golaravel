@@ -1,0 +1,184 @@
+{{template "layouts/admin" .}}
+
+{{define "title"}}Create Permission{{end}}
+
+{{define "content"}}
+<div class="container-fluid">
+    <!-- Page Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">Create Permission</h1>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="/admin/dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="/admin/permissions">Permissions</a></li>
+                <li class="breadcrumb-item active">Create</li>
+            </ol>
+        </nav>
+    </div>
+
+    <!-- Flash Messages -->
+    {{if .flash_error}}
+        {{range .flash_error}}
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {{.}}
+            <button type="button" class="close" data-dismiss="alert">
+                <span>&times;</span>
+            </button>
+        </div>
+        {{end}}
+    {{end}}
+
+    {{if .flash_success}}
+        {{range .flash_success}}
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{.}}
+            <button type="button" class="close" data-dismiss="alert">
+                <span>&times;</span>
+            </button>
+        </div>
+        {{end}}
+    {{end}}
+
+    <!-- Create Permission Form -->
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Permission Information</h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" action="/admin/permissions">
+                        <input type="hidden" name="_token" value="{{.csrf_token}}">
+
+                        <div class="form-group">
+                            <label for="name">Permission Name <span class="text-danger">*</span></label>
+                            <input type="text" 
+                                   class="form-control {{if .validation_errors.name}}is-invalid{{end}}" 
+                                   id="name" 
+                                   name="name" 
+                                   value="{{.old_input.name}}" 
+                                   placeholder="e.g., user.create, post.edit, admin.access"
+                                   required>
+                            {{if .validation_errors.name}}
+                                <div class="invalid-feedback">
+                                    {{index .validation_errors.name 0}}
+                                </div>
+                            {{end}}
+                            <small class="form-text text-muted">
+                                Use a descriptive name with dots for organization (e.g., user.create, post.edit)
+                            </small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="description">Description</label>
+                            <textarea class="form-control {{if .validation_errors.description}}is-invalid{{end}}" 
+                                      id="description" 
+                                      name="description" 
+                                      rows="3"
+                                      placeholder="Describe what this permission allows users to do">{{.old_input.description}}</textarea>
+                            {{if .validation_errors.description}}
+                                <div class="invalid-feedback">
+                                    {{index .validation_errors.description 0}}
+                                </div>
+                            {{end}}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="guard_name">Guard Name</label>
+                            <select class="form-control" id="guard_name" name="guard_name">
+                                <option value="web" {{if eq .old_input.guard_name "web"}}selected{{end}}>Web</option>
+                                <option value="api" {{if eq .old_input.guard_name "api"}}selected{{end}}>API</option>
+                            </select>
+                            <small class="form-text text-muted">
+                                Select the guard where this permission will be used
+                            </small>
+                        </div>
+
+                        <div class="form-group">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Create Permission
+                            </button>
+                            <a href="/admin/permissions" class="btn btn-secondary">
+                                <i class="fas fa-times"></i> Cancel
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <!-- Permission Guidelines -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Permission Guidelines</h6>
+                </div>
+                <div class="card-body">
+                    <h6>Naming Conventions:</h6>
+                    <ul class="small">
+                        <li><strong>Resource.Action</strong> - user.create, post.edit</li>
+                        <li><strong>Module.Action</strong> - admin.access, billing.view</li>
+                        <li><strong>Feature.Action</strong> - export.data, import.users</li>
+                    </ul>
+
+                    <h6 class="mt-3">Common Actions:</h6>
+                    <ul class="small">
+                        <li><code>view</code> - Read/view resources</li>
+                        <li><code>create</code> - Create new resources</li>
+                        <li><code>edit</code> - Modify existing resources</li>
+                        <li><code>delete</code> - Remove resources</li>
+                        <li><code>manage</code> - Full access to resources</li>
+                    </ul>
+
+                    <h6 class="mt-3">Examples:</h6>
+                    <ul class="small">
+                        <li><code>user.view</code> - View user profiles</li>
+                        <li><code>user.create</code> - Create new users</li>
+                        <li><code>admin.access</code> - Access admin panel</li>
+                        <li><code>billing.manage</code> - Manage billing</li>
+                        <li><code>report.export</code> - Export reports</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Permission Templates -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Quick Templates</h6>
+                </div>
+                <div class="card-body">
+                    <div class="list-group list-group-flush">
+                        <button type="button" class="list-group-item list-group-item-action p-2" 
+                                onclick="fillTemplate('user.view', 'View user profiles and information')">
+                            <strong>user.view</strong>
+                            <br><small class="text-muted">View user profiles</small>
+                        </button>
+                        <button type="button" class="list-group-item list-group-item-action p-2" 
+                                onclick="fillTemplate('user.create', 'Create new user accounts')">
+                            <strong>user.create</strong>
+                            <br><small class="text-muted">Create users</small>
+                        </button>
+                        <button type="button" class="list-group-item list-group-item-action p-2" 
+                                onclick="fillTemplate('admin.access', 'Access the admin dashboard and management tools')">
+                            <strong>admin.access</strong>
+                            <br><small class="text-muted">Admin access</small>
+                        </button>
+                        <button type="button" class="list-group-item list-group-item-action p-2" 
+                                onclick="fillTemplate('report.export', 'Export reports and data')">
+                            <strong>report.export</strong>
+                            <br><small class="text-muted">Export reports</small>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function fillTemplate(name, description) {
+    document.getElementById('name').value = name;
+    document.getElementById('description').value = description;
+}
+</script>
+{{end}} 

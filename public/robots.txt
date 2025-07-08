@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+
+# Disallow admin areas
+Disallow: /admin/
+Disallow: /api/
+
+# Disallow sensitive files
+Disallow: /.env
+Disallow: /storage/
+Disallow: /config/
+
+# Sitemap location (optional)
+# Sitemap: https://yourdomain.com/sitemap.xml 
