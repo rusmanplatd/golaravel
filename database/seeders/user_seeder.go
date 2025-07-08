@@ -52,7 +52,7 @@ func (us *UserSeeder) Run(db *gorm.DB) error {
 		return fmt.Errorf("user role not found: %w", err)
 	}
 
-	// Create users
+	// Create users with more realistic and diverse data
 	users := []struct {
 		user   models.User
 		roleID string
@@ -69,7 +69,7 @@ func (us *UserSeeder) Run(db *gorm.DB) error {
 		{
 			user: models.User{
 				Name:     "John Doe",
-				Email:    "john@example.com",
+				Email:    "john.doe@example.com",
 				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
 				IsActive: true,
 			},
@@ -78,7 +78,70 @@ func (us *UserSeeder) Run(db *gorm.DB) error {
 		{
 			user: models.User{
 				Name:     "Jane Smith",
-				Email:    "jane@example.com",
+				Email:    "jane.smith@example.com",
+				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
+				IsActive: true,
+			},
+			roleID: adminRole.ID,
+		},
+		{
+			user: models.User{
+				Name:     "Alice Johnson",
+				Email:    "alice.johnson@example.com",
+				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
+				IsActive: true,
+			},
+			roleID: userRole.ID,
+		},
+		{
+			user: models.User{
+				Name:     "Bob Wilson",
+				Email:    "bob.wilson@example.com",
+				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
+				IsActive: true,
+			},
+			roleID: userRole.ID,
+		},
+		{
+			user: models.User{
+				Name:     "Carol Davis",
+				Email:    "carol.davis@example.com",
+				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
+				IsActive: true,
+			},
+			roleID: userRole.ID,
+		},
+		{
+			user: models.User{
+				Name:     "David Miller",
+				Email:    "david.miller@example.com",
+				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
+				IsActive: true,
+			},
+			roleID: userRole.ID,
+		},
+		{
+			user: models.User{
+				Name:     "Eva Rodriguez",
+				Email:    "eva.rodriguez@example.com",
+				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
+				IsActive: true,
+			},
+			roleID: userRole.ID,
+		},
+		{
+			user: models.User{
+				Name:     "Frank Thompson",
+				Email:    "frank.thompson@example.com",
+				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
+				IsActive: true,
+			},
+			roleID: userRole.ID,
+		},
+		{
+			user: models.User{
+				Name:     "Grace Lee",
+				Email:    "grace.lee@example.com",
 				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
 				IsActive: true,
 			},
@@ -99,6 +162,15 @@ func (us *UserSeeder) Run(db *gorm.DB) error {
 				Email:    "demo@example.com",
 				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
 				IsActive: true,
+			},
+			roleID: userRole.ID,
+		},
+		{
+			user: models.User{
+				Name:     "Inactive User",
+				Email:    "inactive@example.com",
+				Password: "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Txjyvq", // "password123"
+				IsActive: false,
 			},
 			roleID: userRole.ID,
 		},

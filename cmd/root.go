@@ -31,6 +31,7 @@ func init() {
 	// Add commands
 	rootCmd.AddCommand(serveCmd)
 	rootCmd.AddCommand(migrateCmd)
+	rootCmd.AddCommand(seedCmd)
 	rootCmd.AddCommand(makeCmd)
 	rootCmd.AddCommand(tinkerCmd)
 	rootCmd.AddCommand(routeCmd)

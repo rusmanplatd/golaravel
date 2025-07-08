@@ -151,6 +151,11 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 	isolated, _ := cmd.Flags().GetBool("isolated")
 	databaseConn, _ := cmd.Flags().GetString("database")
 
+	// Handle combined commands (e.g., "migrate seed" as args)
+	if len(args) > 0 && args[0] == "seed" {
+		seed = true
+	}
+
 	// Print banner
 	printMigrationBanner("Running Migrations")
 
@@ -207,6 +212,15 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 
 	if len(pending) == 0 {
 		printInfo("Nothing to migrate.")
+		if seed {
+			fmt.Println()
+			printInfo("Running database seeders...")
+			if err := runSeeders(app, verbose); err != nil {
+				printError(fmt.Sprintf("Seeding failed: %v", err))
+				return err
+			}
+			printSuccess("Database seeded successfully")
+		}
 		return nil
 	}
 
@@ -227,16 +241,23 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 		fmt.Println()
 	}
 
-	// Show SQL queries if pretend mode
-	if pretend {
-		printInfo("Pretend mode - showing SQL queries without executing:")
+	// Show SQL queries if pretend mode or verbose mode
+	if pretend || verbose {
+		if pretend {
+			printInfo("Pretend mode - showing SQL queries without executing:")
+		} else {
+			printInfo("SQL queries to be executed:")
+		}
 		fmt.Println()
 		for i, migration := range pending {
 			fmt.Printf("%s %d. %s %s\n",
 				colorInfo("==="), i+1, colorBold(migration.Name), colorInfo("==="))
 			fmt.Printf("%s\n\n", migration.UpSQL)
 		}
-		return nil
+		if pretend {
+			return nil
+		}
+		fmt.Println()
 	}
 
 	// Confirm in production
@@ -256,6 +277,18 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 		fmt.Printf("  %s Migrating: %s\n",
 			colorInfo(fmt.Sprintf("[%d/%d]", index+1, total)),
 			colorBold(migration.Name))
+
+		// Show SQL in verbose mode during execution
+		if verbose && !pretend {
+			fmt.Printf("    %s\n", colorInfo("SQL:"))
+			lines := strings.Split(migration.UpSQL, "\n")
+			for _, line := range lines {
+				if strings.TrimSpace(line) != "" {
+					fmt.Printf("    %s\n", line)
+				}
+			}
+			fmt.Println()
+		}
 	}); err != nil {
 		printError(fmt.Sprintf("Migration failed: %v", err))
 		printError("Migration stopped due to error. Please fix the issue and try again.")
@@ -270,7 +303,7 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 		fmt.Println()
 		printInfo("Running database seeders...")
 
-		if err := runSeeders(app); err != nil {
+		if err := runSeeders(app, verbose); err != nil {
 			printError(fmt.Sprintf("Seeding failed: %v", err))
 			return err
 		}
@@ -482,12 +515,18 @@ func runMigrateStatus(cmd *cobra.Command, args []string) error {
 
 func runMigrateFresh(cmd *cobra.Command, args []string) error {
 	startTime := time.Now()
+	verbose := getVerbose(cmd)
 	seed, _ := cmd.Flags().GetBool("seed")
 	force, _ := cmd.Flags().GetBool("force")
 	path, _ := cmd.Flags().GetString("path")
 	dropViews, _ := cmd.Flags().GetBool("drop-views")
 	dropTypes, _ := cmd.Flags().GetBool("drop-types")
 	databaseConn, _ := cmd.Flags().GetString("database")
+
+	// Handle combined commands (e.g., "migrate fresh seed" as args)
+	if len(args) > 0 && args[0] == "seed" {
+		seed = true
+	}
 
 	// Print banner
 	printMigrationBanner("Fresh Migration")
@@ -576,7 +615,7 @@ func runMigrateFresh(cmd *cobra.Command, args []string) error {
 		fmt.Println()
 		printInfo("Running database seeders...")
 
-		if err := runSeeders(app); err != nil {
+		if err := runSeeders(app, verbose); err != nil {
 			printError(fmt.Sprintf("Seeding failed: %v", err))
 			return err
 		}
@@ -597,6 +636,11 @@ func runMigrateRefresh(cmd *cobra.Command, args []string) error {
 	force, _ := cmd.Flags().GetBool("force")
 	step, _ := cmd.Flags().GetInt("step")
 	path, _ := cmd.Flags().GetString("path")
+
+	// Handle combined commands (e.g., "migrate refresh seed" as args)
+	if len(args) > 0 && args[0] == "seed" {
+		seed = true
+	}
 
 	if verbose {
 		printInfo("Refreshing database migrations...")
@@ -664,7 +708,7 @@ func runMigrateRefresh(cmd *cobra.Command, args []string) error {
 			printInfo("Running database seeders...")
 		}
 
-		if err := runSeeders(app); err != nil {
+		if err := runSeeders(app, verbose); err != nil {
 			printError(fmt.Sprintf("Seeding failed: %v", err))
 			return err
 		}
@@ -766,13 +810,20 @@ func runMigrateInstall(cmd *cobra.Command, args []string) error {
 }
 
 // runSeeders runs database seeders
-func runSeeders(app *framework.Application) error {
+func runSeeders(app *framework.Application, verbose ...bool) error {
 	printInfo("Running database seeders...")
 
 	db := app.GetDatabase()
 	if db == nil {
 		printError("Database not available")
 		return fmt.Errorf("database not available")
+	}
+
+	// Determine if verbose mode is enabled
+	isVerbose := len(verbose) > 0 && verbose[0]
+
+	if isVerbose {
+		printInfo("Verbose seeding mode enabled")
 	}
 
 	// Create and run the main database seeder

@@ -21,23 +21,26 @@ var seedCmd = &cobra.Command{
 
 Examples:
   # Seed all seeders
-  go run main.go seed
+  golaravel seed
 
   # Seed specific seeder
-  go run main.go seed --class=UserSeeder
+  golaravel seed --class=UserSeeder
 
   # Seed with environment-specific data
-  go run main.go seed --env=production
+  golaravel seed --env=production
 
   # Rollback seeders
-  go run main.go seed --rollback
+  golaravel seed --rollback
 
   # List available seeders
-  go run main.go seed --list
+  golaravel seed --list
 
   # Force seed (skip confirmation in production)
-  go run main.go seed --force`,
-	Run: runSeed,
+  golaravel seed --force
+
+  # Verbose output
+  golaravel seed --verbose`,
+	RunE: runSeed,
 }
 
 var (
@@ -69,7 +72,7 @@ func init() {
 	seedCmd.Flags().BoolVarP(&seederVerbose, "v", "v", false, "Verbose output")
 }
 
-func runSeed(cmd *cobra.Command, args []string) {
+func runSeed(cmd *cobra.Command, args []string) error {
 	// Create logger
 	logLevel := logger.InfoLevel
 	if seederVerbose {
@@ -115,7 +118,7 @@ func runSeed(cmd *cobra.Command, args []string) {
 	// Handle list command
 	if seederList {
 		listSeeders(appLogger)
-		return
+		return nil
 	}
 
 	// Set environment if provided
@@ -140,7 +143,7 @@ func runSeed(cmd *cobra.Command, args []string) {
 
 		if strings.ToLower(confirm) != "yes" {
 			fmt.Println("Seeding cancelled.")
-			return
+			return nil
 		}
 	}
 
@@ -148,18 +151,19 @@ func runSeed(cmd *cobra.Command, args []string) {
 	if seederRollback {
 		if err := runSeederRollback(gormDB, appLogger); err != nil {
 			fmt.Printf("Error rolling back seeders: %v\n", err)
-			os.Exit(1)
+			return err
 		}
-		return
+		return nil
 	}
 
 	// Run seeders
 	if err := runDatabaseSeeders(gormDB, appLogger); err != nil {
 		fmt.Printf("Error running seeders: %v\n", err)
-		os.Exit(1)
+		return err
 	}
 
 	fmt.Println("✅ Database seeding completed successfully!")
+	return nil
 }
 
 func runDatabaseSeeders(gormDB *gorm.DB, appLogger logger.Logger) error {
