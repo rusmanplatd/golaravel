@@ -715,8 +715,8 @@ func (g *RouterGroup) Secure() *RouterGroup {
 }
 
 // Resource creates RESTful resource routes in the group
-func (g *RouterGroup) Resource(name string, controller interface{}) *EnhancedResourceRegistration {
-	// Use the enhanced resource registration from the main router
+func (g *RouterGroup) Resource(name string, controller interface{}) *ResourceRegistration {
+	// Use the resource registration from the main router
 	return g.router.Resource(name, controller)
 }
 

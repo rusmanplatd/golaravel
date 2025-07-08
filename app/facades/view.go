@@ -149,32 +149,6 @@ func SetLayout(layout string) {
 	engine.SetLayout(layout)
 }
 
-// Directive registers a custom directive (deprecated for HTML engine)
-func Directive(name string, handler func(string) string) {
-	// HTML template engine doesn't support custom directives like Blade
-	// This function is kept for backward compatibility but does nothing
-}
-
-// HasDirective checks if a directive exists (deprecated for HTML engine)
-func HasDirective(name string) bool {
-	// HTML template engine doesn't support custom directives like Blade
-	// This function is kept for backward compatibility but always returns false
-	return false
-}
-
-// RemoveDirective removes a custom directive (deprecated for HTML engine)
-func RemoveDirective(name string) {
-	// HTML template engine doesn't support custom directives like Blade
-	// This function is kept for backward compatibility but does nothing
-}
-
-// ListDirectives returns all registered directive names (deprecated for HTML engine)
-func ListDirectives() []string {
-	// HTML template engine doesn't support custom directives like Blade
-	// This function is kept for backward compatibility but returns empty slice
-	return []string{}
-}
-
 // ShareMany adds multiple global data items
 func ShareMany(data map[string]interface{}) {
 	instance, err := View.GetInstance()

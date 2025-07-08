@@ -155,6 +155,23 @@ func (e EncryptedJob) Failed(ctx context.Context, err error) error {
 	return fmt.Errorf("encrypted job must be decrypted before handling failure")
 }
 
+// Add missing methods for the unified Job interface
+func (e EncryptedJob) CanRetry() bool {
+	return false // Encrypted jobs should not retry
+}
+
+func (e EncryptedJob) GetNextRetryAt() time.Time {
+	return time.Time{} // No retry for encrypted jobs
+}
+
+func (e EncryptedJob) GetJobStatus() JobStatus {
+	return JobStatus("encrypted")
+}
+
+func (e EncryptedJob) SetJobStatus(status JobStatus) {
+	// No-op for encrypted jobs
+}
+
 // JobEncryptionConfig represents encryption configuration
 type JobEncryptionConfig struct {
 	Algorithm     string              `json:"algorithm"`

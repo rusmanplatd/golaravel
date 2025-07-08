@@ -253,13 +253,13 @@ func BindModel(c *gin.Context, param string, model interface{}) error {
 }
 
 // GetBoundModel retrieves a bound model from the context
-// Note: This function is deprecated, use GetModel instead
+// Note: Use GetModel instead for better error handling
 func GetBoundModel(c *gin.Context, param string) (interface{}, bool) {
 	return GetModel(c, param)
 }
 
 // MustGetBoundModel retrieves a bound model from the context and panics if not found
-// Note: This function is deprecated, use MustGetModel instead
+// Note: Use MustGetModel instead for better error handling
 func MustGetBoundModel(c *gin.Context, param string) interface{} {
 	return MustGetModel(c, param)
 }
@@ -644,16 +644,16 @@ func MustGetModelAs[T any](c *gin.Context, key string) *T {
 	return model
 }
 
-// AdvancedModelBinder provides advanced model binding features
-type AdvancedModelBinder struct {
+// PolicyModelBinder provides advanced model binding features
+type PolicyModelBinder struct {
 	*ModelBinder
 	cache      map[string]interface{}
 	middleware []gin.HandlerFunc
 }
 
-// NewAdvancedModelBinder creates a new advanced model binder
-func NewAdvancedModelBinder(db *gorm.DB) *AdvancedModelBinder {
-	return &AdvancedModelBinder{
+// NewPolicyModelBinder creates a new policy model binder
+func NewPolicyModelBinder(db *gorm.DB) *PolicyModelBinder {
+	return &PolicyModelBinder{
 		ModelBinder: NewModelBinder(db),
 		cache:       make(map[string]interface{}),
 		middleware:  []gin.HandlerFunc{},
@@ -661,19 +661,19 @@ func NewAdvancedModelBinder(db *gorm.DB) *AdvancedModelBinder {
 }
 
 // WithCache enables caching for model binding
-func (amb *AdvancedModelBinder) WithCache(enabled bool) *AdvancedModelBinder {
+func (amb *PolicyModelBinder) WithCache(enabled bool) *PolicyModelBinder {
 	// Cache implementation would go here
 	return amb
 }
 
 // WithMiddleware adds middleware to be executed during model binding
-func (amb *AdvancedModelBinder) WithMiddleware(middleware ...gin.HandlerFunc) *AdvancedModelBinder {
+func (amb *PolicyModelBinder) WithMiddleware(middleware ...gin.HandlerFunc) *PolicyModelBinder {
 	amb.middleware = append(amb.middleware, middleware...)
 	return amb
 }
 
 // BindWithPolicy binds a model with a policy check
-func (amb *AdvancedModelBinder) BindWithPolicy(routeKey string, model interface{}, policy string, options ...BindingOption) {
+func (amb *PolicyModelBinder) BindWithPolicy(routeKey string, model interface{}, policy string, options ...BindingOption) {
 	// Create a resolver that includes policy checking
 	originalResolver := amb.CreateResolver(model, "id")
 
@@ -697,14 +697,14 @@ func (amb *AdvancedModelBinder) BindWithPolicy(routeKey string, model interface{
 }
 
 // checkPolicy checks if the current user has permission for the given policy
-func (amb *AdvancedModelBinder) checkPolicy(c *gin.Context, policy string, model interface{}) error {
+func (amb *PolicyModelBinder) checkPolicy(c *gin.Context, policy string, model interface{}) error {
 	// Policy checking implementation would go here
 	// For now, just return nil (allow all)
 	return nil
 }
 
 // BindWithScope binds a model with a specific scope
-func (amb *AdvancedModelBinder) BindWithScope(routeKey string, model interface{}, scope string, options ...BindingOption) {
+func (amb *PolicyModelBinder) BindWithScope(routeKey string, model interface{}, scope string, options ...BindingOption) {
 	// Create a resolver that applies the scope
 	modelType := reflect.TypeOf(model)
 	if modelType.Kind() == reflect.Ptr {
@@ -735,7 +735,7 @@ func (amb *AdvancedModelBinder) BindWithScope(routeKey string, model interface{}
 }
 
 // applyScope applies a named scope to the query
-func (amb *AdvancedModelBinder) applyScope(query *gorm.DB, scope string, c *gin.Context) *gorm.DB {
+func (amb *PolicyModelBinder) applyScope(query *gorm.DB, scope string, c *gin.Context) *gorm.DB {
 	// Scope application implementation would go here
 	// For now, just return the query unchanged
 	return query

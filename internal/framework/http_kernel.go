@@ -343,13 +343,13 @@ func (k *HTTPKernel) BootMiddleware() error {
 			k.middlewareGroups["auth"] = append(k.middlewareGroups["auth"],
 				middleware.AuthMiddleware(oauth))
 
-			// Email verification middleware (using enhanced auth middleware)
-			k.routeMiddleware["verified"] = middleware.EnhancedAuthMiddleware(oauth, true, false)
+			// Email verification middleware (using OAuth auth middleware)
+			k.routeMiddleware["verified"] = middleware.OAuthAuthMiddleware(oauth, true, false)
 			k.middlewareGroups["verified"] = append(k.middlewareGroups["verified"],
-				middleware.EnhancedAuthMiddleware(oauth, true, false))
+				middleware.OAuthAuthMiddleware(oauth, true, false))
 
-			// Active user middleware (using enhanced auth middleware)
-			k.routeMiddleware["active"] = middleware.EnhancedAuthMiddleware(oauth, false, true)
+			// Active user middleware (using OAuth auth middleware)
+			k.routeMiddleware["active"] = middleware.OAuthAuthMiddleware(oauth, false, true)
 
 			// Permission-based middleware
 			k.routeMiddleware["can"] = middleware.PermissionMiddleware("")
@@ -358,7 +358,7 @@ func (k *HTTPKernel) BootMiddleware() error {
 
 			// Admin middleware group
 			k.middlewareGroups["admin"] = append(k.middlewareGroups["admin"],
-				middleware.EnhancedAuthMiddleware(oauth, true, true),
+				middleware.OAuthAuthMiddleware(oauth, true, true),
 				middleware.RoleMiddleware("admin"))
 		}
 	}

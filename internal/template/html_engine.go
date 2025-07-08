@@ -157,10 +157,10 @@ func (e *HTMLEngine) LoadTemplates(dir string) error {
 	})
 }
 
-// SetLayout sets the default layout (not used in html/template, kept for interface compatibility)
+// SetLayout sets the default layout (not used in html/template)
 func (e *HTMLEngine) SetLayout(layout string) {
 	// html/template doesn't have a concept of default layout like Blade
-	// This is kept for interface compatibility
+	// This method is a no-op for HTML templates
 }
 
 // AddFunction adds a custom template function

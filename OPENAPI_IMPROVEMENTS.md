@@ -12,7 +12,7 @@ This document summarizes the improvements made to the OpenAPI feature in the GoL
 
 ### 2. Missing Service Response Types
 - **Problem**: Missing response types for service layer causing compilation errors
-- **Solution**: Created comprehensive response types with proper ULID fields, timestamps, and validation
+- **Solution**: Created detailed response types with proper ULID fields, timestamps, and validation
 - **Files Created**: `app/services/response_types.go`
 - **Response Types Added**:
   - UserResponse, RegisterResponse, LoginResponse
@@ -29,7 +29,7 @@ This document summarizes the improvements made to the OpenAPI feature in the GoL
 
 ### 4. Enhanced Schema Generation
 - **Problem**: Basic schema generation with limited type inference
-- **Solution**: Significantly enhanced schema generation capabilities
+- **Solution**: Significantly improved schema generation capabilities
 - **Files Modified**: `internal/openapi/schema_generator.go`
 - **Improvements**:
   - Enhanced type mapping with better inference for time.Time, UUIDs, ULIDs
@@ -149,4 +149,4 @@ The OpenAPI feature has been significantly improved and is now fully functional 
 - ✅ Complete CLI interface with help documentation
 - ✅ Swagger UI integration for documentation serving
 
-The system now generates proper OpenAPI v3 specifications with enhanced type detection, validation rules, and comprehensive documentation support suitable for production use. 
+The system now generates proper OpenAPI v3 specifications with improved type detection, validation rules, and detailed documentation support suitable for production use. 

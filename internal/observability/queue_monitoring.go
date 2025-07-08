@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// QueueMonitor provides comprehensive queue system monitoring
+// QueueMonitor provides queue system monitoring
 type QueueMonitor struct {
 	config           QueueMonitorConfig
 	jobCollector     JobCollector

@@ -284,7 +284,7 @@ router.Use(middleware.AuthMiddleware(oauthService))
 
 ### Enhanced Authentication with User Status Checks
 ```go
-router.Use(middleware.EnhancedAuthMiddleware(oauthService, true, true))
+router.Use(middleware.OAuthAuthMiddleware(oauthService, true, true))
 // Parameters: requireEmailVerification, requireActiveUser
 ```
 

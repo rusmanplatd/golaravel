@@ -384,7 +384,7 @@ func (app *Application) Call(fn interface{}) ([]interface{}, error) {
 	return app.container.Call(fn)
 }
 
-// Bootstrap initializes the application with enhanced middleware support
+// Bootstrap initializes the application with middleware support
 func (a *Application) Bootstrap() error {
 	a.logger.Info("Bootstrapping application with enhanced middleware support...")
 

@@ -10,7 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// CacheMonitor provides comprehensive cache monitoring
+// CacheMonitor provides cache monitoring
 type CacheMonitor struct {
 	config                    CacheMonitorConfig
 	metricsCollector          CacheMetricsCollector

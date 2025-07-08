@@ -411,41 +411,172 @@ func (q *RedisQueue) GetFailedJobs(ctx context.Context, limit, offset int) ([]Jo
 
 // PurgeFailedJobs purges failed jobs before a certain time
 func (q *RedisQueue) PurgeFailedJobs(ctx context.Context, before time.Time) (int64, error) {
-	// Get all failed job IDs across all queues
-	pattern := q.keyPrefix + ":*:failed"
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+
+	pipe := q.client.Pipeline()
+
+	// Get all failed job keys that are older than the specified time
+	pattern := q.keyPrefix + ":failed:*"
 	keys, err := q.client.Keys(ctx, pattern).Result()
 	if err != nil {
 		return 0, fmt.Errorf("failed to get failed job keys: %w", err)
 	}
 
-	var purgedCount int64
+	count := int64(0)
 	for _, key := range keys {
-		jobIDs, err := q.client.SMembers(ctx, key).Result()
+		// Get job creation time
+		createdAtStr, err := q.client.HGet(ctx, key, "created_at").Result()
 		if err != nil {
 			continue
 		}
 
-		for _, jobID := range jobIDs {
-			jobKey := q.getJobKey(jobID)
-			jobData, err := q.client.HGetAll(ctx, jobKey).Result()
-			if err != nil {
-				continue
-			}
+		createdAt, err := strconv.ParseInt(createdAtStr, 10, 64)
+		if err != nil {
+			continue
+		}
 
-			if failedAtStr, exists := jobData["failed_at"]; exists {
-				if failedAt, err := strconv.ParseInt(failedAtStr, 10, 64); err == nil {
-					if time.Unix(failedAt, 0).Before(before) {
-						// Delete the job
-						if err := q.Delete(ctx, jobID); err == nil {
-							purgedCount++
-						}
-					}
-				}
-			}
+		if time.Unix(createdAt, 0).Before(before) {
+			pipe.Del(ctx, key)
+			count++
 		}
 	}
 
-	return purgedCount, nil
+	_, err = pipe.Exec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("failed to purge failed jobs: %w", err)
+	}
+
+	return count, nil
+}
+
+// Priority and metadata operations
+func (q *RedisQueue) PushWithPriority(ctx context.Context, job Job, priority JobPriority) error {
+	// Redis doesn't have built-in priority queues, so we'll use multiple queues
+	priorityQueue := fmt.Sprintf("%s:priority:%d", job.GetQueue(), int(priority))
+	return q.PushOn(ctx, priorityQueue, job)
+}
+
+func (q *RedisQueue) PushWithDelay(ctx context.Context, job Job, delay time.Duration) error {
+	return q.PushAfter(ctx, delay, job)
+}
+
+func (q *RedisQueue) PushWithTags(ctx context.Context, job Job, tags []string) error {
+	// For now, just push to regular queue - tags could be stored in job metadata
+	return q.Push(ctx, job)
+}
+
+func (q *RedisQueue) PopWithPriority(ctx context.Context, queue string) (Job, error) {
+	// Try priority queues first (highest to lowest)
+	priorities := []JobPriority{PriorityCritical, PriorityHigh, PriorityNormal, PriorityLow}
+
+	for _, priority := range priorities {
+		priorityQueue := fmt.Sprintf("%s:priority:%d", queue, int(priority))
+		job, err := q.Pop(ctx, priorityQueue)
+		if err != nil {
+			return nil, err
+		}
+		if job != nil {
+			return job, nil
+		}
+	}
+
+	// Fallback to regular queue
+	return q.Pop(ctx, queue)
+}
+
+// Advanced query operations
+func (q *RedisQueue) GetJobsByStatus(ctx context.Context, status JobStatus, limit, offset int) ([]Job, error) {
+	// This is a simplified implementation - in a real scenario, you'd want to use Redis search or maintain status indexes
+	return []Job{}, nil
+}
+
+func (q *RedisQueue) GetJobsByTag(ctx context.Context, tag string, limit, offset int) ([]Job, error) {
+	// This is a simplified implementation - in a real scenario, you'd want to maintain tag indexes
+	return []Job{}, nil
+}
+
+func (q *RedisQueue) CancelJob(ctx context.Context, jobID string) error {
+	jobKey := q.getJobKey(jobID)
+
+	return q.client.HSet(ctx, jobKey, map[string]interface{}{
+		"status":     string(JobStatusCanceled),
+		"updated_at": time.Now().Unix(),
+	}).Err()
+}
+
+func (q *RedisQueue) RetryJob(ctx context.Context, jobID string) error {
+	return q.Retry(ctx, jobID)
+}
+
+func (q *RedisQueue) GetJobStats(ctx context.Context, queue string) (*QueueStats, error) {
+	queueKey := q.getQueueKey(queue)
+	delayedKey := q.getDelayedKey(queue)
+	processingKey := q.getProcessingKey(queue)
+	failedKey := q.getFailedKey(queue)
+
+	pipe := q.client.Pipeline()
+	pendingCmd := pipe.LLen(ctx, queueKey)
+	delayedCmd := pipe.ZCard(ctx, delayedKey)
+	processingCmd := pipe.SCard(ctx, processingKey)
+	failedCmd := pipe.SCard(ctx, failedKey)
+
+	_, err := pipe.Exec(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get queue stats: %w", err)
+	}
+
+	pending, _ := pendingCmd.Result()
+	delayed, _ := delayedCmd.Result()
+	processing, _ := processingCmd.Result()
+	failed, _ := failedCmd.Result()
+
+	return &QueueStats{
+		QueueName:  queue,
+		Pending:    pending,
+		Processing: processing,
+		Completed:  0, // Would need to track this separately
+		Failed:     failed,
+		Delayed:    delayed,
+		TotalJobs:  pending + processing + failed + delayed,
+		LastJobAt:  time.Now(), // Would need to track this
+		Throughput: 0,          // Would need to calculate this
+	}, nil
+}
+
+func (q *RedisQueue) PurgeQueue(ctx context.Context, queue string) error {
+	return q.Clear(ctx, queue)
+}
+
+func (q *RedisQueue) GetQueueSize(ctx context.Context, queue string) (int64, error) {
+	return q.Size(ctx, queue)
+}
+
+func (q *RedisQueue) GetDelayedJobs(ctx context.Context, queue string) ([]Job, error) {
+	delayedKey := q.getDelayedKey(queue)
+
+	// Get all delayed jobs
+	results, err := q.client.ZRangeWithScores(ctx, delayedKey, 0, -1).Result()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get delayed jobs: %w", err)
+	}
+
+	jobs := make([]Job, 0, len(results))
+	for _, result := range results {
+		jobData, ok := result.Member.(string)
+		if !ok {
+			continue
+		}
+
+		job, err := q.deserializeJob(jobData)
+		if err != nil {
+			continue
+		}
+
+		jobs = append(jobs, job)
+	}
+
+	return jobs, nil
 }
 
 // Helper methods

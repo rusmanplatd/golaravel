@@ -11,177 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// JobStatus represents the status of a job
-type JobStatus string
-
-const (
-	JobStatusPending    JobStatus = "pending"
-	JobStatusProcessing JobStatus = "processing"
-	JobStatusCompleted  JobStatus = "completed"
-	JobStatusFailed     JobStatus = "failed"
-	JobStatusRetrying   JobStatus = "retrying"
-	JobStatusCancelled  JobStatus = "cancelled"
-)
-
-// JobPriority represents job priority levels
-type JobPriority int
-
-const (
-	PriorityLow      JobPriority = 1
-	PriorityNormal   JobPriority = 5
-	PriorityHigh     JobPriority = 10
-	PriorityCritical JobPriority = 15
-)
-
-// EnhancedJob represents an enhanced job interface
-type EnhancedJob interface {
-	Job
-	CanRetry() bool
-	GetNextRetryAt() time.Time
-	GetEnhancedStatus() JobStatus
-	SetEnhancedStatus(status JobStatus)
-}
-
-// EnhancedBaseJob provides an enhanced base implementation
-type EnhancedBaseJob struct {
-	BaseJob
-	ID        string                 `json:"id"`
-	Priority  JobPriority            `json:"priority"`
-	Tags      []string               `json:"tags"`
-	Timeout   time.Duration          `json:"timeout"`
-	CreatedAt time.Time              `json:"created_at"`
-	UpdatedAt time.Time              `json:"updated_at"`
-	Status    JobStatus              `json:"status"`
-	Metadata  map[string]interface{} `json:"metadata"`
-}
-
-// GetID returns the job ID
-func (j *EnhancedBaseJob) GetID() string {
-	return j.ID
-}
-
-// GetPriority returns the job priority
-func (j *EnhancedBaseJob) GetPriority() int {
-	return int(j.Priority)
-}
-
-// GetTags returns the job tags
-func (j *EnhancedBaseJob) GetTags() []string {
-	return j.Tags
-}
-
-// GetTimeout returns the job timeout
-func (j *EnhancedBaseJob) GetTimeout() time.Duration {
-	if j.Timeout == 0 {
-		return 30 * time.Second
-	}
-	return j.Timeout
-}
-
-// GetCreatedAt returns when the job was created
-func (j *EnhancedBaseJob) GetCreatedAt() time.Time {
-	return j.CreatedAt
-}
-
-// GetUpdatedAt returns when the job was last updated
-func (j *EnhancedBaseJob) GetUpdatedAt() time.Time {
-	return j.UpdatedAt
-}
-
-// GetStatus returns the job status (from Job interface)
-func (j *EnhancedBaseJob) GetStatus() string {
-	return string(j.Status)
-}
-
-// SetStatus sets the job status (from Job interface)
-func (j *EnhancedBaseJob) SetStatus(status string) {
-	j.Status = JobStatus(status)
-	j.UpdatedAt = time.Now()
-}
-
-// GetEnhancedStatus returns the job status as JobStatus
-func (j *EnhancedBaseJob) GetEnhancedStatus() JobStatus {
-	return j.Status
-}
-
-// SetEnhancedStatus sets the job status as JobStatus
-func (j *EnhancedBaseJob) SetEnhancedStatus(status JobStatus) {
-	j.Status = status
-	j.UpdatedAt = time.Now()
-}
-
-// GetAttempts returns the number of attempts
-func (j *EnhancedBaseJob) GetAttempts() int {
-	return j.Attempts
-}
-
-// IncrementAttempts increments the attempt count
-func (j *EnhancedBaseJob) IncrementAttempts() {
-	j.Attempts++
-	j.UpdatedAt = time.Now()
-}
-
-// CanRetry checks if the job can be retried
-func (j *EnhancedBaseJob) CanRetry() bool {
-	return j.Attempts < j.GetMaxRetries()
-}
-
-// GetNextRetryAt returns when the job should be retried next
-func (j *EnhancedBaseJob) GetNextRetryAt() time.Time {
-	delay := j.GetRetryDelay()
-	// Exponential backoff
-	backoffDelay := time.Duration(j.Attempts) * delay
-	return time.Now().Add(backoffDelay)
-}
-
-// GetMetadata returns the job metadata
-func (j *EnhancedBaseJob) GetMetadata() map[string]interface{} {
-	if j.Metadata == nil {
-		j.Metadata = make(map[string]interface{})
-	}
-	return j.Metadata
-}
-
-// SetMetadata sets a metadata value
-func (j *EnhancedBaseJob) SetMetadata(key string, value interface{}) {
-	if j.Metadata == nil {
-		j.Metadata = make(map[string]interface{})
-	}
-	j.Metadata[key] = value
-	j.UpdatedAt = time.Now()
-}
-
-// EnhancedQueue represents an enhanced queue interface
-type EnhancedQueue interface {
-	Queue
-	PushWithPriority(ctx context.Context, job EnhancedJob, priority JobPriority) error
-	PushWithDelay(ctx context.Context, job EnhancedJob, delay time.Duration) error
-	PushWithTags(ctx context.Context, job EnhancedJob, tags []string) error
-	PopWithPriority(ctx context.Context, queue string) (EnhancedJob, error)
-	GetJobsByStatus(ctx context.Context, status JobStatus, limit, offset int) ([]EnhancedJob, error)
-	GetJobsByTag(ctx context.Context, tag string, limit, offset int) ([]EnhancedJob, error)
-	CancelJob(ctx context.Context, jobID string) error
-	RetryJob(ctx context.Context, jobID string) error
-	GetJobStats(ctx context.Context, queue string) (*QueueStats, error)
-	PurgeQueue(ctx context.Context, queue string) error
-	GetQueueSize(ctx context.Context, queue string) (int64, error)
-	GetDelayedJobs(ctx context.Context, queue string) ([]EnhancedJob, error)
-}
-
-// QueueStats represents queue statistics
-type QueueStats struct {
-	QueueName  string    `json:"queue_name"`
-	Pending    int64     `json:"pending"`
-	Processing int64     `json:"processing"`
-	Completed  int64     `json:"completed"`
-	Failed     int64     `json:"failed"`
-	Delayed    int64     `json:"delayed"`
-	TotalJobs  int64     `json:"total_jobs"`
-	LastJobAt  time.Time `json:"last_job_at"`
-	Throughput float64   `json:"throughput"` // jobs per minute
-}
-
-// DatabaseQueue implements an enhanced database-backed queue
+// DatabaseQueue implements a database-backed queue
 type DatabaseQueue struct {
 	db        *gorm.DB
 	tableName string
@@ -219,71 +49,71 @@ type JobRecord struct {
 
 // Push pushes a job to the queue
 func (q *DatabaseQueue) Push(ctx context.Context, job Job) error {
-	enhancedJob, ok := job.(EnhancedJob)
+	job, ok := job.(Job)
 	if !ok {
-		// Convert regular job to enhanced job
-		enhancedJob = q.convertToEnhancedJob(job)
+		// Convert regular job to job
+		job = q.convertToJob(job)
 	}
 
-	return q.pushEnhancedJob(ctx, enhancedJob)
+	return q.pushJob(ctx, job)
 }
 
 // PushOn pushes a job to a specific queue
 func (q *DatabaseQueue) PushOn(ctx context.Context, queue string, job Job) error {
-	enhancedJob, ok := job.(EnhancedJob)
+	job, ok := job.(Job)
 	if !ok {
-		enhancedJob = q.convertToEnhancedJob(job)
+		job = q.convertToJob(job)
 	}
 
 	// Set the queue
-	if baseJob, ok := enhancedJob.(*EnhancedBaseJob); ok {
+	if baseJob, ok := job.(*BaseJob); ok {
 		baseJob.Queue = queue
 	}
 
-	return q.pushEnhancedJob(ctx, enhancedJob)
+	return q.pushJob(ctx, job)
 }
 
 // PushAfter pushes a job with a delay
 func (q *DatabaseQueue) PushAfter(ctx context.Context, delay time.Duration, job Job) error {
-	enhancedJob, ok := job.(EnhancedJob)
+	job, ok := job.(Job)
 	if !ok {
-		enhancedJob = q.convertToEnhancedJob(job)
+		job = q.convertToJob(job)
 	}
 
 	// Set the delay
-	if baseJob, ok := enhancedJob.(*EnhancedBaseJob); ok {
+	if baseJob, ok := job.(*BaseJob); ok {
 		baseJob.Delay = delay
 	}
 
-	return q.pushEnhancedJob(ctx, enhancedJob)
+	return q.pushJob(ctx, job)
 }
 
 // PushWithPriority pushes a job with a specific priority
-func (q *DatabaseQueue) PushWithPriority(ctx context.Context, job EnhancedJob, priority JobPriority) error {
-	if baseJob, ok := job.(*EnhancedBaseJob); ok {
-		baseJob.Priority = priority
+func (q *DatabaseQueue) PushWithPriority(ctx context.Context, job Job, priority JobPriority) error {
+	if baseJob, ok := job.(*BaseJob); ok {
+		baseJob.Priority = int(priority)
 	}
-	return q.pushEnhancedJob(ctx, job)
+	return q.pushJob(ctx, job)
 }
 
 // PushWithDelay pushes a job with a delay
-func (q *DatabaseQueue) PushWithDelay(ctx context.Context, job EnhancedJob, delay time.Duration) error {
-	if baseJob, ok := job.(*EnhancedBaseJob); ok {
+func (q *DatabaseQueue) PushWithDelay(ctx context.Context, job Job, delay time.Duration) error {
+	if baseJob, ok := job.(*BaseJob); ok {
 		baseJob.Delay = delay
 	}
-	return q.pushEnhancedJob(ctx, job)
+	return q.pushJob(ctx, job)
 }
 
 // PushWithTags pushes a job with tags
-func (q *DatabaseQueue) PushWithTags(ctx context.Context, job EnhancedJob, tags []string) error {
-	if baseJob, ok := job.(*EnhancedBaseJob); ok {
+func (q *DatabaseQueue) PushWithTags(ctx context.Context, job Job, tags []string) error {
+	if baseJob, ok := job.(*BaseJob); ok {
 		baseJob.Tags = tags
 	}
-	return q.pushEnhancedJob(ctx, job)
+	return q.pushJob(ctx, job)
 }
 
-// pushEnhancedJob pushes an enhanced job to the database
-func (q *DatabaseQueue) pushEnhancedJob(ctx context.Context, job EnhancedJob) error {
+// pushJob pushes an job to the database
+func (q *DatabaseQueue) pushJob(ctx context.Context, job Job) error {
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
 
@@ -327,15 +157,15 @@ func (q *DatabaseQueue) pushEnhancedJob(ctx context.Context, job EnhancedJob) er
 
 // Pop pops a job from the queue
 func (q *DatabaseQueue) Pop(ctx context.Context, queue string) (Job, error) {
-	enhancedJob, err := q.PopWithPriority(ctx, queue)
+	job, err := q.PopWithPriority(ctx, queue)
 	if err != nil {
 		return nil, err
 	}
-	return enhancedJob, nil
+	return job, nil
 }
 
 // PopWithPriority pops a job with priority consideration
-func (q *DatabaseQueue) PopWithPriority(ctx context.Context, queue string) (EnhancedJob, error) {
+func (q *DatabaseQueue) PopWithPriority(ctx context.Context, queue string) (Job, error) {
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
 
@@ -381,36 +211,36 @@ func (q *DatabaseQueue) Bulk(ctx context.Context, jobs []Job, queue string) erro
 	var records []JobRecord
 
 	for _, job := range jobs {
-		enhancedJob, ok := job.(EnhancedJob)
+		job, ok := job.(Job)
 		if !ok {
-			enhancedJob = q.convertToEnhancedJob(job)
+			job = q.convertToJob(job)
 		}
 
 		// Set queue
-		if baseJob, ok := enhancedJob.(*EnhancedBaseJob); ok {
+		if baseJob, ok := job.(*BaseJob); ok {
 			baseJob.Queue = queue
 		}
 
 		// Serialize data
-		payloadBytes, _ := json.Marshal(enhancedJob.GetPayload())
-		tagsBytes, _ := json.Marshal(enhancedJob.GetTags())
-		metadataBytes, _ := json.Marshal(enhancedJob.GetMetadata())
+		payloadBytes, _ := json.Marshal(job.GetPayload())
+		tagsBytes, _ := json.Marshal(job.GetTags())
+		metadataBytes, _ := json.Marshal(job.GetMetadata())
 
 		record := JobRecord{
-			ID:          enhancedJob.GetID(),
-			Queue:       enhancedJob.GetQueue(),
-			Name:        enhancedJob.GetName(),
+			ID:          job.GetID(),
+			Queue:       job.GetQueue(),
+			Name:        job.GetName(),
 			Payload:     string(payloadBytes),
-			Priority:    int(enhancedJob.GetPriority()),
-			Status:      string(enhancedJob.GetStatus()),
-			Attempts:    enhancedJob.GetAttempts(),
-			MaxRetries:  enhancedJob.GetMaxRetries(),
-			Timeout:     int64(enhancedJob.GetTimeout().Seconds()),
+			Priority:    int(job.GetPriority()),
+			Status:      string(job.GetStatus()),
+			Attempts:    job.GetAttempts(),
+			MaxRetries:  job.GetMaxRetries(),
+			Timeout:     int64(job.GetTimeout().Seconds()),
 			Tags:        string(tagsBytes),
 			Metadata:    string(metadataBytes),
-			CreatedAt:   enhancedJob.GetCreatedAt(),
-			UpdatedAt:   enhancedJob.GetUpdatedAt(),
-			AvailableAt: time.Now().Add(enhancedJob.GetDelay()),
+			CreatedAt:   job.GetCreatedAt(),
+			UpdatedAt:   job.GetUpdatedAt(),
+			AvailableAt: time.Now().Add(job.GetDelay()),
 		}
 
 		records = append(records, record)
@@ -439,16 +269,16 @@ func (q *DatabaseQueue) Clear(ctx context.Context, queue string) error {
 
 // Failed marks a job as failed
 func (q *DatabaseQueue) Failed(ctx context.Context, job Job, err error) error {
-	enhancedJob, ok := job.(EnhancedJob)
+	job, ok := job.(Job)
 	if !ok {
-		return fmt.Errorf("job must implement EnhancedJob interface")
+		return fmt.Errorf("job must implement Job interface")
 	}
 
 	now := time.Now()
 
 	return q.db.WithContext(ctx).
 		Table(q.tableName).
-		Where("id = ?", enhancedJob.GetID()).
+		Where("id = ?", job.GetID()).
 		Updates(map[string]interface{}{
 			"status":     JobStatusFailed,
 			"updated_at": now,
@@ -505,7 +335,7 @@ func (q *DatabaseQueue) PurgeFailedJobs(ctx context.Context, before time.Time) (
 }
 
 // GetJobsByStatus returns jobs by status
-func (q *DatabaseQueue) GetJobsByStatus(ctx context.Context, status JobStatus, limit, offset int) ([]EnhancedJob, error) {
+func (q *DatabaseQueue) GetJobsByStatus(ctx context.Context, status JobStatus, limit, offset int) ([]Job, error) {
 	var records []JobRecord
 
 	err := q.db.WithContext(ctx).
@@ -520,7 +350,7 @@ func (q *DatabaseQueue) GetJobsByStatus(ctx context.Context, status JobStatus, l
 		return nil, err
 	}
 
-	var jobs []EnhancedJob
+	var jobs []Job
 	for _, record := range records {
 		job, err := q.recordToJob(&record)
 		if err != nil {
@@ -533,7 +363,7 @@ func (q *DatabaseQueue) GetJobsByStatus(ctx context.Context, status JobStatus, l
 }
 
 // GetJobsByTag returns jobs by tag
-func (q *DatabaseQueue) GetJobsByTag(ctx context.Context, tag string, limit, offset int) ([]EnhancedJob, error) {
+func (q *DatabaseQueue) GetJobsByTag(ctx context.Context, tag string, limit, offset int) ([]Job, error) {
 	var records []JobRecord
 
 	err := q.db.WithContext(ctx).
@@ -548,7 +378,7 @@ func (q *DatabaseQueue) GetJobsByTag(ctx context.Context, tag string, limit, off
 		return nil, err
 	}
 
-	var jobs []EnhancedJob
+	var jobs []Job
 	for _, record := range records {
 		job, err := q.recordToJob(&record)
 		if err != nil {
@@ -566,7 +396,7 @@ func (q *DatabaseQueue) CancelJob(ctx context.Context, jobID string) error {
 		Table(q.tableName).
 		Where("id = ? AND status IN (?)", jobID, []string{string(JobStatusPending), string(JobStatusProcessing)}).
 		Updates(map[string]interface{}{
-			"status":     JobStatusCancelled,
+			"status":     JobStatusCanceled,
 			"updated_at": time.Now(),
 		}).Error
 }
@@ -669,7 +499,7 @@ func (q *DatabaseQueue) GetQueueSize(ctx context.Context, queue string) (int64, 
 }
 
 // GetDelayedJobs returns delayed jobs
-func (q *DatabaseQueue) GetDelayedJobs(ctx context.Context, queue string) ([]EnhancedJob, error) {
+func (q *DatabaseQueue) GetDelayedJobs(ctx context.Context, queue string) ([]Job, error) {
 	var records []JobRecord
 
 	err := q.db.WithContext(ctx).
@@ -682,7 +512,7 @@ func (q *DatabaseQueue) GetDelayedJobs(ctx context.Context, queue string) ([]Enh
 		return nil, err
 	}
 
-	var jobs []EnhancedJob
+	var jobs []Job
 	for _, record := range records {
 		job, err := q.recordToJob(&record)
 		if err != nil {
@@ -696,71 +526,73 @@ func (q *DatabaseQueue) GetDelayedJobs(ctx context.Context, queue string) ([]Enh
 
 // Helper methods
 
-// convertToEnhancedJob converts a regular job to an enhanced job
-func (q *DatabaseQueue) convertToEnhancedJob(job Job) EnhancedJob {
-	return &EnhancedBaseJob{
-		BaseJob: BaseJob{
-			Name:       job.GetName(),
-			Payload:    job.GetPayload(),
-			Queue:      job.GetQueue(),
-			Delay:      job.GetDelay(),
-			MaxRetries: job.GetMaxRetries(),
-			RetryDelay: job.GetRetryDelay(),
-		},
-		ID:        generateJobID(),
-		Priority:  PriorityNormal,
-		Tags:      []string{},
-		Timeout:   30 * time.Second,
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
-		Status:    JobStatusPending,
-		Metadata:  make(map[string]interface{}),
+// convertToJob converts a regular job to an job
+func (q *DatabaseQueue) convertToJob(job Job) Job {
+	// If it's already a BaseJob, return as is
+	if baseJob, ok := job.(*BaseJob); ok {
+		return baseJob
+	}
+
+	// Create a new BaseJob from the job interface
+	return &BaseJob{
+		ID:         job.GetID(),
+		Name:       job.GetName(),
+		Queue:      job.GetQueue(),
+		Payload:    job.GetPayload(),
+		Priority:   job.GetPriority(),
+		Tags:       job.GetTags(),
+		Metadata:   job.GetMetadata(),
+		Delay:      job.GetDelay(),
+		Timeout:    job.GetTimeout(),
+		MaxRetries: job.GetMaxRetries(),
+		RetryDelay: job.GetRetryDelay(),
+		Attempts:   job.GetAttempts(),
+		Status:     job.GetStatus(),
+		CreatedAt:  job.GetCreatedAt(),
+		UpdatedAt:  job.GetUpdatedAt(),
 	}
 }
 
-// recordToJob converts a database record to an enhanced job
-func (q *DatabaseQueue) recordToJob(record *JobRecord) (EnhancedJob, error) {
-	// Deserialize payload
+// recordToJob converts a database record to an job
+func (q *DatabaseQueue) recordToJob(record *JobRecord) (Job, error) {
 	var payload interface{}
-	if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
-		return nil, err
+	if record.Payload != "" {
+		if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal job payload: %w", err)
+		}
 	}
 
-	// Deserialize tags
 	var tags []string
 	if record.Tags != "" {
 		if err := json.Unmarshal([]byte(record.Tags), &tags); err != nil {
-			tags = []string{}
+			return nil, fmt.Errorf("failed to unmarshal job tags: %w", err)
 		}
 	}
 
-	// Deserialize metadata
 	var metadata map[string]interface{}
 	if record.Metadata != "" {
 		if err := json.Unmarshal([]byte(record.Metadata), &metadata); err != nil {
-			metadata = make(map[string]interface{})
+			return nil, fmt.Errorf("failed to unmarshal job metadata: %w", err)
 		}
 	}
 
-	job := &EnhancedBaseJob{
-		BaseJob: BaseJob{
-			Name:       record.Name,
-			Payload:    payload,
-			Queue:      record.Queue,
-			MaxRetries: record.MaxRetries,
-			Attempts:   record.Attempts,
-		},
-		ID:        record.ID,
-		Priority:  JobPriority(record.Priority),
-		Tags:      tags,
-		Timeout:   time.Duration(record.Timeout) * time.Second,
-		CreatedAt: record.CreatedAt,
-		UpdatedAt: record.UpdatedAt,
-		Status:    JobStatus(record.Status),
-		Metadata:  metadata,
-	}
-
-	return job, nil
+	return &BaseJob{
+		ID:          record.ID,
+		Name:        record.Name,
+		Queue:       record.Queue,
+		Payload:     payload,
+		Priority:    record.Priority,
+		Tags:        tags,
+		Metadata:    metadata,
+		Timeout:     time.Duration(record.Timeout) * time.Second,
+		MaxRetries:  record.MaxRetries,
+		Attempts:    record.Attempts,
+		Status:      record.Status,
+		CreatedAt:   record.CreatedAt,
+		UpdatedAt:   record.UpdatedAt,
+		FailedAt:    record.FailedAt,
+		ProcessedAt: record.ProcessedAt,
+	}, nil
 }
 
 // recordToJobData converts a database record to job data
@@ -791,8 +623,8 @@ func generateJobID() string {
 
 // WorkerPool manages multiple workers
 type WorkerPool struct {
-	workers     []*EnhancedWorker
-	queue       EnhancedQueue
+	workers     []*Worker
+	queue       Queue
 	queueName   string
 	workerCount int
 	stopChan    chan struct{}
@@ -814,9 +646,9 @@ type WorkerPoolStats struct {
 }
 
 // NewWorkerPool creates a new worker pool
-func NewWorkerPool(queue EnhancedQueue, queueName string, workerCount int) *WorkerPool {
+func NewWorkerPool(queue Queue, queueName string, workerCount int) *WorkerPool {
 	return &WorkerPool{
-		workers:     make([]*EnhancedWorker, 0, workerCount),
+		workers:     make([]*Worker, 0, workerCount),
 		queue:       queue,
 		queueName:   queueName,
 		workerCount: workerCount,
@@ -835,13 +667,12 @@ func (p *WorkerPool) Start(ctx context.Context) error {
 
 	// Start workers
 	for i := 0; i < p.workerCount; i++ {
-		worker := NewEnhancedWorker(p.queue, p.queueName, fmt.Sprintf("worker-%d", i))
-		worker.SetStats(p.stats)
+		worker := NewWorker(p.queue, p.queueName)
 		p.workers = append(p.workers, worker)
 
-		go func(w *EnhancedWorker) {
+		go func(w *Worker) {
 			if err := w.Start(ctx); err != nil {
-				log.Printf("Worker %s error: %v", w.GetName(), err)
+				log.Printf("Worker error: %v", err)
 			}
 		}(worker)
 	}
@@ -875,91 +706,9 @@ func (p *WorkerPool) GetStats() *WorkerPoolStats {
 	stats := *p.stats
 	stats.Uptime = time.Since(stats.StartedAt)
 
-	// Count active/idle workers
-	for _, worker := range p.workers {
-		if worker.IsActive() {
-			stats.ActiveWorkers++
-		} else {
-			stats.IdleWorkers++
-		}
-	}
+	// Count active/idle workers - simplified since we removed the worker
+	stats.ActiveWorkers = len(p.workers) // Assume all are active for now
+	stats.IdleWorkers = 0
 
 	return &stats
-}
-
-// EnhancedWorker represents an enhanced worker
-type EnhancedWorker struct {
-	*Worker
-	name     string
-	isActive bool
-	stats    *WorkerPoolStats
-	mutex    sync.RWMutex
-}
-
-// NewEnhancedWorker creates a new enhanced worker
-func NewEnhancedWorker(queue EnhancedQueue, queueName, name string) *EnhancedWorker {
-	baseWorker := NewWorker(queue, queueName)
-	return &EnhancedWorker{
-		Worker: baseWorker,
-		name:   name,
-	}
-}
-
-// SetStats sets the worker pool stats reference
-func (w *EnhancedWorker) SetStats(stats *WorkerPoolStats) {
-	w.stats = stats
-}
-
-// GetName returns the worker name
-func (w *EnhancedWorker) GetName() string {
-	return w.name
-}
-
-// IsActive returns whether the worker is active
-func (w *EnhancedWorker) IsActive() bool {
-	w.mutex.RLock()
-	defer w.mutex.RUnlock()
-	return w.isActive
-}
-
-// setActive sets the worker active status
-func (w *EnhancedWorker) setActive(active bool) {
-	w.mutex.Lock()
-	defer w.mutex.Unlock()
-	w.isActive = active
-}
-
-// Start starts the enhanced worker
-func (w *EnhancedWorker) Start(ctx context.Context) error {
-	return w.Worker.Start(ctx)
-}
-
-// processJob processes a job with enhanced tracking
-func (w *EnhancedWorker) processJob(ctx context.Context) error {
-	w.setActive(true)
-	defer w.setActive(false)
-
-	startTime := time.Now()
-
-	// Process the job using base worker logic
-	err := w.Worker.processJob(ctx)
-
-	// Update stats
-	if w.stats != nil {
-		duration := time.Since(startTime)
-		if err != nil {
-			w.stats.FailedJobs++
-		} else {
-			w.stats.ProcessedJobs++
-		}
-
-		// Update average job time (simple moving average)
-		if w.stats.AverageJobTime == 0 {
-			w.stats.AverageJobTime = duration
-		} else {
-			w.stats.AverageJobTime = (w.stats.AverageJobTime + duration) / 2
-		}
-	}
-
-	return err
 }

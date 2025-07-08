@@ -39,18 +39,18 @@ type UserServiceInterface interface {
 	GivePermissionToUser(userID, permissionID string, teamID ...string) error
 	RevokePermissionFromUser(userID, permissionID string, teamID ...string) error
 	SyncUserPermissions(userID string, permissionIDs []string, teamID ...string) error
-	GetUserRolesEnhanced(userID string, teamID ...string) ([]models.Role, error)
+	GetUserRolesWithTeam(userID string, teamID ...string) ([]models.Role, error)
 	GetUserPermissions(userID string, teamID ...string) ([]models.Permission, error)
 	GetUserDirectPermissions(userID string, teamID ...string) ([]models.Permission, error)
 	GetUserPermissionsViaRoles(userID string, teamID ...string) ([]models.Permission, error)
-	HasRoleEnhanced(userID, roleName string, teamID ...string) (bool, error)
-	HasPermissionEnhanced(userID, permissionName string, teamID ...string) (bool, error)
+	HasRoleWithTeam(userID, roleName string, teamID ...string) (bool, error)
+	HasPermissionWithTeam(userID, permissionName string, teamID ...string) (bool, error)
 	GetUsersWithRole(roleName, guardName string) ([]models.User, error)
 	GetUsersWithPermission(permissionName, guardName string) ([]models.User, error)
 	ClearUserPermissionCache(userID string) error
 	RefreshUserPermissionCache(userID string) error
 
-	// Additional methods for comprehensive user management
+	// Additional methods for user management
 	AdminResetPassword(userID, newPassword string) error
 	UpdateUserAvatar(userID, avatar string) error
 	GetUserStats() (map[string]interface{}, error)
@@ -406,7 +406,7 @@ func (s *UserService) GetUsersWithCursor(cursor string, limit int) (*repositorie
 }
 
 // ============================================================================
-// ENHANCED ROLE AND PERMISSION METHODS
+// ROLE AND PERMISSION METHODS WITH TEAM SUPPORT
 // ============================================================================
 
 // AssignRoleToUser assigns a role to a user using RolePermissionService
@@ -469,11 +469,11 @@ func (s *UserService) SyncUserPermissions(userID string, permissionIDs []string,
 	return nil
 }
 
-// GetUserRolesEnhanced gets all roles for a user using RolePermissionService
-func (s *UserService) GetUserRolesEnhanced(userID string, teamID ...string) ([]models.Role, error) {
+// GetUserRolesWithTeam gets all roles for a user using RolePermissionService
+func (s *UserService) GetUserRolesWithTeam(userID string, teamID ...string) ([]models.Role, error) {
 	roles, err := s.rolePermissionService.GetUserRoles(userID, teamID...)
 	if err != nil {
-		return nil, s.HandleError(err, "failed to get enhanced user roles")
+		return nil, s.HandleError(err, "failed to get user roles with team")
 	}
 
 	return roles, nil
@@ -509,8 +509,8 @@ func (s *UserService) GetUserPermissionsViaRoles(userID string, teamID ...string
 	return permissions, nil
 }
 
-// HasRoleEnhanced checks if a user has a specific role using RolePermissionService
-func (s *UserService) HasRoleEnhanced(userID, roleName string, teamID ...string) (bool, error) {
+// HasRoleWithTeam checks if a user has a specific role using RolePermissionService
+func (s *UserService) HasRoleWithTeam(userID, roleName string, teamID ...string) (bool, error) {
 	roles, err := s.rolePermissionService.GetUserRoles(userID, teamID...)
 	if err != nil {
 		return false, s.HandleError(err, "failed to check user role")
@@ -525,8 +525,8 @@ func (s *UserService) HasRoleEnhanced(userID, roleName string, teamID ...string)
 	return false, nil
 }
 
-// HasPermissionEnhanced checks if a user has a specific permission using RolePermissionService
-func (s *UserService) HasPermissionEnhanced(userID, permissionName string, teamID ...string) (bool, error) {
+// HasPermissionWithTeam checks if a user has a specific permission using RolePermissionService
+func (s *UserService) HasPermissionWithTeam(userID, permissionName string, teamID ...string) (bool, error) {
 	permissions, err := s.rolePermissionService.GetUserPermissions(userID, teamID...)
 	if err != nil {
 		return false, s.HandleError(err, "failed to check user permission")

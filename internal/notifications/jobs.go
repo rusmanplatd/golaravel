@@ -295,6 +295,27 @@ func (j *SendNotificationJob) SetMetadata(key string, value interface{}) {
 	j.UpdatedAt = time.Now()
 }
 
+// Add missing methods for the unified Job interface
+func (j *SendNotificationJob) CanRetry() bool {
+	return j.Attempts < j.GetMaxRetries()
+}
+
+func (j *SendNotificationJob) GetNextRetryAt() time.Time {
+	delay := j.GetRetryDelay()
+	// Exponential backoff
+	backoffDelay := time.Duration(j.Attempts) * delay
+	return time.Now().Add(backoffDelay)
+}
+
+func (j *SendNotificationJob) GetJobStatus() queue.JobStatus {
+	return queue.JobStatus(j.Status)
+}
+
+func (j *SendNotificationJob) SetJobStatus(status queue.JobStatus) {
+	j.Status = string(status)
+	j.UpdatedAt = time.Now()
+}
+
 // BulkNotificationJob represents a job to send notifications to multiple recipients
 type BulkNotificationJob struct {
 	ID               string                   `json:"id"`
@@ -566,6 +587,27 @@ func (j *BulkNotificationJob) SetMetadata(key string, value interface{}) {
 		j.Metadata = make(map[string]interface{})
 	}
 	j.Metadata[key] = value
+	j.UpdatedAt = time.Now()
+}
+
+// Add missing methods for the unified Job interface
+func (j *BulkNotificationJob) CanRetry() bool {
+	return j.Attempts < j.GetMaxRetries()
+}
+
+func (j *BulkNotificationJob) GetNextRetryAt() time.Time {
+	delay := j.GetRetryDelay()
+	// Exponential backoff
+	backoffDelay := time.Duration(j.Attempts) * delay
+	return time.Now().Add(backoffDelay)
+}
+
+func (j *BulkNotificationJob) GetJobStatus() queue.JobStatus {
+	return queue.JobStatus(j.Status)
+}
+
+func (j *BulkNotificationJob) SetJobStatus(status queue.JobStatus) {
+	j.Status = string(status)
 	j.UpdatedAt = time.Now()
 }
 

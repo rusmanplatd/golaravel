@@ -13,7 +13,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
-// SecurityMonitor provides comprehensive security monitoring
+// SecurityMonitor provides security monitoring
 type SecurityMonitor struct {
 	config              SecurityConfig
 	eventCollector      SecurityEventCollector

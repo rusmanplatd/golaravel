@@ -807,6 +807,23 @@ func (s *SerializedJob) SetMetadata(key string, value interface{}) {
 	// No-op for serialized jobs
 }
 
+// Add missing methods for the unified Job interface
+func (s *SerializedJob) CanRetry() bool {
+	return false // Serialized jobs should not retry
+}
+
+func (s *SerializedJob) GetNextRetryAt() time.Time {
+	return time.Time{} // No retry for serialized jobs
+}
+
+func (s *SerializedJob) GetJobStatus() JobStatus {
+	return JobStatus("serialized")
+}
+
+func (s *SerializedJob) SetJobStatus(status JobStatus) {
+	// No-op for serialized jobs
+}
+
 // JobSerializationBuilder provides a fluent interface for building serialized jobs
 type JobSerializationBuilder struct {
 	job                  Job

@@ -355,11 +355,6 @@ func HasOldInput(c *gin.Context, key string) bool {
 	return GetOldInput(c, key) != ""
 }
 
-// FlashMessageMiddleware is an alias for FlashMiddleware for backward compatibility
-func FlashMessageMiddleware(config ...FlashConfig) gin.HandlerFunc {
-	return FlashMiddleware(config...)
-}
-
 // WithFlash adds flash functionality to a handler
 func WithFlash(handler gin.HandlerFunc, config ...FlashConfig) gin.HandlerFunc {
 	flashMiddleware := FlashMiddleware(config...)

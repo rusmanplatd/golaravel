@@ -467,67 +467,51 @@ func (l *MetricsEventListener) Handle(ctx context.Context, event JobEvent) error
 
 	switch e := event.(type) {
 	case *JobStartedEvent:
-		tags := map[string]string{
-			"job_name":   e.Job.GetName(),
-			"queue_name": e.QueueName,
-		}
-		l.Collector.IncrementCounter("job_events.started", tags)
+		l.Collector.IncrementJobsQueued(e.QueueName, e.Job.GetName())
 
 	case *JobCompletedEvent:
-		tags := map[string]string{
-			"job_name":   e.Job.GetName(),
-			"queue_name": e.QueueName,
-		}
-		l.Collector.IncrementCounter("job_events.completed", tags)
-		l.Collector.RecordDuration("job_events.duration", e.Duration, tags)
+		l.Collector.IncrementJobsProcessed(e.QueueName, e.Job.GetName())
+		l.Collector.RecordJobDuration(e.QueueName, e.Job.GetName(), e.Duration)
 
 	case *JobFailedEvent:
-		tags := map[string]string{
-			"job_name":   e.Job.GetName(),
-			"queue_name": e.QueueName,
-			"will_retry": fmt.Sprintf("%t", e.WillRetry),
-		}
-		l.Collector.IncrementCounter("job_events.failed", tags)
-		l.Collector.RecordDuration("job_events.duration", e.Duration, tags)
+		l.Collector.IncrementJobsFailed(e.QueueName, e.Job.GetName())
+		l.Collector.RecordJobDuration(e.QueueName, e.Job.GetName(), e.Duration)
 
 	case *JobRetryingEvent:
-		tags := map[string]string{
-			"job_name":   e.Job.GetName(),
-			"queue_name": e.QueueName,
-		}
-		l.Collector.IncrementCounter("job_events.retrying", tags)
-		l.Collector.RecordGauge("job_events.retry_attempts", float64(e.Attempts), tags)
+		l.Collector.IncrementJobsRetried(e.QueueName, e.Job.GetName())
 
 	case *JobTimeoutEvent:
-		tags := map[string]string{
-			"job_name":   e.Job.GetName(),
+		// Record as custom metric since there's no specific timeout metric
+		labels := map[string]string{
 			"queue_name": e.QueueName,
+			"job_type":   e.Job.GetName(),
 		}
-		l.Collector.IncrementCounter("job_events.timeout", tags)
-		l.Collector.RecordDuration("job_events.timeout_duration", e.Duration, tags)
+		l.Collector.RecordCustomMetric("job_timeout_total", 1, labels)
+		l.Collector.RecordCustomMetric("job_timeout_duration_seconds", e.Duration.Seconds(), labels)
 
 	case *BatchStartedEvent:
-		tags := map[string]string{
+		// Record as custom metrics for batch events
+		labels := map[string]string{
 			"batch_id": e.BatchID,
 		}
-		l.Collector.IncrementCounter("batch_events.started", tags)
-		l.Collector.RecordGauge("batch_events.total_jobs", float64(e.TotalJobs), tags)
+		l.Collector.RecordCustomMetric("batch_started_total", 1, labels)
+		l.Collector.RecordCustomMetric("batch_total_jobs", float64(e.TotalJobs), labels)
 
 	case *BatchCompletedEvent:
-		tags := map[string]string{
+		labels := map[string]string{
 			"batch_id": e.BatchID,
 		}
-		l.Collector.IncrementCounter("batch_events.completed", tags)
-		l.Collector.RecordDuration("batch_events.duration", e.Duration, tags)
-		l.Collector.RecordGauge("batch_events.processed_jobs", float64(e.ProcessedJobs), tags)
-		l.Collector.RecordGauge("batch_events.failed_jobs", float64(e.FailedJobs), tags)
+		l.Collector.RecordCustomMetric("batch_completed_total", 1, labels)
+		l.Collector.RecordCustomMetric("batch_duration_seconds", e.Duration.Seconds(), labels)
+		l.Collector.RecordCustomMetric("batch_processed_jobs", float64(e.ProcessedJobs), labels)
+		l.Collector.RecordCustomMetric("batch_failed_jobs", float64(e.FailedJobs), labels)
 
 	case *BatchFailedEvent:
-		tags := map[string]string{
+		labels := map[string]string{
 			"batch_id": e.BatchID,
 		}
-		l.Collector.IncrementCounter("batch_events.failed", tags)
-		l.Collector.RecordDuration("batch_events.duration", e.Duration, tags)
+		l.Collector.RecordCustomMetric("batch_failed_total", 1, labels)
+		l.Collector.RecordCustomMetric("batch_duration_seconds", e.Duration.Seconds(), labels)
 	}
 
 	return nil

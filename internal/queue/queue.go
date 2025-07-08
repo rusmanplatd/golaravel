@@ -10,6 +10,41 @@ import (
 	"gorm.io/gorm"
 )
 
+// JobStatus represents the status of a job
+type JobStatus string
+
+const (
+	JobStatusPending    JobStatus = "pending"
+	JobStatusProcessing JobStatus = "processing"
+	JobStatusCompleted  JobStatus = "completed"
+	JobStatusFailed     JobStatus = "failed"
+	JobStatusCanceled   JobStatus = "canceled"
+	JobStatusDelayed    JobStatus = "delayed"
+)
+
+// JobPriority represents job priority levels
+type JobPriority int
+
+const (
+	PriorityLow      JobPriority = 1
+	PriorityNormal   JobPriority = 5
+	PriorityHigh     JobPriority = 10
+	PriorityCritical JobPriority = 15
+)
+
+// QueueStats represents queue statistics
+type QueueStats struct {
+	QueueName  string    `json:"queue_name"`
+	Pending    int64     `json:"pending"`
+	Processing int64     `json:"processing"`
+	Completed  int64     `json:"completed"`
+	Failed     int64     `json:"failed"`
+	Delayed    int64     `json:"delayed"`
+	TotalJobs  int64     `json:"total_jobs"`
+	LastJobAt  time.Time `json:"last_job_at"`
+	Throughput float64   `json:"throughput"` // jobs per minute
+}
+
 // Job represents a job that can be queued - unified interface
 type Job interface {
 	// Core job methods
@@ -34,10 +69,14 @@ type Job interface {
 	GetAttempts() int
 	IncrementAttempts()
 	ShouldRetry(attempt int, err error) bool
+	CanRetry() bool
+	GetNextRetryAt() time.Time
 
 	// Status and priority
 	GetStatus() string
 	SetStatus(status string)
+	GetJobStatus() JobStatus
+	SetJobStatus(status JobStatus)
 	GetPriority() int
 
 	// Additional metadata
@@ -235,6 +274,30 @@ func (j *BaseJob) SetMetadata(key string, value interface{}) {
 	j.UpdatedAt = time.Now()
 }
 
+// CanRetry checks if the job can be retried
+func (j *BaseJob) CanRetry() bool {
+	return j.Attempts < j.GetMaxRetries()
+}
+
+// GetNextRetryAt returns when the job should be retried next
+func (j *BaseJob) GetNextRetryAt() time.Time {
+	delay := j.GetRetryDelay()
+	// Exponential backoff
+	backoffDelay := time.Duration(j.Attempts) * delay
+	return time.Now().Add(backoffDelay)
+}
+
+// GetJobStatus returns the job status as JobStatus
+func (j *BaseJob) GetJobStatus() JobStatus {
+	return JobStatus(j.Status)
+}
+
+// SetJobStatus sets the job status as JobStatus
+func (j *BaseJob) SetJobStatus(status JobStatus) {
+	j.Status = string(status)
+	j.UpdatedAt = time.Now()
+}
+
 // Handle is a default implementation that should be overridden
 func (j *BaseJob) Handle(ctx context.Context) error {
 	return fmt.Errorf("job %s does not implement Handle method", j.Name)
@@ -315,6 +378,24 @@ type Queue interface {
 	Delete(ctx context.Context, jobID string) error
 	GetFailedJobs(ctx context.Context, limit, offset int) ([]JobData, error)
 	PurgeFailedJobs(ctx context.Context, before time.Time) (int64, error)
+
+	// Priority and metadata operations
+	PushWithPriority(ctx context.Context, job Job, priority JobPriority) error
+	PushWithDelay(ctx context.Context, job Job, delay time.Duration) error
+	PushWithTags(ctx context.Context, job Job, tags []string) error
+	PopWithPriority(ctx context.Context, queue string) (Job, error)
+
+	// Advanced query operations
+	GetJobsByStatus(ctx context.Context, status JobStatus, limit, offset int) ([]Job, error)
+	GetJobsByTag(ctx context.Context, tag string, limit, offset int) ([]Job, error)
+	GetDelayedJobs(ctx context.Context, queue string) ([]Job, error)
+
+	// Management operations
+	CancelJob(ctx context.Context, jobID string) error
+	RetryJob(ctx context.Context, jobID string) error
+	GetJobStats(ctx context.Context, queue string) (*QueueStats, error)
+	PurgeQueue(ctx context.Context, queue string) error
+	GetQueueSize(ctx context.Context, queue string) (int64, error)
 }
 
 // QueueManager manages multiple queues
@@ -581,6 +662,59 @@ func (q *SyncQueue) PurgeFailedJobs(ctx context.Context, before time.Time) (int6
 	return 0, nil
 }
 
+// Priority and metadata operations
+func (q *SyncQueue) PushWithPriority(ctx context.Context, job Job, priority JobPriority) error {
+	return q.Push(ctx, job)
+}
+
+func (q *SyncQueue) PushWithDelay(ctx context.Context, job Job, delay time.Duration) error {
+	return q.PushAfter(ctx, delay, job)
+}
+
+func (q *SyncQueue) PushWithTags(ctx context.Context, job Job, tags []string) error {
+	return q.Push(ctx, job)
+}
+
+func (q *SyncQueue) PopWithPriority(ctx context.Context, queue string) (Job, error) {
+	return q.Pop(ctx, queue)
+}
+
+// Advanced query operations
+func (q *SyncQueue) GetJobsByStatus(ctx context.Context, status JobStatus, limit, offset int) ([]Job, error) {
+	return []Job{}, nil
+}
+
+func (q *SyncQueue) GetJobsByTag(ctx context.Context, tag string, limit, offset int) ([]Job, error) {
+	return []Job{}, nil
+}
+
+func (q *SyncQueue) GetDelayedJobs(ctx context.Context, queue string) ([]Job, error) {
+	return []Job{}, nil
+}
+
+// Management operations
+func (q *SyncQueue) CancelJob(ctx context.Context, jobID string) error {
+	return nil
+}
+
+func (q *SyncQueue) RetryJob(ctx context.Context, jobID string) error {
+	return nil
+}
+
+func (q *SyncQueue) GetJobStats(ctx context.Context, queue string) (*QueueStats, error) {
+	return &QueueStats{
+		QueueName: queue,
+	}, nil
+}
+
+func (q *SyncQueue) PurgeQueue(ctx context.Context, queue string) error {
+	return nil
+}
+
+func (q *SyncQueue) GetQueueSize(ctx context.Context, queue string) (int64, error) {
+	return 0, nil
+}
+
 // Config represents queue configuration
 type Config struct {
 	Driver     string      `mapstructure:"driver"`
@@ -693,6 +827,3 @@ func (r *JobRegistry) Deserialize(data []byte) (Job, error) {
 
 	return job, nil
 }
-
-// Note: Scheduler functionality has been moved to job_scheduler.go
-// This is a placeholder for backward compatibility

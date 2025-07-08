@@ -1,6 +1,6 @@
 # OpenAPI v3 Generator for GoLaravel
 
-The GoLaravel framework includes a powerful OpenAPI v3 generator that automatically creates comprehensive API documentation from your existing routes and controllers. This documentation system supports Swagger UI, Redoc, and provides CLI tools for generating and serving documentation.
+The GoLaravel framework includes a powerful OpenAPI v3 generator that automatically creates detailed API documentation from your existing routes and controllers. This documentation system supports Swagger UI, Redoc, and provides CLI tools for generating and serving documentation.
 
 ## Features
 
@@ -75,7 +75,7 @@ go run main.go openapi validate docs/openapi.json
 
 ## Controller Annotations
 
-Add OpenAPI annotations to your controller methods for enhanced documentation:
+Add OpenAPI annotations to your controller methods for improved documentation:
 
 ```go
 // UserController handles user operations
@@ -186,7 +186,7 @@ type User struct {
 | `description` | Field description | `description:"User email address"` |
 | `gorm` | Database information | `gorm:"type:char(26)"` |
 
-## Advanced Configuration
+## Configuration Options
 
 ### Custom Generator Options
 
@@ -344,7 +344,7 @@ func main() {
     // Add OpenAPI documentation
     options := &openapi.GeneratorOptions{
         Title:       "GoLaravel API",
-        Description: "Complete API documentation",
+        Description: "API documentation",
         Version:     "1.0.0",
         BasePath:    "/api/v1",
         Host:        "localhost:8080",

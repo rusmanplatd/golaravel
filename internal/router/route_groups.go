@@ -459,7 +459,7 @@ func (g *RouteGroup) Match(methods []string, path string, handler gin.HandlerFun
 }
 
 // Resource creates RESTful resource routes
-func (g *RouteGroup) Resource(name string, controller interface{}) *EnhancedResourceRegistration {
+func (g *RouteGroup) Resource(name string, controller interface{}) *ResourceRegistration {
 	// Create resource with group prefix
 	resourceName := name
 	if g.prefix != "" {
@@ -683,12 +683,6 @@ func (g *RouteGroup) HasAttribute(key string) bool {
 	return exists
 }
 
-// Use adds middleware to the group (backward compatibility)
-func (g *RouteGroup) Use(middleware ...gin.HandlerFunc) *RouteGroup {
-	g.middleware = append(g.middleware, middleware...)
-	return g
-}
-
 // Extension methods for Router to support route groups
 
 // Group creates a new route group with options
@@ -707,13 +701,6 @@ func (r *Router) Group(options interface{}) *RouteGroup {
 	}
 
 	return NewRouteGroup(r, groupOptions)
-}
-
-// GroupPrefix creates a new route group with a prefix (backward compatibility)
-func (r *Router) GroupPrefix(prefix string) *RouteGroup {
-	return r.Group(RouteGroupOptions{
-		Prefix: prefix,
-	})
 }
 
 // PrefixGroup creates a new route group with a prefix

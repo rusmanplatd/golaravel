@@ -603,6 +603,27 @@ func (job *NotificationJob) Handle(ctx context.Context) error {
 	return nil
 }
 
+// Add missing methods for the unified Job interface
+func (job *NotificationJob) CanRetry() bool {
+	return job.Attempts < job.GetMaxRetries()
+}
+
+func (job *NotificationJob) GetNextRetryAt() time.Time {
+	delay := job.GetRetryDelay()
+	// Exponential backoff
+	backoffDelay := time.Duration(job.Attempts) * delay
+	return time.Now().Add(backoffDelay)
+}
+
+func (job *NotificationJob) GetJobStatus() queue.JobStatus {
+	return queue.JobStatus(job.Status)
+}
+
+func (job *NotificationJob) SetJobStatus(status queue.JobStatus) {
+	job.Status = string(status)
+	job.UpdatedAt = time.Now()
+}
+
 // BaseNotification provides a base implementation for notifications
 type BaseNotification struct {
 	id       string

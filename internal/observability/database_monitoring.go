@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// DatabaseMonitor provides comprehensive database monitoring
+// DatabaseMonitor provides database monitoring
 type DatabaseMonitor struct {
 	config              DatabaseMonitorConfig
 	queryCollector      QueryCollector

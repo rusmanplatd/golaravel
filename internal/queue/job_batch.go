@@ -343,7 +343,7 @@ func (m *BatchManager) CancelBatch(ctx context.Context, batchID string) error {
 	// Cancel pending jobs
 	for i, job := range batch.Jobs {
 		if job.Status == JobStatusPending || job.Status == JobStatusProcessing {
-			batch.Jobs[i].Status = JobStatusCancelled
+			batch.Jobs[i].Status = JobStatusCanceled
 			batch.Jobs[i].UpdatedAt = now
 			batch.CancelledJobs++
 			if job.Status == JobStatusPending {
@@ -417,7 +417,7 @@ func (m *BatchManager) UpdateJobProgress(ctx context.Context, batchID, jobID str
 				if err != nil {
 					batch.Jobs[i].Error = err.Error()
 				}
-			case JobStatusCancelled:
+			case JobStatusCanceled:
 				batch.CancelledJobs++
 			}
 
@@ -574,6 +574,23 @@ func (bj *BatchedJob) SetMetadata(key string, value interface{}) {
 }
 func (bj *BatchedJob) ShouldRetry(attempt int, err error) bool {
 	return bj.OriginalJob.ShouldRetry(attempt, err)
+}
+
+// Add missing methods for the unified Job interface
+func (bj *BatchedJob) CanRetry() bool {
+	return bj.OriginalJob.CanRetry()
+}
+
+func (bj *BatchedJob) GetNextRetryAt() time.Time {
+	return bj.OriginalJob.GetNextRetryAt()
+}
+
+func (bj *BatchedJob) GetJobStatus() JobStatus {
+	return bj.OriginalJob.GetJobStatus()
+}
+
+func (bj *BatchedJob) SetJobStatus(status JobStatus) {
+	bj.OriginalJob.SetJobStatus(status)
 }
 
 // BatchStore interface for persisting batch data

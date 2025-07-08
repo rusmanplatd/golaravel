@@ -263,17 +263,17 @@ func (sg *SchemaGenerator) getFieldName(field reflect.StructField) string {
 func (sg *SchemaGenerator) enrichFieldSchema(schema *Schema, field reflect.StructField) {
 	// Apply enhanced binding tags
 	if binding := field.Tag.Get("binding"); binding != "" {
-		sg.applyBindingTagsEnhanced(schema, binding)
+		sg.applyBindingTagsWithDetails(schema, binding)
 	}
 
 	// Apply enhanced validation tags
 	if validate := field.Tag.Get("validate"); validate != "" {
-		sg.applyValidationTagsEnhanced(schema, validate)
+		sg.applyValidationTagsWithDetails(schema, validate)
 	}
 
 	// Apply enhanced GORM tags
 	if gormTag := field.Tag.Get("gorm"); gormTag != "" {
-		sg.applyGormTagsEnhanced(schema, gormTag)
+		sg.applyGormTagsWithDetails(schema, gormTag)
 	}
 
 	// Get example from tag
@@ -292,7 +292,7 @@ func (sg *SchemaGenerator) enrichFieldSchema(schema *Schema, field reflect.Struc
 	}
 
 	// Apply enhanced type mapping
-	if enhancedSchema := sg.getEnhancedTypeMapping(field.Type); enhancedSchema != nil {
+	if enhancedSchema := sg.getDetailedTypeMapping(field.Type); enhancedSchema != nil {
 		// Merge enhanced schema properties only if not already set
 		if schema.Format == "" && enhancedSchema.Format != "" {
 			schema.Format = enhancedSchema.Format
@@ -440,7 +440,7 @@ func (sg *SchemaGenerator) toSnakeCase(str string) string {
 }
 
 // Enhanced type mapping with better inference
-func (sg *SchemaGenerator) getEnhancedTypeMapping(t reflect.Type) *Schema {
+func (sg *SchemaGenerator) getDetailedTypeMapping(t reflect.Type) *Schema {
 	// Handle time.Time specifically
 	if t.String() == "time.Time" {
 		return &Schema{
@@ -576,7 +576,7 @@ func getMaxValue(t reflect.Type) float64 {
 }
 
 // Enhanced validation tag processing
-func (sg *SchemaGenerator) applyValidationTagsEnhanced(schema *Schema, validate string) {
+func (sg *SchemaGenerator) applyValidationTagsWithDetails(schema *Schema, validate string) {
 	tags := strings.Split(validate, ",")
 	for _, tag := range tags {
 		tag = strings.TrimSpace(tag)
@@ -652,7 +652,7 @@ func (sg *SchemaGenerator) applyValidationTagsEnhanced(schema *Schema, validate 
 }
 
 // Enhanced binding tag processing
-func (sg *SchemaGenerator) applyBindingTagsEnhanced(schema *Schema, binding string) {
+func (sg *SchemaGenerator) applyBindingTagsWithDetails(schema *Schema, binding string) {
 	tags := strings.Split(binding, ",")
 	for _, tag := range tags {
 		tag = strings.TrimSpace(tag)
@@ -697,7 +697,7 @@ func (sg *SchemaGenerator) applyBindingTagsEnhanced(schema *Schema, binding stri
 }
 
 // Enhanced GORM tag processing
-func (sg *SchemaGenerator) applyGormTagsEnhanced(schema *Schema, gorm string) {
+func (sg *SchemaGenerator) applyGormTagsWithDetails(schema *Schema, gorm string) {
 	tags := strings.Split(gorm, ";")
 	for _, tag := range tags {
 		tag = strings.TrimSpace(tag)

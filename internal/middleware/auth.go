@@ -516,8 +516,8 @@ func IsUserToken(c *gin.Context) bool {
 	return accessToken.UserID != nil
 }
 
-// EnhancedAuthMiddleware creates authentication middleware with additional checks
-func EnhancedAuthMiddleware(oauthService oauth.OAuthServiceInterface, requireEmailVerification, requireActiveUser bool) gin.HandlerFunc {
+// OAuthAuthMiddleware creates OAuth authentication middleware with user status checks
+func OAuthAuthMiddleware(oauthService oauth.OAuthServiceInterface, requireEmailVerification, requireActiveUser bool) gin.HandlerFunc {
 	return gin.HandlerFunc(func(c *gin.Context) {
 		// Get authorization header
 		authHeader := c.GetHeader("Authorization")

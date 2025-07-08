@@ -1,8 +1,6 @@
 package providers
 
 import (
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/rusman-plat-d/golaravel/app/facades"
@@ -129,128 +127,12 @@ func (p *ViewServiceProvider) registerViewCreators() {
 	})
 }
 
-// registerCustomDirectives registers custom directives (deprecated for HTML templates)
+// registerCustomDirectives would register custom directives for template engines
+// HTML templates use functions instead of directives - functionality moved to template functions
 func (p *ViewServiceProvider) registerCustomDirectives() {
-	// @hello directive
-	facades.Directive("hello", func(args string) string {
-		if args == "" {
-			return "Hello, World!"
-		}
-		// Remove quotes if present
-		name := strings.Trim(args, `"'`)
-		return fmt.Sprintf("Hello, %s!", name)
-	})
-
-	// @button directive for Bootstrap buttons
-	facades.Directive("button", func(args string) string {
-		if args == "" {
-			return `<button type="button" class="btn btn-primary">Button</button>`
-		}
-		return fmt.Sprintf(`<button type="button" class="btn btn-primary">%s</button>`, args)
-	})
-
-	// @alert directive for Bootstrap alerts
-	facades.Directive("alert", func(args string) string {
-		parts := strings.Split(args, ",")
-		if len(parts) < 2 {
-			return ""
-		}
-
-		alertType := strings.Trim(parts[0], `"' `)
-		message := strings.Trim(parts[1], `"' `)
-
-		return fmt.Sprintf(`<div class="alert alert-%s" role="alert">%s</div>`, alertType, message)
-	})
-
-	// @icon directive for Font Awesome icons
-	facades.Directive("icon", func(args string) string {
-		if args == "" {
-			return ""
-		}
-		icon := strings.Trim(args, `"'`)
-		return fmt.Sprintf(`<i class="fas fa-%s"></i>`, icon)
-	})
-
-	// @datetime directive for date formatting
-	facades.Directive("datetime", func(args string) string {
-		if args == "" {
-			return ""
-		}
-		return fmt.Sprintf(`{{formatDateTime %s}}`, args)
-	})
-
-	// @money directive for currency formatting
-	facades.Directive("money", func(args string) string {
-		if args == "" {
-			return ""
-		}
-		return fmt.Sprintf(`{{formatMoney %s}}`, args)
-	})
-
-	// @gravatar directive for Gravatar images
-	facades.Directive("gravatar", func(args string) string {
-		if args == "" {
-			return ""
-		}
-		parts := strings.Split(args, ",")
-		email := strings.Trim(parts[0], `"' `)
-		size := "80"
-		if len(parts) > 1 {
-			size = strings.Trim(parts[1], `"' `)
-		}
-		return fmt.Sprintf(`{{gravatar "%s" %s}}`, email, size)
-	})
-
-	// @markdown directive for Markdown rendering
-	facades.Directive("markdown", func(args string) string {
-		if args == "" {
-			return ""
-		}
-		return fmt.Sprintf(`{{markdown %s}}`, args)
-	})
-
-	// @truncate directive for text truncation
-	facades.Directive("truncate", func(args string) string {
-		if args == "" {
-			return ""
-		}
-		parts := strings.Split(args, ",")
-		text := strings.Trim(parts[0], `"' `)
-		length := "100"
-		if len(parts) > 1 {
-			length = strings.Trim(parts[1], `"' `)
-		}
-		return fmt.Sprintf(`{{truncate %s %s}}`, text, length)
-	})
-
-	// @pluralize directive for pluralization
-	facades.Directive("pluralize", func(args string) string {
-		if args == "" {
-			return ""
-		}
-		parts := strings.Split(args, ",")
-		if len(parts) < 3 {
-			return ""
-		}
-		count := strings.Trim(parts[0], `"' `)
-		singular := strings.Trim(parts[1], `"' `)
-		plural := strings.Trim(parts[2], `"' `)
-		return fmt.Sprintf(`{{pluralize %s "%s" "%s"}}`, count, singular, plural)
-	})
-
-	// @feature directive for feature flags
-	facades.Directive("feature", func(args string) string {
-		if args == "" {
-			return ""
-		}
-		feature := strings.Trim(args, `"'`)
-		return fmt.Sprintf(`{{if feature "%s"}}`, feature)
-	})
-
-	// @endfeature directive
-	facades.Directive("endfeature", func(args string) string {
-		return `{{end}}`
-	})
+	// HTML templates don't support custom directives like Blade templates
+	// Custom functionality is provided through template functions instead
+	// See shareGlobalData() and template function registration for similar functionality
 }
 
 // shareGlobalData shares global data across all views

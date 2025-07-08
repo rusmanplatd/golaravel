@@ -15,7 +15,7 @@ import (
 // Note: MetricsCollector interface is defined in job_middleware.go
 // This file contains specific metrics implementations
 
-// QueueMetrics represents comprehensive queue metrics
+// QueueMetrics represents queue metrics
 type QueueMetrics struct {
 	// Job counters
 	JobsQueued    int64 `json:"jobs_queued"`

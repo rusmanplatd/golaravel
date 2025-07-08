@@ -71,8 +71,8 @@ type ResourceAction struct {
 	Middleware []gin.HandlerFunc
 }
 
-// EnhancedResourceRegistration provides enhanced resource route registration
-type EnhancedResourceRegistration struct {
+// ResourceRegistration provides resource route registration
+type ResourceRegistration struct {
 	router     *Router
 	name       string
 	controller interface{}
@@ -81,9 +81,9 @@ type EnhancedResourceRegistration struct {
 	routes     []Route
 }
 
-// NewEnhancedResourceRegistration creates a new enhanced resource registration
-func NewEnhancedResourceRegistration(router *Router, name string, controller interface{}, options ResourceControllerOptions) *EnhancedResourceRegistration {
-	return &EnhancedResourceRegistration{
+// NewResourceRegistration creates a new resource registration
+func NewResourceRegistration(router *Router, name string, controller interface{}, options ResourceControllerOptions) *ResourceRegistration {
+	return &ResourceRegistration{
 		router:     router,
 		name:       name,
 		controller: controller,
@@ -118,31 +118,31 @@ func StandardResourceActions(name string, apiOnly bool) []ResourceAction {
 	return actions
 }
 
-// Resource creates enhanced RESTful resource routes
-func (r *Router) Resource(name string, controller interface{}, options ...ResourceControllerOptions) *EnhancedResourceRegistration {
+// Resource creates RESTful resource routes
+func (r *Router) Resource(name string, controller interface{}, options ...ResourceControllerOptions) *ResourceRegistration {
 	opts := DefaultResourceControllerOptions()
 	if len(options) > 0 {
 		opts = options[0]
 	}
 
-	registration := NewEnhancedResourceRegistration(r, name, controller, opts)
+	registration := NewResourceRegistration(r, name, controller, opts)
 	return registration.register()
 }
 
 // APIResource creates API-only resource routes
-func (r *Router) APIResource(name string, controller interface{}, options ...ResourceControllerOptions) *EnhancedResourceRegistration {
+func (r *Router) APIResource(name string, controller interface{}, options ...ResourceControllerOptions) *ResourceRegistration {
 	opts := DefaultResourceControllerOptions()
 	if len(options) > 0 {
 		opts = options[0]
 	}
 	opts.APIOnly = true
 
-	registration := NewEnhancedResourceRegistration(r, name, controller, opts)
+	registration := NewResourceRegistration(r, name, controller, opts)
 	return registration.register()
 }
 
 // register registers the resource routes
-func (err *EnhancedResourceRegistration) register() *EnhancedResourceRegistration {
+func (err *ResourceRegistration) register() *ResourceRegistration {
 	// Get standard actions
 	actions := StandardResourceActions(err.name, err.options.APIOnly)
 
@@ -200,7 +200,7 @@ func (err *EnhancedResourceRegistration) register() *EnhancedResourceRegistratio
 }
 
 // filterActions filters actions based on Only/Except options
-func (err *EnhancedResourceRegistration) filterActions(actions []ResourceAction) []ResourceAction {
+func (err *ResourceRegistration) filterActions(actions []ResourceAction) []ResourceAction {
 	if len(err.options.Only) > 0 {
 		var filtered []ResourceAction
 		for _, action := range actions {
@@ -235,7 +235,7 @@ func (err *EnhancedResourceRegistration) filterActions(actions []ResourceAction)
 }
 
 // registerRoutes registers the routes with the router
-func (err *EnhancedResourceRegistration) registerRoutes() {
+func (err *ResourceRegistration) registerRoutes() {
 	controllerType := reflect.TypeOf(err.controller)
 
 	for _, action := range err.actions {
@@ -283,7 +283,7 @@ func (err *EnhancedResourceRegistration) registerRoutes() {
 }
 
 // createActionHandler creates a handler for a controller action
-func (err *EnhancedResourceRegistration) createActionHandler(method reflect.Method, action ResourceAction) gin.HandlerFunc {
+func (err *ResourceRegistration) createActionHandler(method reflect.Method, action ResourceAction) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Apply model binding if configured
 		err.applyModelBinding(c, action)
@@ -316,7 +316,7 @@ func (err *EnhancedResourceRegistration) createActionHandler(method reflect.Meth
 }
 
 // applyModelBinding applies model binding for the action
-func (err *EnhancedResourceRegistration) applyModelBinding(c *gin.Context, action ResourceAction) {
+func (err *ResourceRegistration) applyModelBinding(c *gin.Context, action ResourceAction) {
 	// Check if this action needs model binding (Show, Edit, Update, Destroy)
 	needsBinding := action.Action == "Show" || action.Action == "Edit" ||
 		action.Action == "Update" || action.Action == "Destroy"
@@ -364,7 +364,7 @@ func (err *EnhancedResourceRegistration) applyModelBinding(c *gin.Context, actio
 }
 
 // Collection adds a collection route to the resource
-func (err *EnhancedResourceRegistration) Collection(method, path, action string, middleware ...gin.HandlerFunc) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) Collection(method, path, action string, middleware ...gin.HandlerFunc) *ResourceRegistration {
 	fullPath := "/" + err.name + "/" + strings.TrimPrefix(path, "/")
 	name := err.name + "." + action
 
@@ -414,7 +414,7 @@ func (err *EnhancedResourceRegistration) Collection(method, path, action string,
 }
 
 // Member adds a member route to the resource
-func (err *EnhancedResourceRegistration) Member(method, path, action string, middleware ...gin.HandlerFunc) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) Member(method, path, action string, middleware ...gin.HandlerFunc) *ResourceRegistration {
 	singularName := getSingularName(err.name)
 	idParam := singularName + "Id"
 
@@ -475,7 +475,7 @@ func (err *EnhancedResourceRegistration) Member(method, path, action string, mid
 }
 
 // createCustomActionHandler creates a handler for custom actions
-func (err *EnhancedResourceRegistration) createCustomActionHandler(method reflect.Method, action string) gin.HandlerFunc {
+func (err *ResourceRegistration) createCustomActionHandler(method reflect.Method, action string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Get controller value
 		controllerValue := reflect.ValueOf(err.controller)
@@ -501,37 +501,37 @@ func (err *EnhancedResourceRegistration) createCustomActionHandler(method reflec
 }
 
 // Only limits the resource to specific actions
-func (err *EnhancedResourceRegistration) Only(actions ...string) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) Only(actions ...string) *ResourceRegistration {
 	err.options.Only = actions
 	return err
 }
 
 // Except excludes specific actions from the resource
-func (err *EnhancedResourceRegistration) Except(actions ...string) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) Except(actions ...string) *ResourceRegistration {
 	err.options.Except = actions
 	return err
 }
 
 // Names sets custom names for resource routes
-func (err *EnhancedResourceRegistration) Names(names map[string]string) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) Names(names map[string]string) *ResourceRegistration {
 	err.options.Names = names
 	return err
 }
 
 // Parameters sets custom parameter names
-func (err *EnhancedResourceRegistration) Parameters(parameters map[string]string) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) Parameters(parameters map[string]string) *ResourceRegistration {
 	err.options.Parameters = parameters
 	return err
 }
 
 // Middleware adds middleware to all resource actions
-func (err *EnhancedResourceRegistration) Middleware(middleware ...gin.HandlerFunc) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) Middleware(middleware ...gin.HandlerFunc) *ResourceRegistration {
 	err.options.Middleware = append(err.options.Middleware, middleware...)
 	return err
 }
 
 // MiddlewareFor adds middleware to specific actions
-func (err *EnhancedResourceRegistration) MiddlewareFor(actions []string, middleware ...gin.HandlerFunc) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) MiddlewareFor(actions []string, middleware ...gin.HandlerFunc) *ResourceRegistration {
 	for _, action := range actions {
 		if err.options.MiddlewareMap[action] == nil {
 			err.options.MiddlewareMap[action] = []gin.HandlerFunc{}
@@ -542,23 +542,23 @@ func (err *EnhancedResourceRegistration) MiddlewareFor(actions []string, middlew
 }
 
 // Missing sets a custom handler for missing models
-func (err *EnhancedResourceRegistration) Missing(handler gin.HandlerFunc) *EnhancedResourceRegistration {
+func (err *ResourceRegistration) Missing(handler gin.HandlerFunc) *ResourceRegistration {
 	err.options.Missing = handler
 	return err
 }
 
 // GetRoutes returns all registered routes
-func (err *EnhancedResourceRegistration) GetRoutes() []Route {
+func (err *ResourceRegistration) GetRoutes() []Route {
 	return err.routes
 }
 
 // GetActions returns all registered actions
-func (err *EnhancedResourceRegistration) GetActions() []ResourceAction {
+func (err *ResourceRegistration) GetActions() []ResourceAction {
 	return err.actions
 }
 
 // NestedResource creates nested resource routes
-func (r *Router) NestedResource(parent, child string, controller interface{}, options ...ResourceControllerOptions) *EnhancedResourceRegistration {
+func (r *Router) NestedResource(parent, child string, controller interface{}, options ...ResourceControllerOptions) *ResourceRegistration {
 	opts := DefaultResourceControllerOptions()
 	if len(options) > 0 {
 		opts = options[0]
@@ -582,12 +582,12 @@ func (r *Router) NestedResource(parent, child string, controller interface{}, op
 		opts.As = nestedName
 	}
 
-	registration := NewEnhancedResourceRegistration(r, child, controller, opts)
+	registration := NewResourceRegistration(r, child, controller, opts)
 	return registration.register()
 }
 
 // ShallowResource creates shallow nested resource routes
-func (r *Router) ShallowResource(parent, child string, controller interface{}, options ...ResourceControllerOptions) *EnhancedResourceRegistration {
+func (r *Router) ShallowResource(parent, child string, controller interface{}, options ...ResourceControllerOptions) *ResourceRegistration {
 	opts := DefaultResourceControllerOptions()
 	if len(options) > 0 {
 		opts = options[0]
@@ -653,7 +653,7 @@ func (rcb *ResourceControllerBase) Destroy(c *gin.Context) {
 }
 
 // ResourceControllerMacro allows registering custom resource macros
-type ResourceControllerMacro func(*EnhancedResourceRegistration, ...interface{}) *EnhancedResourceRegistration
+type ResourceControllerMacro func(*ResourceRegistration, ...interface{}) *ResourceRegistration
 
 // RegisterResourceMacro registers a resource macro
 func (r *Router) RegisterResourceMacro(name string, macro ResourceControllerMacro) {

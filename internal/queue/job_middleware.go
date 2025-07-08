@@ -147,8 +147,8 @@ func (m *TimeoutMiddleware) Handle(ctx context.Context, job Job, next JobHandler
 	timeout := m.Timeout
 
 	// Use job-specific timeout if available
-	if enhancedJob, ok := job.(EnhancedJob); ok {
-		if jobTimeout := enhancedJob.GetTimeout(); jobTimeout > 0 {
+	if job, ok := job.(Job); ok {
+		if jobTimeout := job.GetTimeout(); jobTimeout > 0 {
 			timeout = jobTimeout
 		}
 	}
@@ -217,8 +217,8 @@ func (m *RetryMiddleware) Handle(ctx context.Context, job Job, next JobHandler) 
 		}
 
 		// Increment attempts if job supports it
-		if enhancedJob, ok := job.(EnhancedJob); ok {
-			enhancedJob.IncrementAttempts()
+		if job, ok := job.(Job); ok {
+			job.IncrementAttempts()
 		}
 	}
 
@@ -256,11 +256,6 @@ type MetricsCollector interface {
 
 	// Custom metrics
 	RecordCustomMetric(name string, value float64, labels map[string]string)
-
-	// Legacy methods for backward compatibility
-	IncrementCounter(name string, tags map[string]string)
-	RecordDuration(name string, duration time.Duration, tags map[string]string)
-	RecordGauge(name string, value float64, tags map[string]string)
 }
 
 // Handle implements JobMiddleware
@@ -270,24 +265,20 @@ func (m *MetricsMiddleware) Handle(ctx context.Context, job Job, next JobHandler
 	}
 
 	start := time.Now()
-	tags := map[string]string{
-		"job_name":  job.GetName(),
-		"job_queue": job.GetQueue(),
-	}
+	queueName := job.GetQueue()
+	jobType := job.GetName()
 
-	m.Collector.IncrementCounter("job.started", tags)
+	m.Collector.IncrementJobsQueued(queueName, jobType)
 
 	err := next.Handle(ctx, job)
 	duration := time.Since(start)
 
-	m.Collector.RecordDuration("job.duration", duration, tags)
+	m.Collector.RecordJobDuration(queueName, jobType, duration)
 
 	if err != nil {
-		tags["status"] = "failed"
-		m.Collector.IncrementCounter("job.failed", tags)
+		m.Collector.IncrementJobsFailed(queueName, jobType)
 	} else {
-		tags["status"] = "completed"
-		m.Collector.IncrementCounter("job.completed", tags)
+		m.Collector.IncrementJobsProcessed(queueName, jobType)
 	}
 
 	return err
@@ -311,8 +302,8 @@ func (m *AuthMiddleware) Handle(ctx context.Context, job Job, next JobHandler) e
 
 	// Try to get user ID from job metadata
 	var userID string
-	if enhancedJob, ok := job.(EnhancedJob); ok {
-		if metadata := enhancedJob.GetMetadata(); metadata != nil {
+	if job, ok := job.(Job); ok {
+		if metadata := job.GetMetadata(); metadata != nil {
 			if uid, exists := metadata["user_id"]; exists {
 				if uidStr, ok := uid.(string); ok {
 					userID = uidStr
@@ -387,8 +378,8 @@ func (m *RateLimitMiddleware) Handle(ctx context.Context, job Job, next JobHandl
 
 // getJobAttempts safely gets job attempts
 func getJobAttempts(job Job) int {
-	if enhancedJob, ok := job.(EnhancedJob); ok {
-		return enhancedJob.GetAttempts()
+	if job, ok := job.(Job); ok {
+		return job.GetAttempts()
 	}
 
 	// Try to get from BaseJob

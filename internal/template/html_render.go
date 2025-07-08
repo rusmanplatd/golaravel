@@ -49,19 +49,19 @@ func (h *HTMLInstance) WriteContentType(w http.ResponseWriter) {
 	}
 }
 
-// LoadHTMLGlob loads templates from a glob pattern (compatibility function)
+// LoadHTMLGlob loads templates from a glob pattern
 func (r *HTMLRender) LoadHTMLGlob(pattern string) {
-	// This is for compatibility with Gin's LoadHTMLGlob
 	// Our engine loads templates from directory, so this is a no-op
+	// Templates are loaded via the engine's LoadTemplates method
 }
 
-// LoadHTMLFiles loads templates from files (compatibility function)
+// LoadHTMLFiles loads templates from files
 func (r *HTMLRender) LoadHTMLFiles(files ...string) {
-	// This is for compatibility with Gin's LoadHTMLFiles
 	// Our engine loads templates from directory, so this is a no-op
+	// Templates are loaded via the engine's LoadTemplates method
 }
 
-// SetFuncMap sets template functions (compatibility function)
+// SetFuncMap sets template functions
 func (r *HTMLRender) SetFuncMap(funcMap template.FuncMap) {
 	// Add functions to the engine
 	for name, fn := range funcMap {

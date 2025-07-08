@@ -302,7 +302,7 @@ func JobPurgeFailedJobs(before time.Time) (int64, error) {
 	return q.PurgeFailedJobs(context.Background(), before)
 }
 
-// Enhanced Job Functions (if enhanced queue is available)
+// Job Functions with Additional Features
 
 // JobDispatchWithPriority dispatches a job with priority
 func JobDispatchWithPriority(job queue.Job, priority queue.JobPriority, queueName ...string) error {
@@ -311,33 +311,19 @@ func JobDispatchWithPriority(job queue.Job, priority queue.JobPriority, queueNam
 		return fmt.Errorf("queue not available")
 	}
 
-	// Check if it's an enhanced queue
-	if enhancedQueue, ok := q.(queue.EnhancedQueue); ok {
-		enhancedJob, ok := job.(queue.EnhancedJob)
-		if !ok {
-			// Convert to enhanced job
-			enhancedJob = &queue.EnhancedBaseJob{
-				BaseJob: queue.BaseJob{
-					Name:       job.GetName(),
-					Payload:    job.GetPayload(),
-					Queue:      job.GetQueue(),
-					Delay:      job.GetDelay(),
-					MaxRetries: job.GetMaxRetries(),
-					RetryDelay: job.GetRetryDelay(),
-				},
-				ID:        fmt.Sprintf("job_%d", time.Now().UnixNano()),
-				Priority:  priority,
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
-				Status:    queue.JobStatusPending,
-				Metadata:  make(map[string]interface{}),
-			}
-		}
-		return enhancedQueue.PushWithPriority(context.Background(), enhancedJob, priority)
+	// All queues now support priority
+	return q.PushWithPriority(context.Background(), job, priority)
+}
+
+// JobDispatchWithDelay dispatches a job with a delay
+func JobDispatchWithDelay(job queue.Job, delay time.Duration, queueName ...string) error {
+	q := Job.getQueue(queueName...)
+	if q == nil {
+		return fmt.Errorf("queue not available")
 	}
 
-	// Fallback to regular dispatch
-	return JobDispatchOn(getQueueName(queueName...), job)
+	// All queues now support delay
+	return q.PushWithDelay(context.Background(), job, delay)
 }
 
 // JobDispatchWithTags dispatches a job with tags
@@ -347,110 +333,60 @@ func JobDispatchWithTags(job queue.Job, tags []string, queueName ...string) erro
 		return fmt.Errorf("queue not available")
 	}
 
-	// Check if it's an enhanced queue
-	if enhancedQueue, ok := q.(queue.EnhancedQueue); ok {
-		enhancedJob, ok := job.(queue.EnhancedJob)
-		if !ok {
-			// Convert to enhanced job
-			enhancedJob = &queue.EnhancedBaseJob{
-				BaseJob: queue.BaseJob{
-					Name:       job.GetName(),
-					Payload:    job.GetPayload(),
-					Queue:      job.GetQueue(),
-					Delay:      job.GetDelay(),
-					MaxRetries: job.GetMaxRetries(),
-					RetryDelay: job.GetRetryDelay(),
-				},
-				ID:        fmt.Sprintf("job_%d", time.Now().UnixNano()),
-				Tags:      tags,
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
-				Status:    queue.JobStatusPending,
-				Metadata:  make(map[string]interface{}),
-			}
-		}
-		return enhancedQueue.PushWithTags(context.Background(), enhancedJob, tags)
-	}
-
-	// Fallback to regular dispatch
-	return JobDispatchOn(getQueueName(queueName...), job)
+	// All queues now support tags
+	return q.PushWithTags(context.Background(), job, tags)
 }
 
-// JobGetByStatus gets jobs by status (enhanced queues only)
-func JobGetByStatus(status queue.JobStatus, limit, offset int, queueName ...string) ([]queue.EnhancedJob, error) {
+// JobGetByStatus gets jobs by status
+func JobGetByStatus(status queue.JobStatus, limit, offset int, queueName ...string) ([]queue.Job, error) {
 	q := Job.getQueue(queueName...)
 	if q == nil {
 		return nil, fmt.Errorf("queue not available")
 	}
 
-	enhancedQueue, ok := q.(queue.EnhancedQueue)
-	if !ok {
-		return nil, fmt.Errorf("enhanced queue features not available")
-	}
-
-	return enhancedQueue.GetJobsByStatus(context.Background(), status, limit, offset)
+	return q.GetJobsByStatus(context.Background(), status, limit, offset)
 }
 
-// JobGetByTag gets jobs by tag (enhanced queues only)
-func JobGetByTag(tag string, limit, offset int, queueName ...string) ([]queue.EnhancedJob, error) {
+// JobGetByTag gets jobs by tag
+func JobGetByTag(tag string, limit, offset int, queueName ...string) ([]queue.Job, error) {
 	q := Job.getQueue(queueName...)
 	if q == nil {
 		return nil, fmt.Errorf("queue not available")
 	}
 
-	enhancedQueue, ok := q.(queue.EnhancedQueue)
-	if !ok {
-		return nil, fmt.Errorf("enhanced queue features not available")
-	}
-
-	return enhancedQueue.GetJobsByTag(context.Background(), tag, limit, offset)
+	return q.GetJobsByTag(context.Background(), tag, limit, offset)
 }
 
-// JobCancel cancels a job (enhanced queues only)
+// JobCancel cancels a job
 func JobCancel(jobID string, queueName ...string) error {
 	q := Job.getQueue(queueName...)
 	if q == nil {
 		return fmt.Errorf("queue not available")
 	}
 
-	enhancedQueue, ok := q.(queue.EnhancedQueue)
-	if !ok {
-		return fmt.Errorf("enhanced queue features not available")
-	}
-
-	return enhancedQueue.CancelJob(context.Background(), jobID)
+	return q.CancelJob(context.Background(), jobID)
 }
 
-// JobStats gets queue statistics (enhanced queues only)
+// JobStats gets queue statistics
 func JobStats(queueName ...string) (*queue.QueueStats, error) {
 	q := Job.getQueue(queueName...)
 	if q == nil {
 		return nil, fmt.Errorf("queue not available")
 	}
 
-	enhancedQueue, ok := q.(queue.EnhancedQueue)
-	if !ok {
-		return nil, fmt.Errorf("enhanced queue features not available")
-	}
-
-	queue := getQueueName(queueName...)
-	return enhancedQueue.GetJobStats(context.Background(), queue)
+	queueName = append(queueName, "default")
+	return q.GetJobStats(context.Background(), queueName[0])
 }
 
-// JobGetDelayed gets delayed jobs (enhanced queues only)
-func JobGetDelayed(queueName ...string) ([]queue.EnhancedJob, error) {
+// JobGetDelayed gets delayed jobs
+func JobGetDelayed(queueName ...string) ([]queue.Job, error) {
 	q := Job.getQueue(queueName...)
 	if q == nil {
 		return nil, fmt.Errorf("queue not available")
 	}
 
-	enhancedQueue, ok := q.(queue.EnhancedQueue)
-	if !ok {
-		return nil, fmt.Errorf("enhanced queue features not available")
-	}
-
-	queue := getQueueName(queueName...)
-	return enhancedQueue.GetDelayedJobs(context.Background(), queue)
+	queueName = append(queueName, "default")
+	return q.GetDelayedJobs(context.Background(), queueName[0])
 }
 
 // Convenience Functions
