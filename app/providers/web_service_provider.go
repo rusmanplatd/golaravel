@@ -2,14 +2,20 @@ package providers
 
 import (
 	"fmt"
+	"math/rand"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/rusman-plat-d/golaravel/app/repositories"
+	"github.com/rusman-plat-d/golaravel/app/requests"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
 	"github.com/rusman-plat-d/golaravel/internal/router"
+	"github.com/rusman-plat-d/golaravel/internal/template"
 )
 
 // WebServiceProvider provides web-specific services and routes
@@ -61,9 +67,6 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 	// tenantService := app.MustMake("tenant.service").(services.TenantServiceInterface)
 	oauthService := app.MustMake("oauth.service").(oauth.OAuthServiceInterface)
 
-	// Get the Gin engine for middleware registration
-	ginEngine := r.GetEngine()
-
 	// Create web session configuration
 	sessionConfig := &middleware.WebSessionConfig{
 		Name:      "golaravel_web_session",
@@ -86,80 +89,127 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 		c.JSON(200, gin.H{"message": "Auth routes are working"})
 	}).Name("test.auth")
 
-	// Create auth route group with web middleware
-	authGroup := ginEngine.Group("/auth")
-	authGroup.Use(webMiddleware...)
-	{
-		// Guest routes (no authentication required)
-		authGroup.GET("/login", func(c *gin.Context) {
-			c.HTML(200, "auth.login", gin.H{
+	// Register auth routes using router methods (middleware passed as variadic parameters)
+	r.GET("/auth/login", func(c *gin.Context) {
+		c.HTML(200, "auth.login", gin.H{
+			"title":      "Login",
+			"csrf_token": p.generateCSRFToken(c),
+		})
+	}, webMiddleware...).Name("auth.login")
+
+	r.GET("/auth/register", func(c *gin.Context) {
+		c.HTML(200, "auth.register", gin.H{
+			"title":      "Register",
+			"csrf_token": p.generateCSRFToken(c),
+		})
+	}, webMiddleware...).Name("auth.register")
+
+	r.GET("/auth/forgot-password", func(c *gin.Context) {
+		c.HTML(200, "auth.forgot-password", gin.H{
+			"title":      "Forgot Password",
+			"csrf_token": p.generateCSRFToken(c),
+		})
+	}, webMiddleware...).Name("auth.forgot-password")
+
+	// POST routes for form submissions (with CSRF protection)
+	postMiddleware := append(webMiddleware, middleware.CSRFMiddleware())
+
+	r.POST("/auth/login", func(c *gin.Context) {
+		// Get form data
+		email := c.PostForm("email")
+		password := c.PostForm("password")
+		remember := c.PostForm("remember") == "1"
+
+		// Validate input
+		if email == "" || password == "" {
+			c.HTML(400, "auth.login", gin.H{
 				"title":      "Login",
-				"csrf_token": p.generateCSRFToken(c), // Generate CSRF token
+				"csrf_token": p.generateCSRFToken(c),
+				"error":      "Email and password are required",
+				"old":        gin.H{"email": email},
 			})
-		})
-		authGroup.GET("/register", func(c *gin.Context) {
-			c.HTML(200, "auth.register", gin.H{
-				"title":      "Register",
-				"csrf_token": p.generateCSRFToken(c), // Generate CSRF token
-			})
-		})
-		authGroup.GET("/forgot-password", func(c *gin.Context) {
-			c.HTML(200, "auth.forgot-password", gin.H{
-				"title":      "Forgot Password",
-				"csrf_token": p.generateCSRFToken(c), // Generate CSRF token
-			})
-		})
+			return
+		}
 
-		// POST routes for form submissions (with CSRF protection)
-		authGroup.POST("/login", middleware.CSRFMiddleware(), func(c *gin.Context) {
-			// TODO: Implement login logic
-			c.JSON(200, gin.H{"message": "Login POST handler - to be implemented"})
-		})
-		authGroup.POST("/register", middleware.CSRFMiddleware(), func(c *gin.Context) {
-			// TODO: Implement registration logic
-			c.JSON(200, gin.H{"message": "Register POST handler - to be implemented"})
-		})
-		authGroup.POST("/forgot-password", middleware.CSRFMiddleware(), func(c *gin.Context) {
-			// TODO: Implement forgot password logic
-			c.JSON(200, gin.H{"message": "Forgot password POST handler - to be implemented"})
-		})
-	}
+		// Create login request
+		loginReq := requests.NewLoginRequest()
+		loginReq.Email = email
+		loginReq.Password = password
 
-	// Create admin route group with web middleware + auth middleware
-	adminGroup := ginEngine.Group("/admin")
-	adminGroup.Use(webMiddleware...)
-	adminGroup.Use(middleware.WebAuthenticationMiddleware()) // Require authentication
-	{
-		adminGroup.GET("/", func(c *gin.Context) {
-			c.HTML(200, "admin.dashboard", gin.H{
-				"title": "Admin Dashboard",
-				"stats": gin.H{
-					"total_users":      0,
-					"total_roles":      0,
-					"total_tenants":    0,
-					"total_activities": 0,
-				},
+		// Attempt authentication
+		loginResponse, err := authService.Login(loginReq)
+		if err != nil {
+			c.HTML(400, "auth.login", gin.H{
+				"title":      "Login",
+				"csrf_token": p.generateCSRFToken(c),
+				"error":      "Invalid email or password",
+				"old":        gin.H{"email": email},
 			})
-		})
+			return
+		}
 
-		adminGroup.GET("/users", func(c *gin.Context) {
-			c.HTML(200, "admin.users.index", gin.H{
-				"title": "Users",
-			})
-		})
+		// For web authentication, we'll use simple session storage
+		// TODO: Integrate with proper session middleware
+		maxAge := 86400 // 1 day default
+		if remember {
+			maxAge = 86400 * 30 // 30 days if remember me is checked
+		}
+		c.SetCookie("access_token", loginResponse.Auth.AccessToken, maxAge, "/", "", false, true)
+		c.SetCookie("user_id", loginResponse.Auth.User.ID, maxAge, "/", "", false, true)
 
-		adminGroup.GET("/roles", func(c *gin.Context) {
-			c.HTML(200, "admin.roles.index", gin.H{
-				"title": "Roles",
-			})
-		})
+		// Set user in context for other middleware
+		c.Set("user", loginResponse.Auth.User)
 
-		adminGroup.GET("/permissions", func(c *gin.Context) {
-			c.HTML(200, "admin.permissions.index", gin.H{
-				"title": "Permissions",
-			})
+		// Redirect to intended page or dashboard
+		redirectTo := c.Query("redirect")
+		if redirectTo == "" {
+			redirectTo = "/admin"
+		}
+		c.Redirect(302, redirectTo)
+	}, postMiddleware...).Name("auth.login.post")
+
+	r.POST("/auth/register", func(c *gin.Context) {
+		// TODO: Implement registration logic
+		c.JSON(200, gin.H{"message": "Register POST handler - to be implemented"})
+	}, postMiddleware...).Name("auth.register.post")
+
+	r.POST("/auth/forgot-password", func(c *gin.Context) {
+		// TODO: Implement forgot password logic
+		c.JSON(200, gin.H{"message": "Forgot password POST handler - to be implemented"})
+	}, postMiddleware...).Name("auth.forgot-password.post")
+
+	// Register admin routes with authentication middleware
+	adminMiddleware := append(webMiddleware, middleware.WebAuthenticationMiddleware())
+
+	r.GET("/admin", func(c *gin.Context) {
+		c.HTML(200, "admin.dashboard", gin.H{
+			"title": "Admin Dashboard",
+			"stats": gin.H{
+				"total_users":      0,
+				"total_roles":      0,
+				"total_tenants":    0,
+				"total_activities": 0,
+			},
 		})
-	}
+	}, adminMiddleware...).Name("admin.dashboard")
+
+	r.GET("/admin/users", func(c *gin.Context) {
+		c.HTML(200, "admin.users.index", gin.H{
+			"title": "Users",
+		})
+	}, adminMiddleware...).Name("admin.users.index")
+
+	r.GET("/admin/roles", func(c *gin.Context) {
+		c.HTML(200, "admin.roles.index", gin.H{
+			"title": "Roles",
+		})
+	}, adminMiddleware...).Name("admin.roles.index")
+
+	r.GET("/admin/permissions", func(c *gin.Context) {
+		c.HTML(200, "admin.permissions.index", gin.H{
+			"title": "Permissions",
+		})
+	}, adminMiddleware...).Name("admin.permissions.index")
 
 	// Register simple auth routes without complex middleware for testing
 	r.GET("/auth/login-simple", func(c *gin.Context) {
@@ -182,6 +232,59 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 		c.JSON(200, gin.H{"status": "ok"})
 	}).Name("health")
 
+	// Add simple test user route without debug condition
+	r.GET("/test-user/:email", func(c *gin.Context) {
+		email := c.Param("email")
+		userRepo := app.MustMake("user_repository").(repositories.UserRepositoryInterface)
+		user, err := userRepo.FindByEmailWithRoles(strings.ToLower(email))
+		if err != nil {
+			c.JSON(404, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, gin.H{
+			"id":            user.ID,
+			"email":         user.Email,
+			"password_hash": user.Password,
+			"is_active":     user.IsActive,
+			"roles":         user.Roles,
+		})
+	}).Name("test.user")
+
+	// Add test login route without CSRF protection
+	r.POST("/test-login", func(c *gin.Context) {
+		email := c.PostForm("email")
+		password := c.PostForm("password")
+
+		if email == "" || password == "" {
+			c.JSON(400, gin.H{"error": "Email and password are required"})
+			return
+		}
+
+		// Create login request
+		loginReq := requests.NewLoginRequest()
+		loginReq.Email = email
+		loginReq.Password = password
+
+		// Attempt authentication
+		loginResponse, err := authService.Login(loginReq)
+		if err != nil {
+			c.JSON(400, gin.H{
+				"error":   "Authentication failed",
+				"details": err.Error(),
+			})
+			return
+		}
+
+		c.JSON(200, gin.H{
+			"message": "Login successful",
+			"user": gin.H{
+				"id":    loginResponse.Auth.User.ID,
+				"name":  loginResponse.Auth.User.Name,
+				"email": loginResponse.Auth.User.Email,
+			},
+		})
+	}).Name("test.login")
+
 	// Add debug routes for development
 	if app.IsDebug() {
 		r.GET("/debug/test", func(c *gin.Context) {
@@ -190,6 +293,110 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 				"test":    true,
 			})
 		}).Name("debug.test")
+
+		// Add test login route without CSRF protection
+		r.POST("/debug/login", func(c *gin.Context) {
+			// Get form data
+			email := c.PostForm("email")
+			password := c.PostForm("password")
+			remember := c.PostForm("remember") == "1"
+
+			// Validate input
+			if email == "" || password == "" {
+				c.JSON(400, gin.H{
+					"error": "Email and password are required",
+				})
+				return
+			}
+
+			// Create login request
+			loginReq := requests.NewLoginRequest()
+			loginReq.Email = email
+			loginReq.Password = password
+
+			// Attempt authentication
+			loginResponse, err := authService.Login(loginReq)
+			if err != nil {
+				c.JSON(400, gin.H{
+					"error":   "Invalid email or password",
+					"details": err.Error(),
+				})
+				return
+			}
+
+			// For web authentication, we'll use simple session storage
+			maxAge := 86400 // 1 day default
+			if remember {
+				maxAge = 86400 * 30 // 30 days if remember me is checked
+			}
+			c.SetCookie("access_token", loginResponse.Auth.AccessToken, maxAge, "/", "", false, true)
+			c.SetCookie("user_id", loginResponse.Auth.User.ID, maxAge, "/", "", false, true)
+
+			// Set user in context for other middleware
+			c.Set("user", loginResponse.Auth.User)
+
+			c.JSON(200, gin.H{
+				"message": "Login successful",
+				"user": gin.H{
+					"id":    loginResponse.Auth.User.ID,
+					"name":  loginResponse.Auth.User.Name,
+					"email": loginResponse.Auth.User.Email,
+				},
+				"remember": remember,
+			})
+		}).Name("debug.login")
+
+		// Add CSRF token test route
+		r.GET("/debug/csrf", func(c *gin.Context) {
+			token := p.generateCSRFToken(c)
+			c.JSON(200, gin.H{
+				"csrf_token": token,
+				"message":    "CSRF token generated",
+			})
+		}).Name("debug.csrf")
+
+		// Add user debugging routes
+		r.GET("/debug/user/:email", func(c *gin.Context) {
+			email := c.Param("email")
+			userRepo := app.MustMake("user_repository").(repositories.UserRepositoryInterface)
+			user, err := userRepo.FindByEmailWithRoles(strings.ToLower(email))
+			if err != nil {
+				c.JSON(404, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(200, gin.H{
+				"id":            user.ID,
+				"email":         user.Email,
+				"password_hash": user.Password,
+				"is_active":     user.IsActive,
+				"roles":         user.Roles,
+			})
+		}).Name("debug.user")
+
+		r.POST("/debug/check-password", func(c *gin.Context) {
+			var req struct {
+				Email    string `json:"email"`
+				Password string `json:"password"`
+			}
+			if err := c.ShouldBindJSON(&req); err != nil {
+				c.JSON(400, gin.H{"error": err.Error()})
+				return
+			}
+
+			userRepo := app.MustMake("user_repository").(repositories.UserRepositoryInterface)
+			user, err := userRepo.FindByEmailWithRoles(strings.ToLower(req.Email))
+			if err != nil {
+				c.JSON(404, gin.H{"error": err.Error()})
+				return
+			}
+
+			passwordCheck := user.CheckPassword(req.Password)
+			c.JSON(200, gin.H{
+				"email":          user.Email,
+				"password_check": passwordCheck,
+				"is_active":      user.IsActive,
+			})
+		}).Name("debug.check-password")
 
 		r.GET("/debug/routes", func(c *gin.Context) {
 			routes := r.GetRoutes()
@@ -274,17 +481,72 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 		r.GET("/debug/login-simple", func(c *gin.Context) {
 			c.HTML(200, "debug.simple-login", gin.H{
 				"title":      "Simple Login Test",
-				"csrf_token": "test-csrf-token",
+				"csrf_token": p.generateCSRFToken(c),
 			})
-		}).Name("debug.login.simple")
+		}, webMiddleware...).Name("debug.login.simple")
+
+		// Add simple debug route to test template rendering
+		r.GET("/debug/auth-profile", func(c *gin.Context) {
+			c.HTML(200, "auth.profile", gin.H{
+				"title":      "Profile Test",
+				"csrf_token": "test-token-67890",
+			})
+		}).Name("debug.auth.profile")
+
+		// Add simple debug route to test template rendering
+		r.GET("/debug/template-test", func(c *gin.Context) {
+			c.HTML(200, "auth.login", gin.H{
+				"title":      "Template Test",
+				"csrf_token": "test-token-12345",
+			})
+		}).Name("debug.template.test")
+
+		// Add debug route to list all templates
+		r.GET("/debug/templates", func(c *gin.Context) {
+			// Get template engine
+			engine := app.MustMake("template.engine").(*template.HTMLEngine)
+
+			// This is a simple way to check what templates are available
+			testTemplates := []string{
+				"auth.login",
+				"auth.register",
+				"auth.profile",
+				"auth.forgot-password",
+				"auth.reset-password",
+				"auth.change-password",
+				"welcome",
+				"layouts.base",
+				"layouts.admin",
+			}
+
+			templateStatus := make(map[string]bool)
+			for _, tmpl := range testTemplates {
+				templateStatus[tmpl] = engine.HasTemplate(tmpl)
+			}
+
+			c.JSON(200, gin.H{
+				"templates": templateStatus,
+				"message":   "Template availability check",
+			})
+		}).Name("debug.templates")
 	}
 }
 
 // generateCSRFToken generates a CSRF token for the current session
 func (p *WebServiceProvider) generateCSRFToken(c *gin.Context) string {
-	// TODO: Implement proper CSRF token generation
-	// For now, return a placeholder
-	return "csrf-token-placeholder"
+	// For now, generate a simple random token
+	// TODO: Integrate with proper session-based CSRF protection
+	return fmt.Sprintf("csrf_%d_%s", time.Now().Unix(), generateRandomString(16))
+}
+
+// generateRandomString generates a random string of specified length
+func generateRandomString(length int) string {
+	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	result := make([]byte, length)
+	for i := range result {
+		result[i] = charset[rand.Intn(len(charset))]
+	}
+	return string(result)
 }
 
 // GetOrder returns the boot order for this provider

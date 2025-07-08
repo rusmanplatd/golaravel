@@ -62,10 +62,9 @@ func (c *AuthController) Login(ctx *gin.Context) {
 	}
 
 	// Create login request
-	loginReq := &requests.LoginRequest{
-		Email:    email,
-		Password: password,
-	}
+	loginReq := requests.NewLoginRequest()
+	loginReq.Email = email
+	loginReq.Password = password
 
 	// Attempt login
 	loginResponse, err := c.authService.Login(loginReq)
@@ -136,11 +135,11 @@ func (c *AuthController) Register(ctx *gin.Context) {
 	}
 
 	// Create register request
-	registerReq := &requests.RegisterRequest{
-		Name:     name,
-		Email:    email,
-		Password: password,
-	}
+	registerReq := requests.NewRegisterRequest()
+	registerReq.Name = name
+	registerReq.Email = email
+	registerReq.Password = password
+	registerReq.PasswordConfirmation = passwordConfirmation
 
 	// Attempt registration
 	_, err := c.authService.Register(registerReq)
@@ -186,9 +185,8 @@ func (c *AuthController) ForgotPassword(ctx *gin.Context) {
 	}
 
 	// Create forgot password request
-	forgotReq := &requests.ForgotPasswordRequest{
-		Email: email,
-	}
+	forgotReq := requests.NewForgotPasswordRequest()
+	forgotReq.Email = email
 
 	// Send password reset email
 	_, err := c.authService.ForgotPassword(forgotReq)
