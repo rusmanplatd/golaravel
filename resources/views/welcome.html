@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to GoLaravel</title>
+    
+    <!-- Styles -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        .hero-section {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 100px 0;
+            text-align: center;
+        }
+        
+        .feature-card {
+            transition: transform 0.3s ease;
+            border: none;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .feature-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .feature-icon {
+            font-size: 3rem;
+            color: #667eea;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                GoLaravel
+            </a>
+        </div>
+    </nav>
+
+    <main class="py-4">
+        <div class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+            <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center">
+                    <h1 class="text-4xl font-bold text-gray-900 sm:text-5xl md:text-6xl">
+                        Welcome to <span class="text-indigo-600">GoLaravel</span>
+                    </h1>
+                    <p class="mt-3 max-w-md mx-auto text-base text-gray-500 sm:text-lg md:mt-5 md:text-xl md:max-w-3xl">
+                        A Go framework inspired by Laravel's architecture, providing MVC pattern, routing, middleware, ORM-like functionality, and CLI tools.
+                    </p>
+                    <div class="mt-5 max-w-md mx-auto sm:flex sm:justify-center md:mt-8">
+                        <div class="rounded-md shadow">
+                            <a href="/auth/login" class="w-full flex items-center justify-center px-8 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 md:py-4 md:text-lg md:px-10">
+                                Get Started
+                            </a>
+                        </div>
+                        <div class="mt-3 rounded-md shadow sm:mt-0 sm:ml-3">
+                            <a href="/auth/register" class="w-full flex items-center justify-center px-8 py-3 border border-transparent text-base font-medium rounded-md text-indigo-600 bg-white hover:bg-gray-50 md:py-4 md:text-lg md:px-10">
+                                Register
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-20">
+                    <div class="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+                        <div class="pt-6">
+                            <div class="flow-root bg-white rounded-lg px-6 pb-8">
+                                <div class="-mt-6">
+                                    <div>
+                                        <span class="inline-flex items-center justify-center p-3 bg-indigo-500 rounded-md shadow-lg">
+                                            <svg class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                            </svg>
+                                        </span>
+                                    </div>
+                                    <h3 class="mt-8 text-lg font-medium text-gray-900 tracking-tight">Fast & Efficient</h3>
+                                    <p class="mt-5 text-base text-gray-500">
+                                        Built with Go's performance in mind, providing lightning-fast response times and efficient resource usage.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-6">
+                            <div class="flow-root bg-white rounded-lg px-6 pb-8">
+                                <div class="-mt-6">
+                                    <div>
+                                        <span class="inline-flex items-center justify-center p-3 bg-indigo-500 rounded-md shadow-lg">
+                                            <svg class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                            </svg>
+                                        </span>
+                                    </div>
+                                    <h3 class="mt-8 text-lg font-medium text-gray-900 tracking-tight">Laravel-like Architecture</h3>
+                                    <p class="mt-5 text-base text-gray-500">
+                                        Familiar MVC pattern with controllers, models, middleware, and services that Laravel developers will recognize.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-6">
+                            <div class="flow-root bg-white rounded-lg px-6 pb-8">
+                                <div class="-mt-6">
+                                    <div>
+                                        <span class="inline-flex items-center justify-center p-3 bg-indigo-500 rounded-md shadow-lg">
+                                            <svg class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                            </svg>
+                                        </span>
+                                    </div>
+                                    <h3 class="mt-8 text-lg font-medium text-gray-900 tracking-tight">Secure by Default</h3>
+                                    <p class="mt-5 text-base text-gray-500">
+                                        Built-in authentication, authorization, CSRF protection, and OAuth2 support to keep your application secure.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="container my-5">
+            <div class="row text-center mb-5">
+                <div class="col-12">
+                    <h2 class="display-5 fw-bold mb-3">Why Choose GoLaravel?</h2>
+                    <p class="lead text-muted">Experience the best of both worlds: Laravel's elegance with Go's performance</p>
+                </div>
+            </div>
+            
+            <div class="row g-4">
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="feature-icon">🚀</div>
+                            <h5 class="card-title fw-bold">High Performance</h5>
+                            <p class="card-text text-muted">Built on Go's powerful runtime, delivering exceptional performance and low memory usage for your applications.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="feature-icon">🎨</div>
+                            <h5 class="card-title fw-bold">Elegant Syntax</h5>
+                            <p class="card-text text-muted">Laravel-inspired syntax that makes Go development more enjoyable and productive with familiar patterns.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="feature-icon">🔧</div>
+                            <h5 class="card-title fw-bold">Rich Features</h5>
+                            <p class="card-text text-muted">Complete toolkit including ORM, authentication, queues, events, broadcasting, and more out of the box.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="feature-icon">🛡️</div>
+                            <h5 class="card-title fw-bold">Security First</h5>
+                            <p class="card-text text-muted">Built-in security features including CSRF protection, authentication, authorization, and input validation.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="feature-icon">📊</div>
+                            <h5 class="card-title fw-bold">Database ORM</h5>
+                            <p class="card-text text-muted">Powerful ORM with migrations, relationships, and query builder for seamless database operations.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="feature-icon">🌐</div>
+                            <h5 class="card-title fw-bold">Multi-Tenant</h5>
+                            <p class="card-text text-muted">Built-in multi-tenancy support for building SaaS applications with tenant isolation.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-light py-5">
+            <div class="container">
+                <div class="row align-items-center">
+                    <div class="col-md-6">
+                        <h3 class="fw-bold mb-3">Ready to Get Started?</h3>
+                        <p class="lead text-muted mb-4">
+                            GoLaravel makes it easy to build modern web applications with Go. 
+                            Start your journey today and experience the power of elegant Go development.
+                        </p>
+                        
+                        {{if ne .app_env "production"}}
+                            <div class="alert alert-info">
+                                <strong>Development Mode:</strong> You're running in {{.app_env}} environment.
+                            </div>
+                        {{end}}
+                        
+                        <div class="d-flex gap-3">
+                            <a href="/auth/register" class="btn btn-primary btn-lg">
+                                <i class="fas fa-rocket me-2"></i>
+                                Start Building
+                            </a>
+                            <a href="/docs" class="btn btn-outline-primary btn-lg">
+                                <i class="fas fa-book me-2"></i>
+                                Documentation
+                            </a>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="text-center">
+                            <img src="{{asset "images/golaravel-logo.png"}}" alt="GoLaravel Logo" class="img-fluid" style="max-height: 300px;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-light text-center text-lg-start mt-5">
+        <div class="container p-4">
+            <div class="row">
+                <div class="col-lg-12 text-center">
+                    <h5 class="text-uppercase">GoLaravel</h5>
+                    <p>A Laravel-inspired Go web framework providing elegant syntax and powerful features.</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="text-center p-3 bg-dark text-white">
+            © 2025 GoLaravel. All rights reserved.
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html> 

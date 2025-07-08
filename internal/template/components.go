@@ -609,30 +609,6 @@ func CardComponent() *ComponentBuilder {
 }
 
 // Integration with template engine
-
-// RegisterBladeDirectives registers component directives
-func RegisterBladeDirectives(engine *BladeEngine, manager *ComponentManager) {
-	// @component directive
-	engine.Directive("component", func(expression string) string {
-		return fmt.Sprintf("{{/* Component: %s */}}", expression)
-	})
-
-	// @endcomponent directive
-	engine.Directive("endcomponent", func(expression string) string {
-		return "{{/* End Component */}}"
-	})
-
-	// @slot directive
-	engine.Directive("slot", func(expression string) string {
-		return fmt.Sprintf("{{/* Slot: %s */}}", expression)
-	})
-
-	// @endslot directive
-	engine.Directive("endslot", func(expression string) string {
-		return "{{/* End Slot */}}"
-	})
-}
-
 // Template functions for components
 
 // ComponentFunctions returns template functions for components

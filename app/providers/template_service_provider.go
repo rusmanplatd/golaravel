@@ -27,10 +27,10 @@ func (p *TemplateServiceProvider) Register(app *framework.Application) error {
 		viewsPath := filepath.Join("resources", "views")
 		debug := app.IsDebug()
 
-		engine := template.NewBladeEngine(viewsPath, log, debug)
+		engine := template.NewHTMLEngine(viewsPath, log, debug)
 
 		// Set global engine
-		template.SetGlobalEngine(engine)
+		template.SetGlobalHTMLEngine(engine)
 
 		return engine
 	})
@@ -41,7 +41,7 @@ func (p *TemplateServiceProvider) Register(app *framework.Application) error {
 // Boot initializes template services
 func (p *TemplateServiceProvider) Boot(app *framework.Application) error {
 	// Get template engine
-	engine := app.GetContainer().MustMake("template.engine").(*template.BladeEngine)
+	engine := app.GetContainer().MustMake("template.engine").(*template.HTMLEngine)
 
 	// Add enhanced template functions
 	p.addTemplateFunctions(app, engine)
@@ -56,14 +56,14 @@ func (p *TemplateServiceProvider) Boot(app *framework.Application) error {
 
 	// Integrate with router
 	router := app.GetRouter()
-	bladeRenderer := template.NewBladeRender(engine)
-	router.SetHTMLTemplate(bladeRenderer)
+	htmlRenderer := template.NewHTMLRender(engine)
+	router.SetHTMLTemplate(htmlRenderer)
 
 	return nil
 }
 
 // addTemplateFunctions adds enhanced template functions
-func (p *TemplateServiceProvider) addTemplateFunctions(app *framework.Application, engine *template.BladeEngine) {
+func (p *TemplateServiceProvider) addTemplateFunctions(app *framework.Application, engine template.TemplateEngine) {
 	// Add localization functions
 	engine.AddFunction("trans", func(key string, params ...interface{}) string {
 		if len(params) > 0 {

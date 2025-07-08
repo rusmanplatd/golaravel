@@ -72,8 +72,9 @@ func Share(key string, value interface{}) {
 		return
 	}
 
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		bladeEngine.Share(key, value)
+	engine := instance.(template.TemplateEngine)
+	if htmlEngine, ok := engine.(*template.HTMLEngine); ok {
+		htmlEngine.Share(key, value)
 	}
 }
 
@@ -84,8 +85,9 @@ func Composer(views []string, callback func(map[string]interface{}) map[string]i
 		return
 	}
 
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		bladeEngine.ComposerFunc(views, callback)
+	engine := instance.(template.TemplateEngine)
+	if htmlEngine, ok := engine.(*template.HTMLEngine); ok {
+		htmlEngine.ComposerFunc(views, callback)
 	}
 }
 
@@ -96,8 +98,9 @@ func Creator(views []string, callback func(map[string]interface{}) map[string]in
 		return
 	}
 
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		bladeEngine.CreatorFunc(views, callback)
+	engine := instance.(template.TemplateEngine)
+	if htmlEngine, ok := engine.(*template.HTMLEngine); ok {
+		htmlEngine.CreatorFunc(views, callback)
 	}
 }
 
@@ -142,60 +145,33 @@ func SetLayout(layout string) {
 		return
 	}
 
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		bladeEngine.SetLayout(layout)
-	}
+	engine := instance.(template.TemplateEngine)
+	engine.SetLayout(layout)
 }
 
-// Directive registers a custom Blade directive
+// Directive registers a custom directive (deprecated for HTML engine)
 func Directive(name string, handler func(string) string) {
-	instance, err := View.GetInstance()
-	if err != nil {
-		return
-	}
-
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		bladeEngine.Directive(name, handler)
-	}
+	// HTML template engine doesn't support custom directives like Blade
+	// This function is kept for backward compatibility but does nothing
 }
 
-// HasDirective checks if a directive exists
+// HasDirective checks if a directive exists (deprecated for HTML engine)
 func HasDirective(name string) bool {
-	instance, err := View.GetInstance()
-	if err != nil {
-		return false
-	}
-
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		return bladeEngine.HasDirective(name)
-	}
-
+	// HTML template engine doesn't support custom directives like Blade
+	// This function is kept for backward compatibility but always returns false
 	return false
 }
 
-// RemoveDirective removes a custom directive
+// RemoveDirective removes a custom directive (deprecated for HTML engine)
 func RemoveDirective(name string) {
-	instance, err := View.GetInstance()
-	if err != nil {
-		return
-	}
-
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		bladeEngine.RemoveDirective(name)
-	}
+	// HTML template engine doesn't support custom directives like Blade
+	// This function is kept for backward compatibility but does nothing
 }
 
-// ListDirectives returns all registered directive names
+// ListDirectives returns all registered directive names (deprecated for HTML engine)
 func ListDirectives() []string {
-	instance, err := View.GetInstance()
-	if err != nil {
-		return []string{}
-	}
-
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		return bladeEngine.ListDirectives()
-	}
-
+	// HTML template engine doesn't support custom directives like Blade
+	// This function is kept for backward compatibility but returns empty slice
 	return []string{}
 }
 
@@ -206,7 +182,8 @@ func ShareMany(data map[string]interface{}) {
 		return
 	}
 
-	if bladeEngine, ok := instance.(*template.BladeEngine); ok {
-		bladeEngine.ShareMany(data)
+	engine := instance.(template.TemplateEngine)
+	if htmlEngine, ok := engine.(*template.HTMLEngine); ok {
+		htmlEngine.ShareMany(data)
 	}
 }

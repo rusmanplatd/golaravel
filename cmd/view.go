@@ -79,7 +79,7 @@ func runViewClear(cmd *cobra.Command, args []string) error {
 	}
 
 	// Get template engine
-	engine := template.GetGlobalEngine()
+	engine := template.GetGlobalHTMLEngine()
 	if engine == nil {
 		printError("Template engine not initialized")
 		return fmt.Errorf("template engine not initialized")
@@ -113,7 +113,7 @@ func runViewCompile(cmd *cobra.Command, args []string) error {
 	}
 
 	// Get template engine
-	engine := template.GetGlobalEngine()
+	engine := template.GetGlobalHTMLEngine()
 	if engine == nil {
 		printError("Template engine not initialized")
 		return fmt.Errorf("template engine not initialized")
@@ -230,7 +230,7 @@ func runViewCheck(cmd *cobra.Command, args []string) error {
 	}
 
 	// Get template engine
-	engine := template.GetGlobalEngine()
+	engine := template.GetGlobalHTMLEngine()
 	if engine == nil {
 		printError("Template engine not initialized")
 		return fmt.Errorf("template engine not initialized")

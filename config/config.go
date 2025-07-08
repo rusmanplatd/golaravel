@@ -546,7 +546,7 @@ func (cm *ConfigManager) setDefaults() {
 	cm.viper.SetDefault("view.paths", []string{"resources/views"})
 	cm.viper.SetDefault("view.compiled", "storage/framework/views")
 	cm.viper.SetDefault("view.cache", true)
-	cm.viper.SetDefault("view.extension", ".blade.php")
+	cm.viper.SetDefault("view.extension", ".html")
 
 	// Security defaults
 	cm.viper.SetDefault("security.csrf_token_length", 40)

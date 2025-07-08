@@ -66,7 +66,7 @@ func (p *MailServiceProvider) Register() error {
 			},
 			Templates: mail.TemplateConfig{
 				Path:   configManager.GetString("mail.templates.path", "resources/views/mail"),
-				Engine: configManager.GetString("mail.templates.engine", "blade"),
+				Engine: configManager.GetString("mail.templates.engine", "html"),
 			},
 			Queue: mail.QueueConfig{
 				Connection: configManager.GetString("mail.queue.connection", "default"),
