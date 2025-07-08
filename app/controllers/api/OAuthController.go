@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -69,10 +68,11 @@ type ClientRequest struct {
 
 // Authorize handles OAuth2 authorization requests
 // @Summary OAuth2 Authorization
-// @Description Handle OAuth2 authorization code flow
+// @Description Handle OAuth2 authorization requests
 // @Tags OAuth2
 // @Accept json
 // @Produce json
+// @Security BearerAuth
 // @Param request body AuthorizeRequest true "Authorization request"
 // @Success 200 {object} map[string]interface{} "Authorization successful"
 // @Failure 400 {object} map[string]interface{} "Bad request"
@@ -95,12 +95,18 @@ func (c *OAuthController) Authorize(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	// Generate authorization code
-	authCode, err := c.oauthService.GenerateAuthorizationCode(
-		req.ClientID,
+	// Parse scopes
+	var scopes []string
+	if req.Scope != "" {
+		scopes = strings.Fields(req.Scope)
+	}
+
+	// Create authorization code
+	authCode, err := c.oauthService.CreateAuthorizationCode(
 		userModel.ID,
-		req.RedirectURI,
-		req.Scope,
+		req.ClientID,
+		scopes,
+		nil, // Use default expiration
 	)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to generate authorization code", err.Error())
@@ -108,14 +114,14 @@ func (c *OAuthController) Authorize(ctx *gin.Context) {
 	}
 
 	// Build redirect URL
-	redirectURL := req.RedirectURI + "?code=" + authCode
+	redirectURL := req.RedirectURI + "?code=" + authCode.ID
 	if req.State != "" {
 		redirectURL += "&state=" + req.State
 	}
 
 	helpers.SuccessResponse(ctx, gin.H{
 		"redirect_url": redirectURL,
-		"code":         authCode,
+		"code":         authCode.ID,
 	})
 }
 
@@ -187,13 +193,25 @@ func (c *OAuthController) RefreshToken(ctx *gin.Context) {
 		return
 	}
 
-	response, err := c.oauthService.RefreshToken(req.RefreshToken)
+	accessToken, refreshToken, err := c.oauthService.RefreshAccessToken(req.RefreshToken)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Token refresh failed", err.Error())
 		return
 	}
 
-	helpers.SuccessResponse(ctx, response)
+	// Generate JWT for the new access token
+	jwtToken, err := c.oauthService.GenerateJWT(accessToken)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to generate JWT", err.Error())
+		return
+	}
+
+	helpers.SuccessResponse(ctx, gin.H{
+		"access_token":  jwtToken,
+		"refresh_token": refreshToken.ID,
+		"token_type":    "Bearer",
+		"expires_in":    int64(24 * 60 * 60), // 24 hours in seconds
+	})
 }
 
 // RevokeToken handles OAuth2 token revocation
@@ -278,8 +296,7 @@ func (c *OAuthController) CreateClient(ctx *gin.Context) {
 	client, err := c.oauthService.CreateClient(
 		req.Name,
 		req.RedirectURI,
-		req.Scopes,
-		userModel.ID,
+		&userModel.ID,
 		req.IsPersonal,
 		req.IsPassword,
 	)
@@ -313,10 +330,7 @@ func (c *OAuthController) GetClients(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
-
-	clients, total, err := c.oauthService.GetUserClients(userModel.ID, page, limit)
+	clients, err := c.oauthService.GetClients(&userModel.ID)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get clients", err.Error())
 		return
@@ -324,9 +338,7 @@ func (c *OAuthController) GetClients(ctx *gin.Context) {
 
 	helpers.SuccessResponse(ctx, gin.H{
 		"clients": clients,
-		"total":   total,
-		"page":    page,
-		"limit":   limit,
+		"total":   len(clients),
 	})
 }
 
@@ -342,7 +354,7 @@ func (c *OAuthController) GetClients(ctx *gin.Context) {
 // @Success 200 {object} models.OAuthClient "Client updated"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
-// @Failure 404 {object} map[string]interface{} "Client not found"
+// @Failure 404 {object} map[string]interface{} "Not found"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/oauth/clients/{id} [put]
 func (c *OAuthController) UpdateClient(ctx *gin.Context) {
@@ -358,20 +370,18 @@ func (c *OAuthController) UpdateClient(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	userModel := user.(*models.User)
-
-	client, err := c.oauthService.UpdateClient(clientID, userModel.ID, req.Name, req.RedirectURI, req.Scopes)
+	client, err := c.oauthService.UpdateClient(
+		clientID,
+		req.Name,
+		req.RedirectURI,
+	)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			helpers.ErrorResponse(ctx, http.StatusNotFound, "Client not found", err.Error())
-			return
-		}
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to update client", err.Error())
 		return
 	}
@@ -390,7 +400,7 @@ func (c *OAuthController) UpdateClient(ctx *gin.Context) {
 // @Success 200 {object} map[string]interface{} "Client deleted"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
-// @Failure 404 {object} map[string]interface{} "Client not found"
+// @Failure 404 {object} map[string]interface{} "Not found"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/oauth/clients/{id} [delete]
 func (c *OAuthController) DeleteClient(ctx *gin.Context) {
@@ -400,20 +410,14 @@ func (c *OAuthController) DeleteClient(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	userModel := user.(*models.User)
-
-	err := c.oauthService.DeleteClient(clientID, userModel.ID)
+	err := c.oauthService.DeleteClient(clientID)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			helpers.ErrorResponse(ctx, http.StatusNotFound, "Client not found", err.Error())
-			return
-		}
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to delete client", err.Error())
 		return
 	}
@@ -423,7 +427,7 @@ func (c *OAuthController) DeleteClient(ctx *gin.Context) {
 	})
 }
 
-// GetTokens returns user's OAuth2 tokens
+// GetTokens returns user's OAuth2 access tokens
 // @Summary Get OAuth2 Tokens
 // @Description Get user's OAuth2 access tokens
 // @Tags OAuth2
@@ -445,10 +449,7 @@ func (c *OAuthController) GetTokens(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
-
-	tokens, total, err := c.oauthService.GetUserTokens(userModel.ID, page, limit)
+	tokens, err := c.oauthService.GetUserTokens(userModel.ID)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get tokens", err.Error())
 		return
@@ -456,41 +457,133 @@ func (c *OAuthController) GetTokens(ctx *gin.Context) {
 
 	helpers.SuccessResponse(ctx, gin.H{
 		"tokens": tokens,
-		"total":  total,
-		"page":   page,
-		"limit":  limit,
+		"total":  len(tokens),
 	})
 }
 
 // Helper methods for different grant types
 
 func (c *OAuthController) handleAuthorizationCodeGrant(req TokenRequest) (map[string]interface{}, error) {
-	return c.oauthService.ExchangeAuthorizationCode(
+	accessToken, refreshToken, err := c.oauthService.ExchangeAuthorizationCode(
 		req.Code,
 		req.ClientID,
 		req.ClientSecret,
-		req.RedirectURI,
 	)
+	if err != nil {
+		return nil, err
+	}
+
+	// Generate JWT for the access token
+	jwtToken, err := c.oauthService.GenerateJWT(accessToken)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]interface{}{
+		"access_token":  jwtToken,
+		"refresh_token": refreshToken.ID,
+		"token_type":    "Bearer",
+		"expires_in":    int64(24 * 60 * 60), // 24 hours in seconds
+	}, nil
 }
 
 func (c *OAuthController) handlePasswordGrant(req TokenRequest) (map[string]interface{}, error) {
-	return c.oauthService.PasswordGrant(
-		req.Username,
-		req.Password,
-		req.ClientID,
-		req.ClientSecret,
-		req.Scope,
-	)
+	// Validate client credentials
+	client, err := c.oauthService.ValidateClient(req.ClientID, req.ClientSecret)
+	if err != nil {
+		return nil, err
+	}
+
+	// Authenticate user using Login method
+	loginReq := &services.LoginRequest{
+		Email:    req.Username,
+		Password: req.Password,
+	}
+	user, err := c.userService.Login(loginReq)
+	if err != nil {
+		return nil, err
+	}
+
+	// Parse scopes
+	var scopes []string
+	if req.Scope != "" {
+		scopes = strings.Fields(req.Scope)
+	}
+
+	// Create access token
+	accessToken, err := c.oauthService.CreateAccessToken(&user.ID, client.ID, "Password Grant Token", scopes, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	// Create refresh token
+	refreshToken, err := c.oauthService.CreateRefreshToken(accessToken.ID, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	// Generate JWT
+	jwtToken, err := c.oauthService.GenerateJWT(accessToken)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]interface{}{
+		"access_token":  jwtToken,
+		"refresh_token": refreshToken.ID,
+		"token_type":    "Bearer",
+		"expires_in":    int64(24 * 60 * 60), // 24 hours in seconds
+	}, nil
 }
 
 func (c *OAuthController) handleClientCredentialsGrant(req TokenRequest) (map[string]interface{}, error) {
-	return c.oauthService.ClientCredentialsGrant(
-		req.ClientID,
-		req.ClientSecret,
-		req.Scope,
-	)
+	// Validate client credentials
+	client, err := c.oauthService.ValidateClient(req.ClientID, req.ClientSecret)
+	if err != nil {
+		return nil, err
+	}
+
+	// Parse scopes
+	var scopes []string
+	if req.Scope != "" {
+		scopes = strings.Fields(req.Scope)
+	}
+
+	// Create access token (no user ID for client credentials)
+	accessToken, err := c.oauthService.CreateAccessToken(nil, client.ID, "Client Credentials Token", scopes, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	// Generate JWT
+	jwtToken, err := c.oauthService.GenerateJWT(accessToken)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]interface{}{
+		"access_token": jwtToken,
+		"token_type":   "Bearer",
+		"expires_in":   int64(24 * 60 * 60), // 24 hours in seconds
+	}, nil
 }
 
 func (c *OAuthController) handleRefreshTokenGrant(req TokenRequest) (map[string]interface{}, error) {
-	return c.oauthService.RefreshToken(req.RefreshToken)
+	accessToken, refreshToken, err := c.oauthService.RefreshAccessToken(req.RefreshToken)
+	if err != nil {
+		return nil, err
+	}
+
+	// Generate JWT for the new access token
+	jwtToken, err := c.oauthService.GenerateJWT(accessToken)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]interface{}{
+		"access_token":  jwtToken,
+		"refresh_token": refreshToken.ID,
+		"token_type":    "Bearer",
+		"expires_in":    int64(24 * 60 * 60), // 24 hours in seconds
+	}, nil
 }

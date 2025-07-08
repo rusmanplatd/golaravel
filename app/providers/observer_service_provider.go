@@ -3,12 +3,12 @@ package providers
 import (
 	"reflect"
 
-	"github.com/rusman-plat-d/golaravel/app/events"
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/observers"
-	"github.com/rusman-plat-d/golaravel/internal/activity"
+	"github.com/rusman-plat-d/golaravel/internal/database"
 	"github.com/rusman-plat-d/golaravel/internal/eloquent"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
+	"gorm.io/gorm"
 )
 
 // ObserverServiceProvider handles observer registration
@@ -47,35 +47,24 @@ func (p *ObserverServiceProvider) Boot(app *framework.Application) error {
 
 // registerObservers registers all application observers
 func (p *ObserverServiceProvider) registerObservers(app *framework.Application, manager *eloquent.ObserverManager) {
-	// Get dependencies for observers
-	logger := app.GetLogger()
-
-	// Get activity logger if available
-	var activityLogger activity.ActivityLoggerInterface
-	if activityService, err := app.Make("activity.logger"); err == nil {
-		if typed, ok := activityService.(activity.ActivityLoggerInterface); ok {
-			activityLogger = typed
-		}
-	}
-
-	// Get event manager if available
-	var eventManager *events.EventManager
-	if eventService, err := app.Make("event.dispatcher"); err == nil {
-		if typed, ok := eventService.(*events.EventManager); ok {
-			eventManager = typed
+	// Get database connection from container
+	var db *gorm.DB
+	if dbService, err := app.Make("database"); err == nil {
+		if dbInstance, ok := dbService.(*database.Database); ok {
+			db = dbInstance.Default()
 		}
 	}
 
 	// Register User observer
-	if logger != nil {
-		userObserver := observers.NewUserObserver(logger, activityLogger, eventManager)
+	if db != nil {
+		userObserver := observers.NewUserObserver(db)
 		manager.Register(reflect.TypeOf(models.User{}), userObserver)
 	}
 
 	// Register other observers here as needed
 	// Example:
-	// if logger != nil {
-	//     postObserver := observers.NewPostObserver(logger, activityLogger, eventManager)
+	// if db != nil {
+	//     postObserver := observers.NewPostObserver(db)
 	//     manager.Register(reflect.TypeOf(models.Post{}), postObserver)
 	// }
 }

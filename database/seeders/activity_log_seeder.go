@@ -58,11 +58,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "system_events",
 			Description: "System started successfully",
 			SubjectType: "System",
-			SubjectID:   &systemSubjectID,
+			SubjectID:   systemSubjectID,
 			CauserType:  "System",
-			CauserID:    nil, // System events have no causer
+			CauserID:    "", // System events have no causer
 			Event:       "system_start",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"version":     "1.0.0",
 				"environment": "development",
 				"start_time":  time.Now().Format(time.RFC3339),
@@ -74,11 +74,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "user_management",
 			Description: "Admin user logged in",
 			SubjectType: "User",
-			SubjectID:   &adminUser.ID,
+			SubjectID:   adminUser.ID,
 			CauserType:  "User",
-			CauserID:    &adminUser.ID, // User events have a causer
+			CauserID:    adminUser.ID, // User events have a causer
 			Event:       "login",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"ip_address": "127.0.0.1",
 				"user_agent": "Mozilla/5.0 (GoLaravel/1.0.0)",
 				"method":     "password",
@@ -90,11 +90,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "user_management",
 			Description: "User profile updated",
 			SubjectType: "User",
-			SubjectID:   &adminUser.ID,
+			SubjectID:   adminUser.ID,
 			CauserType:  "User",
-			CauserID:    &adminUser.ID, // User events have a causer
+			CauserID:    adminUser.ID, // User events have a causer
 			Event:       "updated",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"old": map[string]interface{}{
 					"name":       "Administrator",
 					"updated_at": time.Now().Add(-1 * time.Hour).Format(time.RFC3339),
@@ -115,11 +115,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "tenant_management",
 			Description: "Default tenant created",
 			SubjectType: "Tenant",
-			SubjectID:   &defaultTenant.ID,
+			SubjectID:   defaultTenant.ID,
 			CauserType:  "System",
-			CauserID:    nil, // System events have no causer
+			CauserID:    "", // System events have no causer
 			Event:       "created",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"attributes": map[string]interface{}{
 					"name":       defaultTenant.Name,
 					"slug":       defaultTenant.Slug,
@@ -135,11 +135,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "authentication",
 			Description: "OAuth client created",
 			SubjectType: "OAuthClient",
-			SubjectID:   &oauthClientSubjectID,
+			SubjectID:   oauthClientSubjectID,
 			CauserType:  "System",
-			CauserID:    nil, // System events have no causer
+			CauserID:    "", // System events have no causer
 			Event:       "created",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"client_name": "GoLaravel Web App",
 				"client_type": "web_application",
 				"scopes":      []string{"read", "write"},
@@ -150,11 +150,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "data_changes",
 			Description: "Database seeding completed",
 			SubjectType: "System",
-			SubjectID:   &databaseSubjectID,
+			SubjectID:   databaseSubjectID,
 			CauserType:  "System",
-			CauserID:    nil, // System events have no causer
+			CauserID:    "", // System events have no causer
 			Event:       "seeding_completed",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"tables_seeded": []string{
 					"users", "roles", "permissions", "tenants",
 					"oauth_clients", "notifications", "activity_logs",
@@ -171,11 +171,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "security_events",
 			Description: "Failed login attempt",
 			SubjectType: "User",
-			SubjectID:   &adminUser.ID,
+			SubjectID:   adminUser.ID,
 			CauserType:  "User",
-			CauserID:    &adminUser.ID, // User events have a causer
+			CauserID:    adminUser.ID, // User events have a causer
 			Event:       "login_failed",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"ip_address":     "192.168.1.100",
 				"user_agent":     "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
 				"failure_reason": "invalid_password",
@@ -187,11 +187,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "api_usage",
 			Description: "API endpoint accessed",
 			SubjectType: "APIEndpoint",
-			SubjectID:   &apiEndpointSubjectID,
+			SubjectID:   apiEndpointSubjectID,
 			CauserType:  "User",
-			CauserID:    &adminUser.ID, // User events have a causer
+			CauserID:    adminUser.ID, // User events have a causer
 			Event:       "api_request",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"method":        "GET",
 				"endpoint":      "/api/v1/users",
 				"status_code":   200,
@@ -205,11 +205,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "notifications",
 			Description: "Welcome notification sent",
 			SubjectType: "Notification",
-			SubjectID:   &notificationSubjectID,
+			SubjectID:   notificationSubjectID,
 			CauserType:  "System",
-			CauserID:    nil, // System events have no causer
+			CauserID:    "", // System events have no causer
 			Event:       "notification_sent",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"recipient":         adminUser.Email,
 				"notification_type": "welcome",
 				"channel":           "email",
@@ -222,11 +222,11 @@ func (als *ActivityLogSeeder) Run(db *gorm.DB) error {
 			LogName:     "file_operations",
 			Description: "File uploaded",
 			SubjectType: "File",
-			SubjectID:   &fileSubjectID,
+			SubjectID:   fileSubjectID,
 			CauserType:  "User",
-			CauserID:    &adminUser.ID, // User events have a causer
+			CauserID:    adminUser.ID, // User events have a causer
 			Event:       "file_uploaded",
-			Properties: models.JSON{
+			Properties: map[string]interface{}{
 				"filename":     "avatar.jpg",
 				"file_size":    "245KB",
 				"mime_type":    "image/jpeg",

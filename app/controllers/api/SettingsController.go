@@ -55,7 +55,7 @@ type BulkSettingsRequest struct {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/settings/system [get]
 func (c *SettingsController) GetSystemSettings(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -135,7 +135,7 @@ func (c *SettingsController) GetSystemSetting(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -190,7 +190,7 @@ func (c *SettingsController) UpdateSystemSetting(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -226,7 +226,7 @@ func (c *SettingsController) UpdateSystemSettings(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -442,7 +442,7 @@ func (c *SettingsController) ResetUserPreferences(ctx *gin.Context) {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/settings/available [get]
 func (c *SettingsController) GetAvailableSettings(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -525,7 +525,7 @@ func (c *SettingsController) GetAvailableSettings(ctx *gin.Context) {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/settings/export [get]
 func (c *SettingsController) ExportSettings(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -572,7 +572,7 @@ func (c *SettingsController) ImportSettings(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -619,7 +619,7 @@ func (c *SettingsController) ValidateSettings(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -661,7 +661,7 @@ func (c *SettingsController) ValidateSettings(ctx *gin.Context) {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/settings/cache/clear [post]
 func (c *SettingsController) ClearCache(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return

@@ -1,247 +1,222 @@
 package resources
 
 import (
-	"github.com/gin-gonic/gin"
+	"time"
 
 	"github.com/rusman-plat-d/golaravel/app/models"
-	"github.com/rusman-plat-d/golaravel/internal/resources"
 )
 
-// UserResource represents a user API resource
+// UserResource represents a user resource for API responses
 type UserResource struct {
-	*resources.BaseJsonResource
-}
+	ID              string     `json:"id"`
+	Name            string     `json:"name"`
+	Email           string     `json:"email"`
+	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
+	Avatar          string     `json:"avatar,omitempty"`
+	IsActive        bool       `json:"is_active"`
+	LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 
-// NewUserResource creates a new user resource
-func NewUserResource(user *models.User) *UserResource {
-	return &UserResource{
-		BaseJsonResource: resources.NewJsonResource(user),
-	}
-}
-
-// ToArray converts the user resource to an array
-func (ur *UserResource) ToArray(ctx *gin.Context) map[string]interface{} {
-	user, ok := ur.GetResource().(*models.User)
-	if !ok {
-		return map[string]interface{}{}
-	}
-
-	return map[string]interface{}{
-		"id":                user.ID,
-		"name":              user.Name,
-		"email":             user.Email,
-		"email_verified_at": ur.formatDate(user.EmailVerifiedAt),
-		"avatar":            user.Avatar,
-		"is_active":         user.IsActive,
-		"created_at":        user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		"updated_at":        user.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
-
-		// Conditional attributes
-		"roles":            ur.whenLoaded("roles", ur.getRoles(ctx, user)),
-		"permissions":      ur.whenLoaded("permissions", ur.getPermissions(ctx, user)),
-		"profile_complete": ur.isProfileComplete(user),
-		"last_login_at":    ur.formatDate(user.LastLoginAt),
-
-		// Admin-only attributes
-		"created_by": ur.whenAdmin(ctx, user.CreatedBy),
-		"updated_by": ur.whenAdmin(ctx, user.UpdatedBy),
-		"deleted_at": ur.whenAdmin(ctx, ur.formatDate(user.DeletedAt)),
-		"deleted_by": ur.whenAdmin(ctx, user.DeletedBy),
-	}
-}
-
-// With adds additional data to the resource
-func (ur *UserResource) With(ctx *gin.Context) map[string]interface{} {
-	return map[string]interface{}{
-		"meta": map[string]interface{}{
-			"resource_type": "user",
-			"version":       "1.0",
-		},
-	}
-}
-
-// Helper methods
-
-// formatDate formats a date pointer
-func (ur *UserResource) formatDate(date interface{}) interface{} {
-	if date == nil {
-		return nil
-	}
-
-	switch d := date.(type) {
-	case *string:
-		if d == nil {
-			return nil
-		}
-		return *d
-	default:
-		return date
-	}
-}
-
-// whenLoaded includes data when relationship is loaded
-func (ur *UserResource) whenLoaded(relationship string, value interface{}) interface{} {
-	// In a real implementation, you would check if the relationship is loaded
-	// For now, we'll return the value if it's not nil
-	if value == nil {
-		return nil
-	}
-	return value
-}
-
-// whenAdmin includes data only for admin users
-func (ur *UserResource) whenAdmin(ctx *gin.Context, value interface{}) interface{} {
-	userRole, exists := ctx.Get("user_role")
-	if !exists || userRole != "admin" {
-		return nil
-	}
-	return value
-}
-
-// isProfileComplete checks if user profile is complete
-func (ur *UserResource) isProfileComplete(user *models.User) bool {
-	return user.Name != "" && user.Email != "" && user.Avatar != ""
-}
-
-// getRoles gets user roles (would typically come from database relationship)
-func (ur *UserResource) getRoles(ctx *gin.Context, user *models.User) interface{} {
-	// This would typically be loaded from the database
-	// For now, return nil to indicate not loaded
-	return nil
-}
-
-// getPermissions gets user permissions (would typically come from database relationship)
-func (ur *UserResource) getPermissions(ctx *gin.Context, user *models.User) interface{} {
-	// This would typically be loaded from the database
-	// For now, return nil to indicate not loaded
-	return nil
+	// Conditional fields
+	Roles       []RoleResource       `json:"roles,omitempty"`
+	Permissions []PermissionResource `json:"permissions,omitempty"`
+	Tenants     []TenantResource     `json:"tenants,omitempty"`
 }
 
 // UserCollection represents a collection of user resources
 type UserCollection struct {
-	*resources.BaseResourceCollection
+	Data []UserResource `json:"data"`
+	Meta interface{}    `json:"meta,omitempty"`
 }
 
-// NewUserCollection creates a new user collection
-func NewUserCollection(users []*models.User) *UserCollection {
-	return &UserCollection{
-		BaseResourceCollection: resources.NewResourceCollection(users),
-	}
-}
-
-// CollectResource processes each user in the collection
-func (uc *UserCollection) CollectResource(ctx *gin.Context, resource interface{}) resources.JsonResource {
-	if user, ok := resource.(*models.User); ok {
-		return NewUserResource(user)
-	}
-	return resources.NewJsonResource(resource)
-}
-
-// UserPaginatedCollection represents a paginated collection of user resources
-type UserPaginatedCollection struct {
-	*resources.PaginatedResourceCollection
-}
-
-// NewUserPaginatedCollection creates a new paginated user collection
-func NewUserPaginatedCollection(users []*models.User, pagination *resources.PaginationMeta) *UserPaginatedCollection {
-	collection := resources.NewPaginatedResourceCollection(users, pagination)
-	collection.SetCollects(func(ctx *gin.Context, resource interface{}) resources.JsonResource {
-		if user, ok := resource.(*models.User); ok {
-			return NewUserResource(user)
-		}
-		return resources.NewJsonResource(resource)
-	})
-
-	return &UserPaginatedCollection{
-		PaginatedResourceCollection: collection,
-	}
-}
-
-// PublicUserResource represents a public user resource (limited data)
+// PublicUserResource represents a public user resource with limited fields
 type PublicUserResource struct {
-	*resources.BaseJsonResource
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Avatar    string    `json:"avatar,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
-// NewPublicUserResource creates a new public user resource
-func NewPublicUserResource(user *models.User) *PublicUserResource {
+// SessionResource represents a session resource
+type SessionResource struct {
+	ID        string    `json:"id"`
+	UserAgent *string   `json:"user_agent,omitempty"`
+	IPAddress *string   `json:"ip_address,omitempty"`
+	Location  *string   `json:"location,omitempty"`
+	Device    *string   `json:"device,omitempty"`
+	Platform  *string   `json:"platform,omitempty"`
+	Browser   *string   `json:"browser,omitempty"`
+	IsActive  bool      `json:"is_active"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ToUserResource converts a user model to a user resource
+func ToUserResource(user *models.User) *UserResource {
+	if user == nil {
+		return nil
+	}
+
+	resource := &UserResource{
+		ID:              user.ID,
+		Name:            user.Name,
+		Email:           user.Email,
+		EmailVerifiedAt: user.EmailVerifiedAt,
+		Avatar:          user.Avatar,
+		IsActive:        user.IsActive,
+		LastLoginAt:     user.LastLoginAt,
+		CreatedAt:       user.CreatedAt,
+		UpdatedAt:       user.UpdatedAt,
+	}
+
+	return resource
+}
+
+// ToUserResourceWithRoles converts a user model to a user resource with roles
+func ToUserResourceWithRoles(user *models.User) *UserResource {
+	resource := ToUserResource(user)
+	if resource == nil {
+		return nil
+	}
+
+	// Convert roles - this would need to be implemented when role resource is available
+	// if user.Roles != nil {
+	// 	resource.Roles = make([]RoleResource, len(user.Roles))
+	// 	for i, role := range user.Roles {
+	// 		resource.Roles[i] = *ToRoleResource(&role)
+	// 	}
+	// }
+
+	return resource
+}
+
+// ToUserResourceWithPermissions converts a user model to a user resource with permissions
+func ToUserResourceWithPermissions(user *models.User) *UserResource {
+	resource := ToUserResource(user)
+	if resource == nil {
+		return nil
+	}
+
+	// Convert permissions - this would need to be implemented when permission resource is available
+	// if user.Permissions != nil {
+	// 	resource.Permissions = make([]PermissionResource, len(user.Permissions))
+	// 	for i, permission := range user.Permissions {
+	// 		resource.Permissions[i] = *ToPermissionResource(&permission)
+	// 	}
+	// }
+
+	return resource
+}
+
+// ToUserResourceWithTenants converts a user model to a user resource with tenants
+func ToUserResourceWithTenants(user *models.User) *UserResource {
+	resource := ToUserResource(user)
+	if resource == nil {
+		return nil
+	}
+
+	// Convert tenants - this would need to be implemented when tenant resource is available
+	// if user.Tenants != nil {
+	// 	resource.Tenants = make([]TenantResource, len(user.Tenants))
+	// 	for i, tenant := range user.Tenants {
+	// 		resource.Tenants[i] = *ToTenantResource(&tenant)
+	// 	}
+	// }
+
+	return resource
+}
+
+// ToUserCollection converts a slice of user models to a user collection
+func ToUserCollection(users []models.User) *UserCollection {
+	collection := &UserCollection{
+		Data: make([]UserResource, len(users)),
+	}
+
+	for i, user := range users {
+		collection.Data[i] = *ToUserResource(&user)
+	}
+
+	return collection
+}
+
+// ToPublicUserResource converts a user model to a public user resource
+func ToPublicUserResource(user *models.User) *PublicUserResource {
+	if user == nil {
+		return nil
+	}
+
 	return &PublicUserResource{
-		BaseJsonResource: resources.NewJsonResource(user),
+		ID:        user.ID,
+		Name:      user.Name,
+		Avatar:    user.Avatar,
+		CreatedAt: user.CreatedAt,
 	}
 }
 
-// ToArray converts the public user resource to an array
-func (pur *PublicUserResource) ToArray(ctx *gin.Context) map[string]interface{} {
-	user, ok := pur.GetResource().(*models.User)
-	if !ok {
-		return map[string]interface{}{}
+// ToPublicUserCollection converts a slice of user models to a public user collection
+func ToPublicUserCollection(users []models.User) []PublicUserResource {
+	collection := make([]PublicUserResource, len(users))
+
+	for i, user := range users {
+		collection[i] = *ToPublicUserResource(&user)
 	}
 
-	return map[string]interface{}{
-		"id":         user.ID,
-		"name":       user.Name,
-		"avatar":     user.Avatar,
-		"created_at": user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	return collection
+}
+
+// WithRoles adds roles to the user resource
+func (r *UserResource) WithRoles(roles []models.Role) *UserResource {
+	// This would need to be implemented when role resource is available
+	// r.Roles = make([]RoleResource, len(roles))
+	// for i, role := range roles {
+	// 	r.Roles[i] = *ToRoleResource(&role)
+	// }
+	return r
+}
+
+// WithPermissions adds permissions to the user resource
+func (r *UserResource) WithPermissions(permissions []models.Permission) *UserResource {
+	// This would need to be implemented when permission resource is available
+	// r.Permissions = make([]PermissionResource, len(permissions))
+	// for i, permission := range permissions {
+	// 	r.Permissions[i] = *ToPermissionResource(&permission)
+	// }
+	return r
+}
+
+// WithTenants adds tenants to the user resource
+func (r *UserResource) WithTenants(tenants []models.Tenant) *UserResource {
+	// This would need to be implemented when tenant resource is available
+	// r.Tenants = make([]TenantResource, len(tenants))
+	// for i, tenant := range tenants {
+	// 	r.Tenants[i] = *ToTenantResource(&tenant)
+	// }
+	return r
+}
+
+// PaginatedUserCollection represents a paginated collection of user resources
+type PaginatedUserCollection struct {
+	Data        []UserResource `json:"data"`
+	Total       int64          `json:"total"`
+	PerPage     int            `json:"per_page"`
+	CurrentPage int            `json:"current_page"`
+	LastPage    int            `json:"last_page"`
+	From        int            `json:"from"`
+	To          int            `json:"to"`
+}
+
+// ToPaginatedUserCollection converts a pagination result to a paginated user collection
+func ToPaginatedUserCollection(result interface{}) *PaginatedUserCollection {
+	// This would need to be implemented based on the actual pagination result structure
+	// For now, return an empty collection
+	return &PaginatedUserCollection{
+		Data:        []UserResource{},
+		Total:       0,
+		PerPage:     10,
+		CurrentPage: 1,
+		LastPage:    1,
+		From:        0,
+		To:          0,
 	}
-}
-
-// AuthUserResource represents an authenticated user resource (includes sensitive data)
-type AuthUserResource struct {
-	*UserResource
-}
-
-// NewAuthUserResource creates a new authenticated user resource
-func NewAuthUserResource(user *models.User) *AuthUserResource {
-	return &AuthUserResource{
-		UserResource: NewUserResource(user),
-	}
-}
-
-// ToArray converts the authenticated user resource to an array
-func (aur *AuthUserResource) ToArray(ctx *gin.Context) map[string]interface{} {
-	// Get base user data
-	data := aur.UserResource.ToArray(ctx)
-
-	// Add sensitive data for authenticated user
-	user, ok := aur.GetResource().(*models.User)
-	if !ok {
-		return data
-	}
-
-	// Add additional authenticated user data
-	data["email_verified"] = user.EmailVerifiedAt != nil
-	data["two_factor_enabled"] = false // Would come from user settings
-	data["notification_preferences"] = map[string]interface{}{
-		"email_notifications": true,
-		"push_notifications":  true,
-		"sms_notifications":   false,
-	}
-
-	return data
-}
-
-// Helper functions for creating user resources
-
-// MakeUserResource creates a user resource
-func MakeUserResource(user *models.User) resources.JsonResource {
-	return NewUserResource(user)
-}
-
-// MakePublicUserResource creates a public user resource
-func MakePublicUserResource(user *models.User) resources.JsonResource {
-	return NewPublicUserResource(user)
-}
-
-// MakeAuthUserResource creates an authenticated user resource
-func MakeAuthUserResource(user *models.User) resources.JsonResource {
-	return NewAuthUserResource(user)
-}
-
-// MakeUserCollection creates a user collection
-func MakeUserCollection(users []*models.User) resources.ResourceCollection {
-	return NewUserCollection(users)
-}
-
-// MakeUserPaginatedCollection creates a paginated user collection
-func MakeUserPaginatedCollection(users []*models.User, pagination *resources.PaginationMeta) *UserPaginatedCollection {
-	return NewUserPaginatedCollection(users, pagination)
 }

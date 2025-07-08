@@ -1,6 +1,8 @@
 package activity
 
 import (
+	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -116,7 +118,7 @@ func (b *ActivityBuilder) Save() error {
 }
 
 // extractModelInfo extracts type and ID from a model
-func extractModelInfo(model interface{}) (string, *string) {
+func extractModelInfo(model interface{}) (string, string) {
 	v := reflect.ValueOf(model)
 	t := reflect.TypeOf(model)
 
@@ -139,10 +141,10 @@ func extractModelInfo(model interface{}) (string, *string) {
 		}
 	}
 
-	var modelID *string
+	var modelID string
 	if idField.IsValid() && idField.CanInterface() {
 		if id, ok := idField.Interface().(string); ok && id != "" {
-			modelID = &id
+			modelID = id
 		}
 	}
 
@@ -299,26 +301,17 @@ func (s *ActivityLogService) GetActivityLogs(filter *models.ActivityLogFilter, l
 
 	// Apply filters
 	if filter != nil {
-		if filter.LogName != nil {
+		if filter.LogName != nil && *filter.LogName != "" {
 			query = query.Where("log_name = ?", *filter.LogName)
 		}
-		if filter.SubjectType != nil {
+		if filter.SubjectType != nil && *filter.SubjectType != "" {
 			query = query.Where("subject_type = ?", *filter.SubjectType)
 		}
-		if filter.SubjectID != nil {
-			query = query.Where("subject_id = ?", *filter.SubjectID)
-		}
-		if filter.CauserType != nil {
+		if filter.CauserType != nil && *filter.CauserType != "" {
 			query = query.Where("causer_type = ?", *filter.CauserType)
 		}
-		if filter.CauserID != nil {
-			query = query.Where("causer_id = ?", *filter.CauserID)
-		}
-		if filter.Event != nil {
+		if filter.Event != nil && *filter.Event != "" {
 			query = query.Where("event = ?", *filter.Event)
-		}
-		if filter.BatchID != nil {
-			query = query.Where("batch_id = ?", *filter.BatchID)
 		}
 		if filter.DateFrom != nil {
 			query = query.Where("created_at >= ?", *filter.DateFrom)
@@ -348,7 +341,7 @@ func (s *ActivityLogService) GetActivitySummary(filter *models.ActivityLogFilter
 
 	// Apply filters
 	if filter != nil {
-		if filter.LogName != nil {
+		if filter.LogName != nil && *filter.LogName != "" {
 			query = query.Where("log_name = ?", *filter.LogName)
 		}
 		if filter.DateFrom != nil {
@@ -374,6 +367,166 @@ func (s *ActivityLogService) CleanOldLogs(olderThan time.Duration) (int64, error
 // StartBatch starts a new activity batch
 func (s *ActivityLogService) StartBatch() string {
 	return ulid.Make().String()
+}
+
+// GetLogNames returns all unique log names
+func (s *ActivityLogService) GetLogNames() ([]string, error) {
+	var logNames []string
+	err := s.db.Default().Model(&models.ActivityLog{}).
+		Distinct("log_name").
+		Pluck("log_name", &logNames).Error
+	return logNames, err
+}
+
+// GetEvents returns all unique events
+func (s *ActivityLogService) GetEvents() ([]string, error) {
+	var events []string
+	err := s.db.Default().Model(&models.ActivityLog{}).
+		Distinct("event").
+		Pluck("event", &events).Error
+	return events, err
+}
+
+// GetSubjectTypes returns all unique subject types
+func (s *ActivityLogService) GetSubjectTypes() ([]string, error) {
+	var subjectTypes []string
+	err := s.db.Default().Model(&models.ActivityLog{}).
+		Distinct("subject_type").
+		Pluck("subject_type", &subjectTypes).Error
+	return subjectTypes, err
+}
+
+// GetStats returns activity statistics
+func (s *ActivityLogService) GetStats(period string, filters map[string]interface{}) (map[string]interface{}, error) {
+	stats := make(map[string]interface{})
+
+	// Total activities
+	var totalCount int64
+	query := s.db.Default().Model(&models.ActivityLog{})
+
+	// Apply period filter
+	if period != "" {
+		var startDate time.Time
+		now := time.Now()
+
+		switch period {
+		case "today":
+			startDate = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		case "week":
+			startDate = now.AddDate(0, 0, -7)
+		case "month":
+			startDate = now.AddDate(0, -1, 0)
+		case "year":
+			startDate = now.AddDate(-1, 0, 0)
+		}
+
+		if !startDate.IsZero() {
+			query = query.Where("created_at >= ?", startDate)
+		}
+	}
+
+	// Apply additional filters
+	if filters != nil {
+		if logName, ok := filters["log_name"].(string); ok && logName != "" {
+			query = query.Where("log_name = ?", logName)
+		}
+		if event, ok := filters["event"].(string); ok && event != "" {
+			query = query.Where("event = ?", event)
+		}
+	}
+
+	query.Count(&totalCount)
+	stats["total_activities"] = totalCount
+
+	// Activities by log name
+	var logNameStats []struct {
+		LogName string `json:"log_name"`
+		Count   int64  `json:"count"`
+	}
+	s.db.Default().Model(&models.ActivityLog{}).
+		Select("log_name, COUNT(*) as count").
+		Group("log_name").
+		Order("count DESC").
+		Limit(10).
+		Find(&logNameStats)
+	stats["by_log_name"] = logNameStats
+
+	// Activities by event
+	var eventStats []struct {
+		Event string `json:"event"`
+		Count int64  `json:"count"`
+	}
+	s.db.Default().Model(&models.ActivityLog{}).
+		Select("event, COUNT(*) as count").
+		Group("event").
+		Order("count DESC").
+		Limit(10).
+		Find(&eventStats)
+	stats["by_event"] = eventStats
+
+	return stats, nil
+}
+
+// Export exports activity logs in specified format
+func (s *ActivityLogService) Export(format string, filters map[string]interface{}) ([]byte, error) {
+	// Get activities with filters
+	filter := &models.ActivityLogFilter{}
+	if filters != nil {
+		if logName, ok := filters["log_name"].(string); ok && logName != "" {
+			filter.LogName = &logName
+		}
+		if event, ok := filters["event"].(string); ok && event != "" {
+			filter.Event = &event
+		}
+	}
+
+	activities, _, err := s.GetActivityLogs(filter, 1000, 0) // Limit to 1000 for export
+	if err != nil {
+		return nil, err
+	}
+
+	switch format {
+	case "json":
+		return json.Marshal(activities)
+	case "csv":
+		// Simple CSV export
+		var csv strings.Builder
+		csv.WriteString("ID,Log Name,Description,Event,Subject Type,Subject ID,Causer Type,Causer ID,Created At\n")
+		for _, activity := range activities {
+			csv.WriteString(fmt.Sprintf("%s,%s,%s,%s,%s,%s,%s,%s,%s\n",
+				activity.ID,
+				activity.LogName,
+				activity.Description,
+				activity.Event,
+				activity.SubjectType,
+				activity.SubjectID,
+				activity.CauserType,
+				activity.CauserID,
+				activity.CreatedAt.Format("2006-01-02 15:04:05"),
+			))
+		}
+		return []byte(csv.String()), nil
+	default:
+		return nil, fmt.Errorf("unsupported export format: %s", format)
+	}
+}
+
+// CleanOld removes old activity logs
+func (s *ActivityLogService) CleanOld(days int, logName string) (int64, error) {
+	cutoff := time.Now().AddDate(0, 0, -days)
+	query := s.db.Default().Where("created_at < ?", cutoff)
+
+	if logName != "" {
+		query = query.Where("log_name = ?", logName)
+	}
+
+	result := query.Delete(&models.ActivityLog{})
+	return result.RowsAffected, result.Error
+}
+
+// Helper function to handle string values (not needed anymore since we use string directly)
+func stringOrEmpty(s string) string {
+	return s
 }
 
 // extractModelAttributes extracts all attributes from a model using reflection

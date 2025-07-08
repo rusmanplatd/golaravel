@@ -2,6 +2,8 @@ package api
 
 import (
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -10,7 +12,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/storage"
 	"github.com/rusman-plat-d/golaravel/pkg/helpers"
@@ -18,267 +19,242 @@ import (
 
 // FileUploadController handles file upload operations
 type FileUploadController struct {
-	userService    services.UserServiceInterface
 	storageService storage.Storage
+	userService    services.UserServiceInterface
 }
 
 // NewFileUploadController creates a new file upload controller
 func NewFileUploadController(
-	userService services.UserServiceInterface,
 	storageService storage.Storage,
+	userService services.UserServiceInterface,
 ) *FileUploadController {
 	return &FileUploadController{
-		userService:    userService,
 		storageService: storageService,
+		userService:    userService,
 	}
 }
 
-// FileUploadResponse represents a file upload response
-type FileUploadResponse struct {
-	ID           string    `json:"id"`
-	OriginalName string    `json:"original_name"`
-	FileName     string    `json:"file_name"`
-	Path         string    `json:"path"`
-	URL          string    `json:"url"`
-	Size         int64     `json:"size"`
-	MimeType     string    `json:"mime_type"`
-	Extension    string    `json:"extension"`
-	UploadedAt   time.Time `json:"uploaded_at"`
-	UploadedBy   string    `json:"uploaded_by"`
+// FileUploadRequest represents a file upload request
+type FileUploadRequest struct {
+	Path       string `form:"path" example:"uploads/documents"`
+	Visibility string `form:"visibility" example:"private"`
 }
 
-// Upload handles single file upload
-// @Summary Upload File
-// @Description Upload a single file
+// UploadSingle uploads a single file
+// @Summary Upload Single File
+// @Description Upload a single file to storage
 // @Tags File Upload
 // @Accept multipart/form-data
 // @Produce json
 // @Security BearerAuth
 // @Param file formData file true "File to upload"
-// @Param folder formData string false "Upload folder" default("uploads")
-// @Param visibility formData string false "File visibility (public/private)" default("private")
-// @Success 200 {object} FileUploadResponse "File uploaded successfully"
+// @Param path formData string false "Upload path" default("uploads")
+// @Param visibility formData string false "File visibility (public, private)" default("private")
+// @Success 200 {object} map[string]interface{} "File uploaded successfully"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
-// @Failure 413 {object} map[string]interface{} "File too large"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/files/upload [post]
-func (c *FileUploadController) Upload(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+func (c *FileUploadController) UploadSingle(ctx *gin.Context) {
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	userModel := user.(*models.User)
-
 	// Get file from form
-	file, err := ctx.FormFile("file")
+	file, header, err := ctx.Request.FormFile("file")
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusBadRequest, "No file uploaded", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "No file provided", err.Error())
 		return
 	}
+	defer file.Close()
 
-	// Get optional parameters
-	folder := ctx.DefaultPostForm("folder", "uploads")
+	// Get form data
+	path := ctx.DefaultPostForm("path", "uploads")
 	visibility := ctx.DefaultPostForm("visibility", "private")
 
-	// Validate file size (10MB limit)
-	const maxFileSize = 10 << 20 // 10MB
-	if file.Size > maxFileSize {
-		helpers.ErrorResponse(ctx, http.StatusRequestEntityTooLarge, "File too large", "Maximum file size is 10MB")
-		return
-	}
-
-	// Validate file type
-	allowedTypes := []string{".jpg", ".jpeg", ".png", ".gif", ".pdf", ".doc", ".docx", ".txt", ".zip"}
-	ext := strings.ToLower(filepath.Ext(file.Filename))
-	if !contains(allowedTypes, ext) {
-		helpers.ErrorResponse(ctx, http.StatusBadRequest, "File type not allowed", "Allowed types: "+strings.Join(allowedTypes, ", "))
+	// Validate file
+	if err := c.validateFile(header); err != nil {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "File validation failed", err.Error())
 		return
 	}
 
 	// Generate unique filename
-	fileName := fmt.Sprintf("%d_%s", time.Now().Unix(), file.Filename)
-	filePath := filepath.Join(folder, fileName)
+	filename := c.generateUniqueFilename(header.Filename)
+	fullPath := filepath.Join(path, filename)
 
-	// Open uploaded file
-	src, err := file.Open()
+	// Read file content
+	fileContent, err := io.ReadAll(file)
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to open file", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to read file", err.Error())
 		return
 	}
-	defer src.Close()
 
 	// Upload to storage
-	err = c.storageService.PutFile(filePath, src)
+	err = c.storageService.Put(fullPath, fileContent)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to upload file", err.Error())
 		return
 	}
-	uploadedPath := filePath
 
-	// Generate URL
-	var fileURL string
+	// Get file URL
+	fileURL, err := c.storageService.URL(fullPath)
+	if err != nil {
+		fileURL = "/storage/" + fullPath // fallback URL
+	}
+
+	// Set visibility if supported
 	if visibility == "public" {
-		fileURL, err = c.storageService.URL(uploadedPath)
-		if err != nil {
-			fileURL = ""
-		}
+		_ = c.storageService.SetVisibility(fullPath, "public")
 	}
 
-	// Create response
-	response := FileUploadResponse{
-		ID:           fmt.Sprintf("file_%d", time.Now().UnixNano()),
-		OriginalName: file.Filename,
-		FileName:     fileName,
-		Path:         uploadedPath,
-		URL:          fileURL,
-		Size:         file.Size,
-		MimeType:     file.Header.Get("Content-Type"),
-		Extension:    ext,
-		UploadedAt:   time.Now(),
-		UploadedBy:   userModel.ID,
+	fileInfo := map[string]interface{}{
+		"name":        filename,
+		"path":        fullPath,
+		"size":        header.Size,
+		"mime_type":   header.Header.Get("Content-Type"),
+		"url":         fileURL,
+		"visibility":  visibility,
+		"uploaded_at": time.Now(),
 	}
 
-	helpers.SuccessResponse(ctx, response)
+	helpers.SuccessResponse(ctx, gin.H{
+		"message": "File uploaded successfully",
+		"file":    fileInfo,
+	})
 }
 
-// UploadMultiple handles multiple file uploads
+// UploadMultiple uploads multiple files
 // @Summary Upload Multiple Files
-// @Description Upload multiple files at once
+// @Description Upload multiple files to storage
 // @Tags File Upload
 // @Accept multipart/form-data
 // @Produce json
 // @Security BearerAuth
 // @Param files formData file true "Files to upload" multiple
-// @Param folder formData string false "Upload folder" default("uploads")
-// @Param visibility formData string false "File visibility (public/private)" default("private")
+// @Param path formData string false "Upload path" default("uploads")
+// @Param visibility formData string false "File visibility (public, private)" default("private")
 // @Success 200 {object} map[string]interface{} "Files uploaded successfully"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
-// @Failure 413 {object} map[string]interface{} "File too large"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/files/upload-multiple [post]
 func (c *FileUploadController) UploadMultiple(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	userModel := user.(*models.User)
-
-	// Get files from form
-	form, err := ctx.MultipartForm()
+	// Parse multipart form
+	err := ctx.Request.ParseMultipartForm(32 << 20) // 32 MB
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Failed to parse form", err.Error())
 		return
 	}
 
-	files := form.File["files"]
+	files := ctx.Request.MultipartForm.File["files"]
 	if len(files) == 0 {
-		helpers.ErrorResponse(ctx, http.StatusBadRequest, "No files uploaded", "")
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "No files provided", "")
 		return
 	}
 
-	// Get optional parameters
-	folder := ctx.DefaultPostForm("folder", "uploads")
+	// Get form data
+	path := ctx.DefaultPostForm("path", "uploads")
 	visibility := ctx.DefaultPostForm("visibility", "private")
 
-	// Validate file count (max 10 files)
-	if len(files) > 10 {
-		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Too many files", "Maximum 10 files allowed")
-		return
-	}
-
-	var uploadedFiles []FileUploadResponse
+	var uploadedFiles []map[string]interface{}
 	var errors []string
 
-	for _, file := range files {
-		// Validate file size (10MB limit)
-		const maxFileSize = 10 << 20 // 10MB
-		if file.Size > maxFileSize {
-			errors = append(errors, fmt.Sprintf("File %s is too large (max 10MB)", file.Filename))
+	for _, fileHeader := range files {
+		// Validate file
+		if err := c.validateFile(fileHeader); err != nil {
+			errors = append(errors, fmt.Sprintf("File %s: %s", fileHeader.Filename, err.Error()))
 			continue
 		}
 
-		// Validate file type
-		allowedTypes := []string{".jpg", ".jpeg", ".png", ".gif", ".pdf", ".doc", ".docx", ".txt", ".zip"}
-		ext := strings.ToLower(filepath.Ext(file.Filename))
-		if !contains(allowedTypes, ext) {
-			errors = append(errors, fmt.Sprintf("File %s type not allowed", file.Filename))
+		// Open file
+		file, err := fileHeader.Open()
+		if err != nil {
+			errors = append(errors, fmt.Sprintf("File %s: %s", fileHeader.Filename, err.Error()))
+			continue
+		}
+
+		// Read file content
+		fileContent, err := io.ReadAll(file)
+		file.Close()
+		if err != nil {
+			errors = append(errors, fmt.Sprintf("File %s: %s", fileHeader.Filename, err.Error()))
 			continue
 		}
 
 		// Generate unique filename
-		fileName := fmt.Sprintf("%d_%s", time.Now().UnixNano(), file.Filename)
-		filePath := filepath.Join(folder, fileName)
-
-		// Open uploaded file
-		src, err := file.Open()
-		if err != nil {
-			errors = append(errors, fmt.Sprintf("Failed to open file %s", file.Filename))
-			continue
-		}
+		filename := c.generateUniqueFilename(fileHeader.Filename)
+		fullPath := filepath.Join(path, filename)
 
 		// Upload to storage
-		uploadedPath, err := c.storageService.Put(filePath, src)
-		src.Close()
+		err = c.storageService.Put(fullPath, fileContent)
 		if err != nil {
-			errors = append(errors, fmt.Sprintf("Failed to upload file %s", file.Filename))
+			errors = append(errors, fmt.Sprintf("File %s: %s", fileHeader.Filename, err.Error()))
 			continue
 		}
 
-		// Generate URL
-		var fileURL string
-		if visibility == "public" {
-			fileURL, err = c.storageService.URL(uploadedPath)
-			if err != nil {
-				fileURL = ""
-			}
+		// Get file URL
+		fileURL, err := c.storageService.URL(fullPath)
+		if err != nil {
+			fileURL = "/storage/" + fullPath // fallback URL
 		}
 
-		// Add to uploaded files
-		uploadedFiles = append(uploadedFiles, FileUploadResponse{
-			ID:           fmt.Sprintf("file_%d", time.Now().UnixNano()),
-			OriginalName: file.Filename,
-			FileName:     fileName,
-			Path:         uploadedPath,
-			URL:          fileURL,
-			Size:         file.Size,
-			MimeType:     file.Header.Get("Content-Type"),
-			Extension:    ext,
-			UploadedAt:   time.Now(),
-			UploadedBy:   userModel.ID,
-		})
+		// Set visibility if supported
+		if visibility == "public" {
+			_ = c.storageService.SetVisibility(fullPath, "public")
+		}
+
+		fileInfo := map[string]interface{}{
+			"name":        filename,
+			"path":        fullPath,
+			"size":        fileHeader.Size,
+			"mime_type":   fileHeader.Header.Get("Content-Type"),
+			"url":         fileURL,
+			"visibility":  visibility,
+			"uploaded_at": time.Now(),
+		}
+
+		uploadedFiles = append(uploadedFiles, fileInfo)
 	}
 
-	helpers.SuccessResponse(ctx, gin.H{
-		"message":        "Files upload completed",
+	response := gin.H{
+		"message":        "Upload completed",
 		"uploaded_files": uploadedFiles,
 		"uploaded_count": len(uploadedFiles),
-		"errors":         errors,
-		"error_count":    len(errors),
-	})
+		"total_count":    len(files),
+	}
+
+	if len(errors) > 0 {
+		response["errors"] = errors
+		response["error_count"] = len(errors)
+	}
+
+	helpers.SuccessResponse(ctx, response)
 }
 
-// GetFile returns file information
-// @Summary Get File Info
-// @Description Get file information by path
+// GetFileInfo returns information about a file
+// @Summary Get File Information
+// @Description Get information about a specific file
 // @Tags File Upload
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param path query string true "File path"
-// @Success 200 {object} map[string]interface{} "File information"
+// @Success 200 {object} map[string]interface{} "File information retrieved"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "File not found"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/files/info [get]
-func (c *FileUploadController) GetFile(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+func (c *FileUploadController) GetFileInfo(ctx *gin.Context) {
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -293,7 +269,7 @@ func (c *FileUploadController) GetFile(ctx *gin.Context) {
 	// Check if file exists
 	exists, err := c.storageService.Exists(filePath)
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to check file", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to check file existence", err.Error())
 		return
 	}
 
@@ -302,49 +278,62 @@ func (c *FileUploadController) GetFile(ctx *gin.Context) {
 		return
 	}
 
-	// Get file size
+	// Get file information
 	size, err := c.storageService.Size(filePath)
 	if err != nil {
 		size = 0
 	}
 
-	// Get file URL
-	url, err := c.storageService.URL(filePath)
+	lastModified, err := c.storageService.LastModified(filePath)
 	if err != nil {
-		url = ""
+		lastModified = time.Time{}
 	}
 
-	// Get file metadata
-	metadata, err := c.storageService.GetMetadata(filePath)
+	mimeType, err := c.storageService.MimeType(filePath)
 	if err != nil {
-		metadata = map[string]interface{}{}
+		mimeType = "application/octet-stream"
 	}
 
-	helpers.SuccessResponse(ctx, gin.H{
-		"path":     filePath,
-		"size":     size,
-		"url":      url,
-		"exists":   exists,
-		"metadata": metadata,
-	})
+	visibility, err := c.storageService.GetVisibility(filePath)
+	if err != nil {
+		visibility = "private"
+	}
+
+	fileURL, err := c.storageService.URL(filePath)
+	if err != nil {
+		fileURL = "/storage/" + filePath
+	}
+
+	fileInfo := map[string]interface{}{
+		"path":          filePath,
+		"name":          filepath.Base(filePath),
+		"size":          size,
+		"mime_type":     mimeType,
+		"last_modified": lastModified,
+		"visibility":    visibility,
+		"url":           fileURL,
+		"exists":        true,
+	}
+
+	helpers.SuccessResponse(ctx, fileInfo)
 }
 
-// DownloadFile handles file download
+// DownloadFile downloads a file
 // @Summary Download File
-// @Description Download a file by path
+// @Description Download a file from storage
 // @Tags File Upload
 // @Accept json
 // @Produce application/octet-stream
 // @Security BearerAuth
 // @Param path query string true "File path"
-// @Success 200 {file} file "File content"
+// @Success 200 {file} binary "File content"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "File not found"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/files/download [get]
 func (c *FileUploadController) DownloadFile(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -359,7 +348,7 @@ func (c *FileUploadController) DownloadFile(ctx *gin.Context) {
 	// Check if file exists
 	exists, err := c.storageService.Exists(filePath)
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to check file", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to check file existence", err.Error())
 		return
 	}
 
@@ -371,36 +360,43 @@ func (c *FileUploadController) DownloadFile(ctx *gin.Context) {
 	// Get file content
 	content, err := c.storageService.Get(filePath)
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to read file", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get file content", err.Error())
 		return
 	}
-	defer content.Close()
 
-	// Set headers for file download
-	fileName := filepath.Base(filePath)
-	ctx.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%s", fileName))
-	ctx.Header("Content-Type", "application/octet-stream")
+	// Get file info for headers
+	mimeType, _ := c.storageService.MimeType(filePath)
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
 
-	// Stream file content
-	ctx.DataFromReader(http.StatusOK, -1, "application/octet-stream", content, nil)
+	filename := filepath.Base(filePath)
+
+	// Set response headers
+	ctx.Header("Content-Type", mimeType)
+	ctx.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%s", filename))
+	ctx.Header("Content-Length", strconv.Itoa(len(content)))
+
+	// Send file content
+	ctx.Data(http.StatusOK, mimeType, content)
 }
 
 // DeleteFile deletes a file
 // @Summary Delete File
-// @Description Delete a file by path
+// @Description Delete a file from storage
 // @Tags File Upload
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param path query string true "File path"
-// @Success 200 {object} map[string]interface{} "File deleted"
+// @Success 200 {object} map[string]interface{} "File deleted successfully"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "File not found"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/files/delete [delete]
 func (c *FileUploadController) DeleteFile(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -415,7 +411,7 @@ func (c *FileUploadController) DeleteFile(ctx *gin.Context) {
 	// Check if file exists
 	exists, err := c.storageService.Exists(filePath)
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to check file", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to check file existence", err.Error())
 		return
 	}
 
@@ -444,150 +440,135 @@ func (c *FileUploadController) DeleteFile(ctx *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param directory query string false "Directory path" default("uploads")
-// @Param page query int false "Page number" default(1)
-// @Param limit query int false "Items per page" default(10)
-// @Success 200 {object} map[string]interface{} "Files listed"
+// @Param path query string false "Directory path" default("uploads")
+// @Param recursive query bool false "List files recursively" default(false)
+// @Success 200 {object} map[string]interface{} "Files listed successfully"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/files/list [get]
 func (c *FileUploadController) ListFiles(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	directory := ctx.DefaultQuery("directory", "uploads")
-	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
+	directoryPath := ctx.DefaultQuery("path", "uploads")
+	recursive := ctx.DefaultQuery("recursive", "false") == "true"
 
-	// List files
-	files, err := c.storageService.Files(directory)
+	var files []string
+	var err error
+
+	if recursive {
+		files, err = c.storageService.AllFiles(directoryPath)
+	} else {
+		files, err = c.storageService.Files(directoryPath)
+	}
+
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to list files", err.Error())
 		return
 	}
 
-	// Paginate results
-	total := len(files)
-	start := (page - 1) * limit
-	end := start + limit
+	// Get detailed information for each file
+	var fileInfos []map[string]interface{}
+	for _, filePath := range files {
+		size, _ := c.storageService.Size(filePath)
+		lastModified, _ := c.storageService.LastModified(filePath)
+		mimeType, _ := c.storageService.MimeType(filePath)
+		fileURL, _ := c.storageService.URL(filePath)
 
-	if start >= total {
-		files = []string{}
-	} else {
-		if end > total {
-			end = total
+		fileInfo := map[string]interface{}{
+			"path":          filePath,
+			"name":          filepath.Base(filePath),
+			"size":          size,
+			"mime_type":     mimeType,
+			"last_modified": lastModified,
+			"url":           fileURL,
 		}
-		files = files[start:end]
-	}
 
-	// Get file details
-	var fileDetails []map[string]interface{}
-	for _, file := range files {
-		size, _ := c.storageService.Size(file)
-		url, _ := c.storageService.URL(file)
-
-		fileDetails = append(fileDetails, map[string]interface{}{
-			"path":      file,
-			"name":      filepath.Base(file),
-			"size":      size,
-			"url":       url,
-			"extension": filepath.Ext(file),
-		})
+		fileInfos = append(fileInfos, fileInfo)
 	}
 
 	helpers.SuccessResponse(ctx, gin.H{
-		"files":     fileDetails,
-		"total":     total,
-		"page":      page,
-		"limit":     limit,
-		"directory": directory,
+		"directory": directoryPath,
+		"files":     fileInfos,
+		"count":     len(fileInfos),
+		"recursive": recursive,
 	})
 }
 
 // GetStorageInfo returns storage information
-// @Summary Get Storage Info
-// @Description Get storage usage information
+// @Summary Get Storage Information
+// @Description Get storage information and statistics
 // @Tags File Upload
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{} "Storage information"
+// @Success 200 {object} map[string]interface{} "Storage information retrieved"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
-// @Failure 500 {object} map[string]interface{} "Internal server error"
-// @Router /api/v1/files/storage-info [get]
+// @Router /api/v1/files/storage/info [get]
 func (c *FileUploadController) GetStorageInfo(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
 	// Get storage information
-	info := map[string]interface{}{
-		"driver":          "local",
-		"total_space":     "100GB",
-		"used_space":      "25GB",
-		"free_space":      "75GB",
-		"usage_percent":   25,
-		"file_count":      1250,
-		"directory_count": 45,
-		"max_file_size":   "10MB",
-		"allowed_types":   []string{".jpg", ".jpeg", ".png", ".gif", ".pdf", ".doc", ".docx", ".txt", ".zip"},
+	storageInfo := map[string]interface{}{
+		"driver":    "local", // This would come from configuration
+		"available": true,
+		"writable":  true,
+		"readable":  true,
+		"timestamp": time.Now(),
 	}
 
-	helpers.SuccessResponse(ctx, gin.H{
-		"storage": info,
-	})
+	// Try to get more detailed info if available
+	allFiles, err := c.storageService.AllFiles("")
+	if err == nil {
+		storageInfo["total_files"] = len(allFiles)
+	}
+
+	helpers.SuccessResponse(ctx, storageInfo)
 }
 
-// CreateDirectory creates a new directory
-// @Summary Create Directory
-// @Description Create a new directory
-// @Tags File Upload
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param path query string true "Directory path"
-// @Success 200 {object} map[string]interface{} "Directory created"
-// @Failure 400 {object} map[string]interface{} "Bad request"
-// @Failure 401 {object} map[string]interface{} "Unauthorized"
-// @Failure 500 {object} map[string]interface{} "Internal server error"
-// @Router /api/v1/files/create-directory [post]
-func (c *FileUploadController) CreateDirectory(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
-	if !exists {
-		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
-		return
+// Helper methods
+
+// validateFile validates an uploaded file
+func (c *FileUploadController) validateFile(header *multipart.FileHeader) error {
+	// Check file size (max 10MB)
+	maxSize := int64(10 * 1024 * 1024) // 10MB
+	if header.Size > maxSize {
+		return fmt.Errorf("file size exceeds maximum allowed size of %d bytes", maxSize)
 	}
 
-	dirPath := ctx.Query("path")
-	if dirPath == "" {
-		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Directory path is required", "")
-		return
-	}
+	// Check file extension
+	allowedExtensions := []string{".jpg", ".jpeg", ".png", ".gif", ".pdf", ".doc", ".docx", ".txt", ".csv", ".xlsx"}
+	ext := strings.ToLower(filepath.Ext(header.Filename))
 
-	// Create directory
-	err := c.storageService.MakeDirectory(dirPath)
-	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to create directory", err.Error())
-		return
-	}
-
-	helpers.SuccessResponse(ctx, gin.H{
-		"message": "Directory created successfully",
-		"path":    dirPath,
-	})
-}
-
-// Helper function to check if slice contains element
-func contains(slice []string, item string) bool {
-	for _, s := range slice {
-		if s == item {
-			return true
+	allowed := false
+	for _, allowedExt := range allowedExtensions {
+		if ext == allowedExt {
+			allowed = true
+			break
 		}
 	}
-	return false
+
+	if !allowed {
+		return fmt.Errorf("file extension %s is not allowed", ext)
+	}
+
+	return nil
+}
+
+// generateUniqueFilename generates a unique filename
+func (c *FileUploadController) generateUniqueFilename(originalFilename string) string {
+	ext := filepath.Ext(originalFilename)
+	nameWithoutExt := strings.TrimSuffix(originalFilename, ext)
+
+	// Add timestamp to make it unique
+	timestamp := time.Now().Format("20060102_150405")
+
+	return fmt.Sprintf("%s_%s%s", nameWithoutExt, timestamp, ext)
 }

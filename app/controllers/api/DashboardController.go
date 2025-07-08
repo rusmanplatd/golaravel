@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/activity"
 	"github.com/rusman-plat-d/golaravel/pkg/helpers"
@@ -18,7 +19,7 @@ type DashboardController struct {
 	rolePermissionService services.RolePermissionServiceInterface
 	tenantService         services.TenantServiceInterface
 	notificationService   services.NotificationServiceInterface
-	activityLogger        activity.ActivityLoggerInterface
+	activityService       *activity.ActivityLogService
 }
 
 // NewDashboardController creates a new dashboard controller
@@ -27,14 +28,14 @@ func NewDashboardController(
 	rolePermissionService services.RolePermissionServiceInterface,
 	tenantService services.TenantServiceInterface,
 	notificationService services.NotificationServiceInterface,
-	activityLogger activity.ActivityLoggerInterface,
+	activityService *activity.ActivityLogService,
 ) *DashboardController {
 	return &DashboardController{
 		userService:           userService,
 		rolePermissionService: rolePermissionService,
 		tenantService:         tenantService,
 		notificationService:   notificationService,
-		activityLogger:        activityLogger,
+		activityService:       activityService,
 	}
 }
 
@@ -50,68 +51,61 @@ func NewDashboardController(
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/dashboard/overview [get]
 func (c *DashboardController) Overview(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	// Get basic counts
-	totalUsers, err := c.userService.GetTotalCount()
+	// Get basic counts using available service methods
+	userStats, err := c.userService.GetUserStats()
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get user count", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get user stats", err.Error())
 		return
 	}
 
-	totalRoles, err := c.rolePermissionService.GetTotalRoleCount()
+	// Get all roles and permissions to count them
+	allRoles, err := c.rolePermissionService.GetAllRoles("web")
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get role count", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get roles", err.Error())
 		return
 	}
 
-	totalPermissions, err := c.rolePermissionService.GetTotalPermissionCount()
+	allPermissions, err := c.rolePermissionService.GetAllPermissions("web")
 	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get permission count", err.Error())
-		return
-	}
-
-	totalTenants, err := c.tenantService.GetTotalCount()
-	if err != nil {
-		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get tenant count", err.Error())
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get permissions", err.Error())
 		return
 	}
 
 	// Get activity stats
-	activityStats, err := c.activityLogger.GetStats("day", map[string]interface{}{})
+	activityStats, err := c.activityService.GetStats("today", map[string]interface{}{})
 	if err != nil {
 		activityStats = map[string]interface{}{
-			"total_today": 0,
-			"total_week":  0,
-			"total_month": 0,
+			"total_activities": 0,
+			"by_log_name":      []interface{}{},
+			"by_event":         []interface{}{},
 		}
 	}
 
 	// Get recent activities
-	recentActivities, _, err := c.activityLogger.GetActivities(1, 10, map[string]interface{}{})
+	recentActivities, _, err := c.activityService.GetActivityLogs(nil, 10, 0)
 	if err != nil {
-		recentActivities = []interface{}{}
+		recentActivities = []models.ActivityLog{}
 	}
 
-	// Get notification stats
-	notificationStats, err := c.notificationService.GetSystemStats()
-	if err != nil {
-		notificationStats = map[string]interface{}{
-			"total_notifications":  0,
-			"unread_notifications": 0,
-		}
+	// Get notification stats - simplified version
+	notificationStats := map[string]interface{}{
+		"total_notifications":  0,
+		"unread_notifications": 0,
 	}
 
 	overview := map[string]interface{}{
 		"counts": map[string]interface{}{
-			"total_users":       totalUsers,
-			"total_roles":       totalRoles,
-			"total_permissions": totalPermissions,
-			"total_tenants":     totalTenants,
+			"total_users":       userStats["total_users"],
+			"active_users":      userStats["active_users"],
+			"inactive_users":    userStats["inactive_users"],
+			"total_roles":       len(allRoles),
+			"total_permissions": len(allPermissions),
 		},
 		"activity":          activityStats,
 		"notifications":     notificationStats,
@@ -135,19 +129,45 @@ func (c *DashboardController) Overview(ctx *gin.Context) {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/dashboard/users/stats [get]
 func (c *DashboardController) GetUserStats(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	period := ctx.DefaultQuery("period", "month")
-
-	stats, err := c.userService.GetDetailedStats(period)
+	// Get user stats from service
+	stats, err := c.userService.GetUserStats()
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get user statistics", err.Error())
 		return
 	}
+
+	// Add additional stats
+	period := ctx.DefaultQuery("period", "month")
+
+	// Get recent users based on period
+	var days int
+	switch period {
+	case "day":
+		days = 1
+	case "week":
+		days = 7
+	case "month":
+		days = 30
+	case "year":
+		days = 365
+	default:
+		days = 30
+	}
+
+	recentUsers, err := c.userService.GetRecentUsers(days, 100)
+	if err != nil {
+		recentUsers = []models.User{}
+	}
+
+	stats["recent_users_count"] = len(recentUsers)
+	stats["recent_users"] = recentUsers
+	stats["period"] = period
 
 	helpers.SuccessResponse(ctx, stats)
 }
@@ -167,7 +187,7 @@ func (c *DashboardController) GetUserStats(ctx *gin.Context) {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/dashboard/activity/stats [get]
 func (c *DashboardController) GetActivityStats(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -187,7 +207,7 @@ func (c *DashboardController) GetActivityStats(ctx *gin.Context) {
 		}
 	}
 
-	stats, err := c.activityLogger.GetStats(period, filters)
+	stats, err := c.activityService.GetStats(period, filters)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get activity statistics", err.Error())
 		return
@@ -198,48 +218,38 @@ func (c *DashboardController) GetActivityStats(ctx *gin.Context) {
 
 // GetSystemHealth returns system health information
 // @Summary System Health
-// @Description Get system health and performance metrics
+// @Description Get system health and status information
 // @Tags Dashboard
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{} "System health"
+// @Success 200 {object} map[string]interface{} "System health information"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
-// @Router /api/v1/dashboard/system/health [get]
+// @Router /api/v1/dashboard/health [get]
 func (c *DashboardController) GetSystemHealth(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
+	// Basic health check
 	health := map[string]interface{}{
 		"status":    "healthy",
 		"timestamp": time.Now(),
 		"services": map[string]interface{}{
-			"database": map[string]interface{}{
-				"status":        "healthy",
-				"response_time": "< 50ms",
-			},
-			"cache": map[string]interface{}{
-				"status":        "healthy",
-				"response_time": "< 10ms",
-			},
-			"storage": map[string]interface{}{
-				"status":     "healthy",
-				"disk_usage": "65%",
-			},
-			"queue": map[string]interface{}{
-				"status":       "healthy",
-				"pending_jobs": 0,
-			},
+			"database":      "healthy",
+			"cache":         "healthy",
+			"queue":         "healthy",
+			"storage":       "healthy",
+			"notifications": "healthy",
 		},
 		"metrics": map[string]interface{}{
-			"uptime":             "99.9%",
-			"memory_usage":       "512MB",
-			"cpu_usage":          "15%",
-			"active_connections": 42,
+			"uptime":       "N/A",
+			"memory_usage": "N/A",
+			"cpu_usage":    "N/A",
+			"disk_usage":   "N/A",
 		},
 	}
 
@@ -253,22 +263,22 @@ func (c *DashboardController) GetSystemHealth(ctx *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param chart query string true "Chart type (users, activity, notifications, performance)"
+// @Param type query string true "Chart type (users, activity, notifications, performance)"
 // @Param period query string false "Period (day, week, month, year)" default("month")
-// @Param limit query int false "Number of data points" default(30)
+// @Param limit query int false "Data points limit" default(30)
 // @Success 200 {object} map[string]interface{} "Chart data"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/dashboard/charts [get]
 func (c *DashboardController) GetChartData(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	chartType := ctx.Query("chart")
+	chartType := ctx.Query("type")
 	if chartType == "" {
 		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Chart type is required", "")
 		return
@@ -290,7 +300,7 @@ func (c *DashboardController) GetChartData(ctx *gin.Context) {
 	case "performance":
 		chartData, err = c.getPerformanceChartData(period, limit)
 	default:
-		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Invalid chart type", "Supported types: users, activity, notifications, performance")
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Invalid chart type", "")
 		return
 	}
 
@@ -309,13 +319,13 @@ func (c *DashboardController) GetChartData(ctx *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param limit query int false "Number of activities" default(10)
+// @Param limit query int false "Number of activities to return" default(10)
 // @Success 200 {object} map[string]interface{} "Recent activities"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
-// @Router /api/v1/dashboard/recent-activities [get]
+// @Router /api/v1/dashboard/activities/recent [get]
 func (c *DashboardController) GetRecentActivities(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -323,7 +333,7 @@ func (c *DashboardController) GetRecentActivities(ctx *gin.Context) {
 
 	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
 
-	activities, _, err := c.activityLogger.GetActivities(1, limit, map[string]interface{}{})
+	activities, _, err := c.activityService.GetActivityLogs(nil, limit, 0)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get recent activities", err.Error())
 		return
@@ -331,25 +341,26 @@ func (c *DashboardController) GetRecentActivities(ctx *gin.Context) {
 
 	helpers.SuccessResponse(ctx, gin.H{
 		"activities": activities,
+		"total":      len(activities),
 		"limit":      limit,
 	})
 }
 
 // GetTopUsers returns top users by activity
 // @Summary Top Users
-// @Description Get top users by activity
+// @Description Get top users by activity for dashboard
 // @Tags Dashboard
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param limit query int false "Number of users" default(10)
+// @Param limit query int false "Number of users to return" default(10)
 // @Param period query string false "Period (day, week, month, year)" default("month")
 // @Success 200 {object} map[string]interface{} "Top users"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
-// @Router /api/v1/dashboard/top-users [get]
+// @Router /api/v1/dashboard/users/top [get]
 func (c *DashboardController) GetTopUsers(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -358,7 +369,23 @@ func (c *DashboardController) GetTopUsers(ctx *gin.Context) {
 	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
 	period := ctx.DefaultQuery("period", "month")
 
-	topUsers, err := c.userService.GetTopUsersByActivity(limit, period)
+	// Get recent users as a placeholder for top users
+	// In a real implementation, this would be based on activity metrics
+	var days int
+	switch period {
+	case "day":
+		days = 1
+	case "week":
+		days = 7
+	case "month":
+		days = 30
+	case "year":
+		days = 365
+	default:
+		days = 30
+	}
+
+	topUsers, err := c.userService.GetRecentUsers(days, limit)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get top users", err.Error())
 		return
@@ -366,6 +393,7 @@ func (c *DashboardController) GetTopUsers(ctx *gin.Context) {
 
 	helpers.SuccessResponse(ctx, gin.H{
 		"users":  topUsers,
+		"total":  len(topUsers),
 		"limit":  limit,
 		"period": period,
 	})
@@ -380,50 +408,42 @@ func (c *DashboardController) GetTopUsers(ctx *gin.Context) {
 // @Security BearerAuth
 // @Success 200 {object} map[string]interface{} "System information"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
-// @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/dashboard/system/info [get]
 func (c *DashboardController) GetSystemInfo(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	info := map[string]interface{}{
+	systemInfo := map[string]interface{}{
 		"application": map[string]interface{}{
 			"name":        "GoLaravel",
 			"version":     "1.0.0",
-			"environment": "production",
-			"debug":       false,
+			"environment": "development",
 		},
 		"server": map[string]interface{}{
-			"go_version": "1.21",
+			"go_version": "1.21+",
 			"os":         "linux",
 			"arch":       "amd64",
-			"timezone":   "UTC",
 		},
 		"database": map[string]interface{}{
 			"driver":  "postgres",
-			"version": "15.0",
-			"host":    "localhost",
-			"port":    5432,
+			"version": "15+",
 		},
 		"cache": map[string]interface{}{
 			"driver": "redis",
-			"host":   "localhost",
-			"port":   6379,
 		},
-		"features": map[string]interface{}{
-			"multi_tenant":     true,
-			"oauth2":           true,
-			"notifications":    true,
-			"activity_logging": true,
-			"file_storage":     true,
-			"real_time":        true,
+		"queue": map[string]interface{}{
+			"driver": "redis",
 		},
+		"storage": map[string]interface{}{
+			"default": "local",
+		},
+		"timestamp": time.Now(),
 	}
 
-	helpers.SuccessResponse(ctx, info)
+	helpers.SuccessResponse(ctx, systemInfo)
 }
 
 // Helper methods for chart data

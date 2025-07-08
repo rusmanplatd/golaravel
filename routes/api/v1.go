@@ -19,7 +19,7 @@ func V1Routes(router *gin.Engine,
 	authService services.AuthServiceInterface,
 	notificationService services.NotificationServiceInterface,
 	oauthService oauth.OAuthServiceInterface,
-	activityLogger activity.ActivityLoggerInterface,
+	activityLogService *activity.ActivityLogService,
 	storageService storage.Storage,
 ) {
 	// API v1 routes group
@@ -55,7 +55,7 @@ func V1Routes(router *gin.Engine,
 		userService,
 	)
 	activityLogController := api.NewActivityLogController(
-		activityLogger,
+		activityLogService,
 		userService,
 	)
 	dashboardController := api.NewDashboardController(
@@ -63,14 +63,14 @@ func V1Routes(router *gin.Engine,
 		rolePermissionService,
 		tenantService,
 		notificationService,
-		activityLogger,
+		activityLogService,
 	)
 	settingsController := api.NewSettingsController(
 		userService,
 	)
 	fileUploadController := api.NewFileUploadController(
-		userService,
 		storageService,
+		userService,
 	)
 
 	// Authentication routes (no authentication required)
@@ -282,11 +282,11 @@ func V1Routes(router *gin.Engine,
 	// Notification Management API Routes
 	notifications := protected.Group("/notifications")
 	{
-		notifications.GET("", notificationController.Index)          // List notifications with pagination
-		notifications.POST("", notificationController.Store)         // Create notification
-		notifications.GET("/:id", notificationController.Show)       // Get notification by ID
-		notifications.PUT("/:id", notificationController.Update)     // Update notification
-		notifications.DELETE("/:id", notificationController.Destroy) // Delete notification
+		notifications.GET("", notificationController.GetUserNotifications)      // List notifications with pagination
+		notifications.POST("", notificationController.CreateNotification)       // Create notification
+		notifications.GET("/:id", notificationController.GetNotification)       // Get notification by ID
+		notifications.PUT("/:id", notificationController.UpdateNotification)    // Update notification
+		notifications.DELETE("/:id", notificationController.DeleteNotification) // Delete notification
 
 		// Notification actions
 		notifications.POST("/:id/read", notificationController.MarkAsRead)     // Mark as read
@@ -371,14 +371,13 @@ func V1Routes(router *gin.Engine,
 	// File Upload API Routes
 	files := protected.Group("/files")
 	{
-		files.POST("/upload", fileUploadController.Upload)                    // Upload single file
-		files.POST("/upload-multiple", fileUploadController.UploadMultiple)   // Upload multiple files
-		files.GET("/info", fileUploadController.GetFile)                      // Get file info
-		files.GET("/download", fileUploadController.DownloadFile)             // Download file
-		files.DELETE("/delete", fileUploadController.DeleteFile)              // Delete file
-		files.GET("/list", fileUploadController.ListFiles)                    // List files
-		files.GET("/storage-info", fileUploadController.GetStorageInfo)       // Get storage info
-		files.POST("/create-directory", fileUploadController.CreateDirectory) // Create directory
+		files.POST("/upload", fileUploadController.UploadSingle)            // Upload single file
+		files.POST("/upload-multiple", fileUploadController.UploadMultiple) // Upload multiple files
+		files.GET("/info", fileUploadController.GetFileInfo)                // Get file info
+		files.GET("/download", fileUploadController.DownloadFile)           // Download file
+		files.DELETE("/delete", fileUploadController.DeleteFile)            // Delete file
+		files.GET("/list", fileUploadController.ListFiles)                  // List files
+		files.GET("/storage-info", fileUploadController.GetStorageInfo)     // Get storage info
 	}
 
 	// Public routes (no authentication required)

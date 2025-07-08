@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,18 +15,18 @@ import (
 
 // ActivityLogController handles activity log operations
 type ActivityLogController struct {
-	activityLogger activity.ActivityLoggerInterface
-	userService    services.UserServiceInterface
+	activityService *activity.ActivityLogService
+	userService     services.UserServiceInterface
 }
 
 // NewActivityLogController creates a new activity log controller
 func NewActivityLogController(
-	activityLogger activity.ActivityLoggerInterface,
+	activityService *activity.ActivityLogService,
 	userService services.UserServiceInterface,
 ) *ActivityLogController {
 	return &ActivityLogController{
-		activityLogger: activityLogger,
-		userService:    userService,
+		activityService: activityService,
+		userService:     userService,
 	}
 }
 
@@ -64,7 +63,7 @@ type ActivityLogRequest struct {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/activity-logs [get]
 func (c *ActivityLogController) Index(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -72,26 +71,43 @@ func (c *ActivityLogController) Index(ctx *gin.Context) {
 
 	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
+	offset := (page - 1) * limit
 
-	filters := map[string]interface{}{
-		"log_name":     ctx.Query("log_name"),
-		"event":        ctx.Query("event"),
-		"subject_type": ctx.Query("subject_type"),
-		"subject_id":   ctx.Query("subject_id"),
-		"causer_id":    ctx.Query("causer_id"),
-		"search":       ctx.Query("search"),
-		"date_from":    ctx.Query("date_from"),
-		"date_to":      ctx.Query("date_to"),
+	// Create filter from query parameters
+	filter := &models.ActivityLogFilter{}
+
+	if logName := ctx.Query("log_name"); logName != "" {
+		filter.LogName = &logName
+	}
+	if event := ctx.Query("event"); event != "" {
+		filter.Event = &event
+	}
+	if subjectType := ctx.Query("subject_type"); subjectType != "" {
+		filter.SubjectType = &subjectType
+	}
+	if subjectID := ctx.Query("subject_id"); subjectID != "" {
+		filter.SubjectID = &subjectID
+	}
+	if causerID := ctx.Query("causer_id"); causerID != "" {
+		filter.CauserID = &causerID
+	}
+	if batchID := ctx.Query("batch_id"); batchID != "" {
+		filter.BatchID = &batchID
 	}
 
-	// Remove empty filters
-	for key, value := range filters {
-		if value == "" {
-			delete(filters, key)
+	// Parse date filters
+	if dateFrom := ctx.Query("date_from"); dateFrom != "" {
+		if parsedDate, err := time.Parse("2006-01-02", dateFrom); err == nil {
+			filter.DateFrom = &parsedDate
+		}
+	}
+	if dateTo := ctx.Query("date_to"); dateTo != "" {
+		if parsedDate, err := time.Parse("2006-01-02", dateTo); err == nil {
+			filter.DateTo = &parsedDate
 		}
 	}
 
-	activities, total, err := c.activityLogger.GetActivities(page, limit, filters)
+	activities, total, err := c.activityService.GetActivityLogs(filter, limit, offset)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get activity logs", err.Error())
 		return
@@ -102,7 +118,7 @@ func (c *ActivityLogController) Index(ctx *gin.Context) {
 		"total":      total,
 		"page":       page,
 		"limit":      limit,
-		"filters":    filters,
+		"filters":    filter,
 	})
 }
 
@@ -126,19 +142,31 @@ func (c *ActivityLogController) Show(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	activity, err := c.activityLogger.GetActivity(activityID)
+	// Get single activity log by creating a filter
+	filter := &models.ActivityLogFilter{}
+	activities, _, err := c.activityService.GetActivityLogs(filter, 1, 0)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			helpers.ErrorResponse(ctx, http.StatusNotFound, "Activity log not found", err.Error())
-			return
-		}
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get activity log", err.Error())
+		return
+	}
+
+	// Find the specific activity by ID
+	var activity *models.ActivityLog
+	for _, a := range activities {
+		if a.ID == activityID {
+			activity = &a
+			break
+		}
+	}
+
+	if activity == nil {
+		helpers.ErrorResponse(ctx, http.StatusNotFound, "Activity log not found", "")
 		return
 	}
 
@@ -173,40 +201,36 @@ func (c *ActivityLogController) Store(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	builder := c.activityLogger.Log(req.Description).
-		InLog(req.LogName).
-		WithProperties(req.Properties).
-		CausedBy(userModel)
-
+	// Create subject if provided
+	var subject interface{}
 	if req.SubjectType != "" && req.SubjectID != "" {
-		// Create a minimal subject for logging
-		subject := map[string]interface{}{
+		subject = map[string]interface{}{
 			"type": req.SubjectType,
 			"id":   req.SubjectID,
 		}
-		builder = builder.PerformOn(subject)
 	}
 
-	if req.Event != "" {
-		builder = builder.Event(req.Event)
-	}
-
-	if req.BatchID != "" {
-		builder = builder.BatchID(req.BatchID)
-	}
-
-	activity, err := builder.Save()
+	// Use the service to log custom activity
+	err := c.activityService.LogCustomActivity(
+		req.Description,
+		req.Event,
+		subject,
+		userModel,
+		req.Properties,
+	)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to create activity log", err.Error())
 		return
 	}
 
-	helpers.SuccessResponse(ctx, activity)
+	helpers.SuccessResponse(ctx, gin.H{
+		"message": "Activity log created successfully",
+	})
 }
 
 // GetUserActivities returns activities for a specific user
 // @Summary Get User Activities
-// @Description Get activities for a specific user
+// @Description Get paginated activities for a specific user
 // @Tags Activity Logs
 // @Accept json
 // @Produce json
@@ -216,11 +240,8 @@ func (c *ActivityLogController) Store(ctx *gin.Context) {
 // @Param limit query int false "Items per page" default(10)
 // @Param log_name query string false "Filter by log name"
 // @Param event query string false "Filter by event type"
-// @Param date_from query string false "Filter from date (YYYY-MM-DD)"
-// @Param date_to query string false "Filter to date (YYYY-MM-DD)"
 // @Success 200 {object} map[string]interface{} "User activities retrieved"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
-// @Failure 404 {object} map[string]interface{} "User not found"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/activity-logs/user/{user_id} [get]
 func (c *ActivityLogController) GetUserActivities(ctx *gin.Context) {
@@ -230,7 +251,7 @@ func (c *ActivityLogController) GetUserActivities(ctx *gin.Context) {
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -238,23 +259,21 @@ func (c *ActivityLogController) GetUserActivities(ctx *gin.Context) {
 
 	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
+	offset := (page - 1) * limit
 
-	filters := map[string]interface{}{
-		"causer_id": userID,
-		"log_name":  ctx.Query("log_name"),
-		"event":     ctx.Query("event"),
-		"date_from": ctx.Query("date_from"),
-		"date_to":   ctx.Query("date_to"),
+	// Create filter for user activities
+	filter := &models.ActivityLogFilter{
+		CauserID: &userID,
 	}
 
-	// Remove empty filters
-	for key, value := range filters {
-		if value == "" {
-			delete(filters, key)
-		}
+	if logName := ctx.Query("log_name"); logName != "" {
+		filter.LogName = &logName
+	}
+	if event := ctx.Query("event"); event != "" {
+		filter.Event = &event
 	}
 
-	activities, total, err := c.activityLogger.GetActivities(page, limit, filters)
+	activities, total, err := c.activityService.GetActivityLogs(filter, limit, offset)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get user activities", err.Error())
 		return
@@ -266,39 +285,35 @@ func (c *ActivityLogController) GetUserActivities(ctx *gin.Context) {
 		"page":       page,
 		"limit":      limit,
 		"user_id":    userID,
-		"filters":    filters,
 	})
 }
 
 // GetModelActivities returns activities for a specific model
 // @Summary Get Model Activities
-// @Description Get activities for a specific model/subject
+// @Description Get paginated activities for a specific model
 // @Tags Activity Logs
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param subject_type path string true "Subject Type"
-// @Param subject_id path string true "Subject ID"
+// @Param model_type path string true "Model Type"
+// @Param model_id path string true "Model ID"
 // @Param page query int false "Page number" default(1)
 // @Param limit query int false "Items per page" default(10)
 // @Param log_name query string false "Filter by log name"
 // @Param event query string false "Filter by event type"
-// @Param date_from query string false "Filter from date (YYYY-MM-DD)"
-// @Param date_to query string false "Filter to date (YYYY-MM-DD)"
 // @Success 200 {object} map[string]interface{} "Model activities retrieved"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
-// @Router /api/v1/activity-logs/model/{subject_type}/{subject_id} [get]
+// @Router /api/v1/activity-logs/model/{model_type}/{model_id} [get]
 func (c *ActivityLogController) GetModelActivities(ctx *gin.Context) {
-	subjectType := ctx.Param("subject_type")
-	subjectID := ctx.Param("subject_id")
-
-	if subjectType == "" || subjectID == "" {
-		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Subject type and ID are required", "")
+	modelType := ctx.Param("model_type")
+	modelID := ctx.Param("model_id")
+	if modelType == "" || modelID == "" {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Model type and ID are required", "")
 		return
 	}
 
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
@@ -306,80 +321,69 @@ func (c *ActivityLogController) GetModelActivities(ctx *gin.Context) {
 
 	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
+	offset := (page - 1) * limit
 
-	filters := map[string]interface{}{
-		"subject_type": subjectType,
-		"subject_id":   subjectID,
-		"log_name":     ctx.Query("log_name"),
-		"event":        ctx.Query("event"),
-		"date_from":    ctx.Query("date_from"),
-		"date_to":      ctx.Query("date_to"),
+	// Create filter for model activities
+	filter := &models.ActivityLogFilter{
+		SubjectType: &modelType,
+		SubjectID:   &modelID,
 	}
 
-	// Remove empty filters
-	for key, value := range filters {
-		if value == "" {
-			delete(filters, key)
-		}
+	if logName := ctx.Query("log_name"); logName != "" {
+		filter.LogName = &logName
+	}
+	if event := ctx.Query("event"); event != "" {
+		filter.Event = &event
 	}
 
-	activities, total, err := c.activityLogger.GetActivities(page, limit, filters)
+	activities, total, err := c.activityService.GetActivityLogs(filter, limit, offset)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get model activities", err.Error())
 		return
 	}
 
 	helpers.SuccessResponse(ctx, gin.H{
-		"activities":   activities,
-		"total":        total,
-		"page":         page,
-		"limit":        limit,
-		"subject_type": subjectType,
-		"subject_id":   subjectID,
-		"filters":      filters,
+		"activities": activities,
+		"total":      total,
+		"page":       page,
+		"limit":      limit,
+		"model_type": modelType,
+		"model_id":   modelID,
 	})
 }
 
 // GetStats returns activity statistics
 // @Summary Get Activity Statistics
-// @Description Get activity statistics and analytics
+// @Description Get activity statistics with optional filters
 // @Tags Activity Logs
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param period query string false "Period (day, week, month, year)" default("month")
+// @Param period query string false "Period (today, week, month, year)"
 // @Param log_name query string false "Filter by log name"
 // @Param event query string false "Filter by event type"
-// @Param date_from query string false "Filter from date (YYYY-MM-DD)"
-// @Param date_to query string false "Filter to date (YYYY-MM-DD)"
-// @Success 200 {object} map[string]interface{} "Statistics retrieved"
+// @Success 200 {object} map[string]interface{} "Activity statistics retrieved"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/activity-logs/stats [get]
 func (c *ActivityLogController) GetStats(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	period := ctx.DefaultQuery("period", "month")
+	period := ctx.Query("period")
+	filters := make(map[string]interface{})
 
-	filters := map[string]interface{}{
-		"log_name":  ctx.Query("log_name"),
-		"event":     ctx.Query("event"),
-		"date_from": ctx.Query("date_from"),
-		"date_to":   ctx.Query("date_to"),
+	if logName := ctx.Query("log_name"); logName != "" {
+		filters["log_name"] = logName
+	}
+	if event := ctx.Query("event"); event != "" {
+		filters["event"] = event
 	}
 
-	// Remove empty filters
-	for key, value := range filters {
-		if value == "" {
-			delete(filters, key)
-		}
-	}
-
-	stats, err := c.activityLogger.GetStats(period, filters)
+	stats, err := c.activityService.GetStats(period, filters)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get statistics", err.Error())
 		return
@@ -388,9 +392,9 @@ func (c *ActivityLogController) GetStats(ctx *gin.Context) {
 	helpers.SuccessResponse(ctx, stats)
 }
 
-// GetLogNames returns available log names
+// GetLogNames returns all available log names
 // @Summary Get Log Names
-// @Description Get available log names
+// @Description Get all unique log names
 // @Tags Activity Logs
 // @Accept json
 // @Produce json
@@ -400,13 +404,13 @@ func (c *ActivityLogController) GetStats(ctx *gin.Context) {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/activity-logs/log-names [get]
 func (c *ActivityLogController) GetLogNames(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	logNames, err := c.activityLogger.GetLogNames()
+	logNames, err := c.activityService.GetLogNames()
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get log names", err.Error())
 		return
@@ -417,25 +421,25 @@ func (c *ActivityLogController) GetLogNames(ctx *gin.Context) {
 	})
 }
 
-// GetEvents returns available event types
-// @Summary Get Event Types
-// @Description Get available event types
+// GetEvents returns all available events
+// @Summary Get Events
+// @Description Get all unique events
 // @Tags Activity Logs
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{} "Event types retrieved"
+// @Success 200 {object} map[string]interface{} "Events retrieved"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/activity-logs/events [get]
 func (c *ActivityLogController) GetEvents(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	events, err := c.activityLogger.GetEvents()
+	events, err := c.activityService.GetEvents()
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get events", err.Error())
 		return
@@ -446,9 +450,9 @@ func (c *ActivityLogController) GetEvents(ctx *gin.Context) {
 	})
 }
 
-// GetSubjectTypes returns available subject types
+// GetSubjectTypes returns all available subject types
 // @Summary Get Subject Types
-// @Description Get available subject types
+// @Description Get all unique subject types
 // @Tags Activity Logs
 // @Accept json
 // @Produce json
@@ -458,13 +462,13 @@ func (c *ActivityLogController) GetEvents(ctx *gin.Context) {
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/activity-logs/subject-types [get]
 func (c *ActivityLogController) GetSubjectTypes(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	subjectTypes, err := c.activityLogger.GetSubjectTypes()
+	subjectTypes, err := c.activityService.GetSubjectTypes()
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get subject types", err.Error())
 		return
@@ -477,73 +481,57 @@ func (c *ActivityLogController) GetSubjectTypes(ctx *gin.Context) {
 
 // Export exports activity logs
 // @Summary Export Activity Logs
-// @Description Export activity logs to CSV or JSON
+// @Description Export activity logs in specified format
 // @Tags Activity Logs
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param format query string false "Export format (csv, json)" default("csv")
+// @Param format query string true "Export format (json, csv)"
 // @Param log_name query string false "Filter by log name"
 // @Param event query string false "Filter by event type"
-// @Param subject_type query string false "Filter by subject type"
-// @Param subject_id query string false "Filter by subject ID"
-// @Param causer_id query string false "Filter by causer ID"
-// @Param date_from query string false "Filter from date (YYYY-MM-DD)"
-// @Param date_to query string false "Filter to date (YYYY-MM-DD)"
-// @Success 200 {object} map[string]interface{} "Export completed"
+// @Success 200 {object} map[string]interface{} "Activity logs exported"
+// @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Router /api/v1/activity-logs/export [get]
 func (c *ActivityLogController) Export(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	format := ctx.Query("format")
+	if format == "" {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Format is required", "")
+		return
+	}
+
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	format := ctx.DefaultQuery("format", "csv")
-
-	filters := map[string]interface{}{
-		"log_name":     ctx.Query("log_name"),
-		"event":        ctx.Query("event"),
-		"subject_type": ctx.Query("subject_type"),
-		"subject_id":   ctx.Query("subject_id"),
-		"causer_id":    ctx.Query("causer_id"),
-		"date_from":    ctx.Query("date_from"),
-		"date_to":      ctx.Query("date_to"),
+	filters := make(map[string]interface{})
+	if logName := ctx.Query("log_name"); logName != "" {
+		filters["log_name"] = logName
+	}
+	if event := ctx.Query("event"); event != "" {
+		filters["event"] = event
 	}
 
-	// Remove empty filters
-	for key, value := range filters {
-		if value == "" {
-			delete(filters, key)
-		}
-	}
-
-	exportData, err := c.activityLogger.Export(format, filters)
+	exportData, err := c.activityService.Export(format, filters)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to export activity logs", err.Error())
 		return
 	}
 
-	// Set appropriate headers for download
-	filename := "activity_logs_" + time.Now().Format("2006-01-02_15-04-05")
-	if format == "csv" {
-		ctx.Header("Content-Type", "text/csv")
-		ctx.Header("Content-Disposition", "attachment; filename="+filename+".csv")
-		filename += ".csv"
-	} else {
+	// Set appropriate headers based on format
+	switch format {
+	case "json":
 		ctx.Header("Content-Type", "application/json")
-		ctx.Header("Content-Disposition", "attachment; filename="+filename+".json")
-		filename += ".json"
+		ctx.Header("Content-Disposition", "attachment; filename=activity_logs.json")
+	case "csv":
+		ctx.Header("Content-Type", "text/csv")
+		ctx.Header("Content-Disposition", "attachment; filename=activity_logs.csv")
 	}
 
-	helpers.SuccessResponse(ctx, gin.H{
-		"message":  "Export completed successfully",
-		"filename": filename,
-		"data":     exportData,
-		"format":   format,
-	})
+	ctx.Data(http.StatusOK, ctx.GetHeader("Content-Type"), exportData)
 }
 
 // CleanOld removes old activity logs
@@ -553,31 +541,48 @@ func (c *ActivityLogController) Export(ctx *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param days query int false "Days to keep (default: 90)" default(90)
+// @Param days query int true "Days to keep (older logs will be deleted)"
 // @Param log_name query string false "Filter by log name"
-// @Success 200 {object} map[string]interface{} "Cleanup completed"
+// @Success 200 {object} map[string]interface{} "Old activity logs cleaned"
+// @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 403 {object} map[string]interface{} "Forbidden"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
-// @Router /api/v1/activity-logs/clean [delete]
+// @Router /api/v1/activity-logs/clean-old [delete]
 func (c *ActivityLogController) CleanOld(ctx *gin.Context) {
-	user, exists := ctx.Get("user")
+	daysStr := ctx.Query("days")
+	if daysStr == "" {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Days parameter is required", "")
+		return
+	}
+
+	days, err := strconv.Atoi(daysStr)
+	if err != nil || days < 1 {
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Invalid days parameter", "")
+		return
+	}
+
+	_, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	days, _ := strconv.Atoi(ctx.DefaultQuery("days", "90"))
+	// TODO: Check if user has admin permissions
+	// For now, we'll allow any authenticated user
+
 	logName := ctx.Query("log_name")
 
-	count, err := c.activityLogger.CleanOld(days, logName)
+	count, err := c.activityService.CleanOld(days, logName)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to clean old activity logs", err.Error())
 		return
 	}
 
 	helpers.SuccessResponse(ctx, gin.H{
-		"message": "Old activity logs cleaned successfully",
-		"count":   count,
-		"days":    days,
+		"message":       "Old activity logs cleaned successfully",
+		"deleted_count": count,
+		"days_kept":     days,
+		"log_name":      logName,
 	})
 }

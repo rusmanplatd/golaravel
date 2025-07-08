@@ -2,800 +2,604 @@ package observers
 
 import (
 	"fmt"
+	"log"
 	"reflect"
 	"time"
 
-	"github.com/rusman-plat-d/golaravel/app/events"
-	"github.com/rusman-plat-d/golaravel/app/jobs"
-	"github.com/rusman-plat-d/golaravel/app/models"
-	"github.com/rusman-plat-d/golaravel/internal/activity"
-	"github.com/rusman-plat-d/golaravel/internal/eloquent"
-	"github.com/rusman-plat-d/golaravel/internal/logger"
+	"github.com/oklog/ulid/v2"
 	"gorm.io/gorm"
+
+	"github.com/rusman-plat-d/golaravel/app/models"
+	"github.com/rusman-plat-d/golaravel/internal/eloquent"
 )
 
-// UserObserver observes User model events
+// UserObserver handles user model events
 type UserObserver struct {
 	*eloquent.BaseObserver
-	logger         logger.Logger
-	activityLogger activity.ActivityLoggerInterface
-	eventManager   *events.EventManager
+	db *gorm.DB
 }
 
 // NewUserObserver creates a new user observer
-func NewUserObserver(
-	logger logger.Logger,
-	activityLogger activity.ActivityLoggerInterface,
-	eventManager *events.EventManager,
-) *UserObserver {
+func NewUserObserver(db *gorm.DB) *UserObserver {
 	return &UserObserver{
-		BaseObserver:   eloquent.NewBaseObserver("UserObserver", reflect.TypeOf(models.User{})),
-		logger:         logger,
-		activityLogger: activityLogger,
-		eventManager:   eventManager,
+		BaseObserver: eloquent.NewBaseObserver("UserObserver", reflect.TypeOf(models.User{})),
+		db:           db,
 	}
 }
 
 // BeforeCreate is called before creating a user
-func (o *UserObserver) BeforeCreate(db *gorm.DB, model interface{}) error {
+func (o *UserObserver) BeforeCreate(tx *gorm.DB, model interface{}) error {
 	user, ok := model.(*models.User)
 	if !ok {
 		return fmt.Errorf("expected *models.User, got %T", model)
 	}
-
-	o.logger.Info("UserObserver: BeforeCreate called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Validate required fields
-	if user.Email == "" {
-		return fmt.Errorf("email is required")
+	// Generate ULID if not set
+	if user.ID == "" {
+		user.ID = ulid.Make().String()
 	}
 
-	// Set default values
-	if !user.IsActive {
-		user.IsActive = true
-	}
+	// Set default timestamps
+	now := time.Now()
+	user.CreatedAt = now
+	user.UpdatedAt = now
 
-	// Hash password if not already hashed
-	if user.Password != "" && len(user.Password) < 60 {
-		// In a real implementation, you'd hash the password here
-		o.logger.Debug("Password needs to be hashed")
-	}
+	// Log activity
+	go o.logActivity(user, "created", map[string]interface{}{
+		"email": user.Email,
+		"name":  user.Name,
+	})
 
 	return nil
 }
 
 // AfterCreate is called after creating a user
-func (o *UserObserver) AfterCreate(db *gorm.DB, model interface{}) error {
+func (o *UserObserver) AfterCreate(tx *gorm.DB, model interface{}) error {
 	user, ok := model.(*models.User)
 	if !ok {
 		return fmt.Errorf("expected *models.User, got %T", model)
 	}
+	// Log successful creation
+	go o.logActivity(user, "user_registered", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+		"name":    user.Name,
+	})
 
-	o.logger.Info("UserObserver: AfterCreate called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
+	return nil
+}
 
-	// Log activity
-	if o.activityLogger != nil {
-		err := o.activityLogger.
-			Log("User created").
-			PerformOn(user).
-			WithEvent("created").
-			WithProperties(map[string]interface{}{
-				"email":     user.Email,
-				"name":      user.Name,
-				"is_active": user.IsActive,
-			}).
-			InLog("users").
-			Save()
+// BeforeUpdate is called before updating a user
+func (o *UserObserver) BeforeUpdate(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Update timestamp
+	user.UpdatedAt = time.Now()
 
-		if err != nil {
-			o.logger.Error("Failed to log user creation activity", logger.Error(err))
-		}
+	// Get original values for comparison
+	var original models.User
+	if err := tx.First(&original, user.ID).Error; err != nil {
+		return err
 	}
 
-	// Dispatch user created event
-	if o.eventManager != nil {
-		userCreatedEvent := events.NewUserCreated(user, user.CreatedBy)
-		if err := o.eventManager.Dispatch(userCreatedEvent); err != nil {
-			o.logger.Error("Failed to dispatch UserCreated event", logger.Error(err))
-		}
+	// Track changes
+	changes := o.getChanges(&original, user)
+	if len(changes) > 0 {
+		go o.logActivity(user, "updated", map[string]interface{}{
+			"changes": changes,
+		})
 	}
 
 	return nil
 }
 
-// BeforeUpdate is called before a user is updated
-func (o *UserObserver) BeforeUpdate(db *gorm.DB, model interface{}) error {
+// AfterUpdate is called after updating a user
+func (o *UserObserver) AfterUpdate(tx *gorm.DB, model interface{}) error {
 	user, ok := model.(*models.User)
 	if !ok {
 		return fmt.Errorf("expected *models.User, got %T", model)
 	}
-
-	o.logger.Debug("UserObserver: BeforeUpdate called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Validate user data
-	if err := o.ValidateUser(user); err != nil {
-		return fmt.Errorf("user validation failed: %w", err)
-	}
-
-	// Check if user is active
-	if !user.IsActive {
-		o.logger.Warn("Attempting to update inactive user",
-			logger.String("user_id", user.ID),
-			logger.String("user_email", user.Email))
-	}
-
-	// Log activity
-	if o.activityLogger != nil {
-		err := o.activityLogger.
-			Log("User updating").
-			PerformOn(user).
-			WithEvent("updating").
-			WithProperties(map[string]interface{}{
-				"email": user.Email,
-				"name":  user.Name,
-			}).
-			InLog("users").
-			Save()
-
-		if err != nil {
-			o.logger.Error("Failed to log user updating activity", logger.Error(err))
-		}
-	}
-
-	return nil
-}
-
-// AfterUpdate is called after a user has been successfully updated
-func (o *UserObserver) AfterUpdate(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Info("UserObserver: AfterUpdate called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Log activity
-	if o.activityLogger != nil {
-		err := o.activityLogger.
-			Log("User updated").
-			PerformOn(user).
-			WithEvent("updated").
-			WithProperties(map[string]interface{}{
-				"email": user.Email,
-				"name":  user.Name,
-			}).
-			InLog("users").
-			Save()
-
-		if err != nil {
-			o.logger.Error("Failed to log user updated activity", logger.Error(err))
-		}
-	}
-
-	// Dispatch user updated event
-	if o.eventManager != nil {
-		updatedBy := ""
-		if user.UpdatedBy != "" {
-			updatedBy = user.UpdatedBy
-		}
-		userUpdatedEvent := events.NewUserUpdated(user, map[string]interface{}{}, map[string]interface{}{}, updatedBy)
-		if err := o.eventManager.Dispatch(userUpdatedEvent); err != nil {
-			o.logger.Error("Failed to dispatch UserUpdated event", logger.Error(err))
-		}
-	}
+	// Log specific update events
+	go o.logActivity(user, "user_updated", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
 
 	return nil
 }
 
 // BeforeDelete is called before deleting a user
-func (o *UserObserver) BeforeDelete(db *gorm.DB, model interface{}) error {
+func (o *UserObserver) BeforeDelete(tx *gorm.DB, model interface{}) error {
 	user, ok := model.(*models.User)
 	if !ok {
 		return fmt.Errorf("expected *models.User, got %T", model)
 	}
-
-	o.logger.Info("UserObserver: BeforeDelete called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Check if user can be deleted
-	// For example, check if user has any dependencies
-
-	// You could prevent deletion under certain conditions
-	// if user.IsAdmin() {
-	//     return fmt.Errorf("admin users cannot be deleted")
-	// }
+	// Log deletion attempt
+	go o.logActivity(user, "user_deleting", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+		"name":    user.Name,
+	})
 
 	return nil
 }
 
 // AfterDelete is called after deleting a user
-func (o *UserObserver) AfterDelete(db *gorm.DB, model interface{}) error {
+func (o *UserObserver) AfterDelete(tx *gorm.DB, model interface{}) error {
 	user, ok := model.(*models.User)
 	if !ok {
 		return fmt.Errorf("expected *models.User, got %T", model)
 	}
-
-	o.logger.Info("UserObserver: AfterDelete called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Determine if this is a soft delete or hard delete
-	isSoftDelete := user.DeletedAt != nil
-
-	// Log activity
-	if o.activityLogger != nil {
-		action := "deleted"
-		if isSoftDelete {
-			action = "soft_deleted"
-		}
-
-		err := o.activityLogger.
-			Log(fmt.Sprintf("User %s", action)).
-			PerformOn(user).
-			WithEvent(action).
-			WithProperties(map[string]interface{}{
-				"email":       user.Email,
-				"soft_delete": isSoftDelete,
-			}).
-			InLog("users").
-			Save()
-
-		if err != nil {
-			o.logger.Error("Failed to log user deletion activity", logger.Error(err))
-		}
-	}
-
-	// Dispatch user deleted event
-	if o.eventManager != nil {
-		deletedBy := ""
-		if user.DeletedBy != nil {
-			deletedBy = *user.DeletedBy
-		}
-		userDeletedEvent := events.NewUserDeleted(user, deletedBy, isSoftDelete)
-		if err := o.eventManager.Dispatch(userDeletedEvent); err != nil {
-			o.logger.Error("Failed to dispatch UserDeleted event", logger.Error(err))
-		}
-	}
+	// Log successful deletion
+	go o.logActivity(user, "user_deleted", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
 
 	return nil
 }
 
-// Creating is called when a user is being created (before validation)
-func (o *UserObserver) Creating(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Debug("UserObserver: Creating called",
-		logger.String("user_email", user.Email))
-
-	// Set creation timestamp
-	user.CreatedAt = time.Now()
-
-	// Generate ULID if not set
-	if user.ID == "" {
-		// The BaseModel should handle this, but we can ensure it here
-		o.logger.Debug("User ID will be auto-generated")
-	}
-
-	return nil
+// OnEmailVerified is called when a user's email is verified
+func (o *UserObserver) OnEmailVerified(user *models.User) {
+	go o.logActivity(user, "email_verified", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
 }
 
-// Created is called after a user has been successfully created
-func (o *UserObserver) Created(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Info("UserObserver: Created called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Send welcome email
-	if err := o.sendWelcomeEmail(user); err != nil {
-		o.logger.Error("Failed to send welcome email",
-			logger.String("user_id", user.ID),
-			logger.String("email", user.Email),
-			logger.Error(err))
-	}
-
-	// Create user profile and related records
-	if err := o.createUserProfile(user); err != nil {
-		o.logger.Error("Failed to create user profile",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	return nil
+// OnPasswordChanged is called when a user's password is changed
+func (o *UserObserver) OnPasswordChanged(user *models.User, oldPasswordHash string) {
+	go o.logActivity(user, "password_changed", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
 }
 
-// Updating is called when a user is being updated (before validation)
-func (o *UserObserver) Updating(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Debug("UserObserver: Updating called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Store original attributes for comparison (this would need to be implemented)
-	// user.SetOriginal(user.GetAttributes())
-
-	return nil
+// OnProfileUpdated is called when a user's profile is updated
+func (o *UserObserver) OnProfileUpdated(user *models.User, changes map[string]interface{}) {
+	go o.logActivity(user, "profile_updated", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+		"changes": changes,
+	})
 }
 
-// Updated is called after a user has been successfully updated
-func (o *UserObserver) Updated(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Info("UserObserver: Updated called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Check if email was changed (this would need to be implemented with proper change tracking)
-	// changes := user.GetChanges()
-	// if _, emailChanged := changes["email"]; emailChanged {
-	// 	o.logger.Info("User email was changed, may need to send verification email")
-	// 	// Send email verification in a real implementation
-	// }
-
-	// Check if password was changed (this would need to be implemented with proper change tracking)
-	// if _, passwordChanged := changes["password"]; passwordChanged {
-	// 	o.logger.Info("User password was changed")
-	// 	// Invalidate sessions, send security notification, etc.
-	// }
-
-	return nil
-}
-
-// Deleting is called when a user is being deleted (before actual deletion)
-func (o *UserObserver) Deleting(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Debug("UserObserver: Deleting called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Backup user data before deletion
-	if err := o.backupUserData(user); err != nil {
-		o.logger.Error("Failed to backup user data",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	// Notify external services about user deletion
-	if err := o.notifyExternalServices(user, "user.deleting"); err != nil {
-		o.logger.Error("Failed to notify external services",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	return nil
-}
-
-// Deleted is called after a user has been successfully deleted
-func (o *UserObserver) Deleted(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Info("UserObserver: Deleted called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Clean up user-related data
-	if err := o.cleanupUserData(user); err != nil {
-		o.logger.Error("Failed to cleanup user data",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	return nil
-}
-
-// Restoring is called when a soft-deleted user is being restored
-func (o *UserObserver) Restoring(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Info("UserObserver: Restoring called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Validate that user can be restored
-	// Check business rules, etc.
-
-	return nil
-}
-
-// Restored is called after a soft-deleted user has been successfully restored
-func (o *UserObserver) Restored(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Info("UserObserver: Restored called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Log activity
-	if o.activityLogger != nil {
-		err := o.activityLogger.
-			Log("User restored").
-			PerformOn(user).
-			WithEvent("restored").
-			WithProperties(map[string]interface{}{
-				"email": user.Email,
-			}).
-			InLog("users").
-			Save()
-
-		if err != nil {
-			o.logger.Error("Failed to log user restoration activity", logger.Error(err))
-		}
-	}
-
-	// Dispatch user restored event
-	if o.eventManager != nil {
-		restoredBy := ""
-		if user.UpdatedBy != "" {
-			restoredBy = user.UpdatedBy
-		}
-		userRestoredEvent := events.NewUserRestored(user, restoredBy)
-		if err := o.eventManager.Dispatch(userRestoredEvent); err != nil {
-			o.logger.Error("Failed to dispatch UserRestored event", logger.Error(err))
-		}
-	}
-
-	// Re-enable user access and sessions
-	if err := o.restoreUserAccess(user); err != nil {
-		o.logger.Error("Failed to restore user access",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	return nil
-}
-
-// Replicating is called when a user is being replicated
-func (o *UserObserver) Replicating(db *gorm.DB, model interface{}) error {
-	user, ok := model.(*models.User)
-	if !ok {
-		return fmt.Errorf("expected *models.User, got %T", model)
-	}
-
-	o.logger.Debug("UserObserver: Replicating called",
-		logger.String("user_email", user.Email),
-		logger.String("user_id", user.ID))
-
-	// Modify attributes for replication
-	// For example, clear sensitive data
-	user.Password = ""
-	user.RememberToken = ""
-
-	return nil
-}
-
-// Additional helper methods
-
-// ValidateUser validates user data
-func (o *UserObserver) ValidateUser(user *models.User) error {
-	if user.Email == "" {
-		return fmt.Errorf("email is required")
-	}
-
-	if user.Name == "" {
-		return fmt.Errorf("name is required")
-	}
-
-	// Add more validation rules as needed
-
-	return nil
-}
-
-// LogUserAction logs a user action
-func (o *UserObserver) LogUserAction(action string, user *models.User, properties map[string]interface{}) {
-	if o.activityLogger == nil {
-		return
-	}
-
-	err := o.activityLogger.
-		Log(action).
-		PerformOn(user).
-		WithProperties(properties).
-		InLog("users").
-		Save()
-
-	if err != nil {
-		o.logger.Error("Failed to log user action",
-			logger.String("action", action),
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-}
-
-// sendWelcomeEmail sends a welcome email to the user
-func (o *UserObserver) sendWelcomeEmail(user *models.User) error {
-	// Create welcome email job - using the correct job from jobs package
-	welcomeEmailJob := jobs.NewSendWelcomeEmailJob(user, o.logger, nil)
-
-	// Dispatch email job (queue it for processing)
-	if err := o.dispatchJob(welcomeEmailJob); err != nil {
-		return fmt.Errorf("failed to queue welcome email: %w", err)
-	}
-
-	o.logger.Info("Welcome email queued successfully",
-		logger.String("user_id", user.ID),
-		logger.String("email", user.Email))
-
-	return nil
-}
-
-// createUserProfile creates a user profile and related records
-func (o *UserObserver) createUserProfile(user *models.User) error {
-	// Create user profile
-	profile := &models.UserProfile{
-		BaseModel: models.BaseModel{
-			CreatedBy: user.ID,
-			UpdatedBy: user.ID,
-		},
-		UserID:      user.ID,
-		DisplayName: user.Name,
-		Bio:         "",
-		Avatar:      user.Avatar,
-		Timezone:    "UTC",
-		Language:    "en",
-		Theme:       "light",
-	}
-
-	// Save profile to database
-	if err := o.saveUserProfile(profile); err != nil {
-		return fmt.Errorf("failed to create user profile: %w", err)
-	}
-
-	// Create user preferences
-	preferences := &models.UserPreferences{
-		BaseModel: models.BaseModel{
-			CreatedBy: user.ID,
-			UpdatedBy: user.ID,
-		},
-		UserID:             user.ID,
-		EmailNotifications: true,
-		PushNotifications:  true,
-		MarketingEmails:    false,
-		SecurityAlerts:     true,
-		WeeklyDigest:       true,
-		TwoFactorEnabled:   false,
-	}
-
-	if err := o.saveUserPreferences(preferences); err != nil {
-		return fmt.Errorf("failed to create user preferences: %w", err)
-	}
-
-	o.logger.Info("User profile and preferences created successfully",
-		logger.String("user_id", user.ID))
-
-	return nil
-}
-
-// backupUserData creates a backup of user data before deletion
-func (o *UserObserver) backupUserData(user *models.User) error {
-	backup := &models.UserBackup{
-		BaseModel: models.BaseModel{
-			CreatedBy: user.ID,
-			UpdatedBy: user.ID,
-		},
-		UserID:     user.ID,
-		UserData:   o.serializeUserData(user),
-		BackupType: "deletion",
-		Reason:     "User deletion backup",
-	}
-
-	if err := o.saveUserBackup(backup); err != nil {
-		return fmt.Errorf("failed to create user backup: %w", err)
-	}
-
-	o.logger.Info("User data backed up successfully",
-		logger.String("user_id", user.ID),
-		logger.String("backup_id", backup.ID))
-
-	return nil
-}
-
-// notifyExternalServices notifies external services about user events
-func (o *UserObserver) notifyExternalServices(user *models.User, eventType string) error {
-	// Notify CRM system
-	if err := o.notifyCRM(user, eventType); err != nil {
-		o.logger.Warn("Failed to notify CRM system",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	// Notify analytics service
-	if err := o.notifyAnalytics(user, eventType); err != nil {
-		o.logger.Warn("Failed to notify analytics service",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	// Notify email service provider
-	if err := o.notifyEmailService(user, eventType); err != nil {
-		o.logger.Warn("Failed to notify email service",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	return nil
-}
-
-// cleanupUserData cleans up user-related data after deletion
-func (o *UserObserver) cleanupUserData(user *models.User) error {
-	// Clean up user sessions
-	if err := o.cleanupUserSessions(user.ID); err != nil {
-		o.logger.Error("Failed to cleanup user sessions",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	// Clean up user cache
-	if err := o.cleanupUserCache(user.ID); err != nil {
-		o.logger.Error("Failed to cleanup user cache",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	// Clean up user tokens
-	if err := o.cleanupUserTokens(user.ID); err != nil {
-		o.logger.Error("Failed to cleanup user tokens",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	// Clean up user files
-	if err := o.cleanupUserFiles(user.ID); err != nil {
-		o.logger.Error("Failed to cleanup user files",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	o.logger.Info("User data cleanup completed",
-		logger.String("user_id", user.ID))
-
-	return nil
-}
-
-// restoreUserAccess restores user access and sessions after restoration
-func (o *UserObserver) restoreUserAccess(user *models.User) error {
-	// Restore user sessions if needed
-	if err := o.restoreUserSessions(user.ID); err != nil {
-		o.logger.Error("Failed to restore user sessions",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	// Clear any access restrictions
-	if err := o.clearAccessRestrictions(user.ID); err != nil {
-		o.logger.Error("Failed to clear access restrictions",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	// Send restoration notification
-	if err := o.sendRestorationNotification(user); err != nil {
-		o.logger.Error("Failed to send restoration notification",
-			logger.String("user_id", user.ID),
-			logger.Error(err))
-	}
-
-	o.logger.Info("User access restored successfully",
-		logger.String("user_id", user.ID))
-
-	return nil
-}
-
-// Helper methods for external service integration
-
-func (o *UserObserver) dispatchJob(job interface{}) error {
-	// Implementation would integrate with the queue system
-	// For now, return nil to indicate successful queueing
-	return nil
-}
-
-func (o *UserObserver) saveUserProfile(profile *models.UserProfile) error {
-	// Implementation would save to database
-	return nil
-}
-
-func (o *UserObserver) saveUserPreferences(preferences *models.UserPreferences) error {
-	// Implementation would save to database
-	return nil
-}
-
-func (o *UserObserver) saveUserBackup(backup *models.UserBackup) error {
-	// Implementation would save to database
-	return nil
-}
-
-func (o *UserObserver) serializeUserData(user *models.User) map[string]interface{} {
-	return map[string]interface{}{
-		"id":         user.ID,
+// OnLogin is called when a user logs in
+func (o *UserObserver) OnLogin(user *models.User, ipAddress, userAgent string) {
+	go o.logActivity(user, "user_login", map[string]interface{}{
+		"user_id":    user.ID,
 		"email":      user.Email,
-		"name":       user.Name,
-		"is_active":  user.IsActive,
-		"created_at": user.CreatedAt,
-		"updated_at": user.UpdatedAt,
+		"ip_address": ipAddress,
+		"user_agent": userAgent,
+	})
+}
+
+// OnLogout is called when a user logs out
+func (o *UserObserver) OnLogout(user *models.User, ipAddress string) {
+	go o.logActivity(user, "user_logout", map[string]interface{}{
+		"user_id":    user.ID,
+		"email":      user.Email,
+		"ip_address": ipAddress,
+	})
+}
+
+// OnLoginFailed is called when a user login fails
+func (o *UserObserver) OnLoginFailed(email, ipAddress, userAgent string) {
+	go o.logActivity(nil, "login_failed", map[string]interface{}{
+		"email":      email,
+		"ip_address": ipAddress,
+		"user_agent": userAgent,
+	})
+}
+
+// OnAccountLocked is called when a user account is locked
+func (o *UserObserver) OnAccountLocked(user *models.User, reason string) {
+	go o.logActivity(user, "account_locked", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+		"reason":  reason,
+	})
+}
+
+// OnAccountUnlocked is called when a user account is unlocked
+func (o *UserObserver) OnAccountUnlocked(user *models.User) {
+	go o.logActivity(user, "account_unlocked", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+}
+
+// OnRoleAssigned is called when a role is assigned to a user
+func (o *UserObserver) OnRoleAssigned(user *models.User, role *models.Role) {
+	go o.logActivity(user, "role_assigned", map[string]interface{}{
+		"user_id":   user.ID,
+		"email":     user.Email,
+		"role_id":   role.ID,
+		"role_name": role.Name,
+	})
+}
+
+// OnRoleRevoked is called when a role is revoked from a user
+func (o *UserObserver) OnRoleRevoked(user *models.User, role *models.Role) {
+	go o.logActivity(user, "role_revoked", map[string]interface{}{
+		"user_id":   user.ID,
+		"email":     user.Email,
+		"role_id":   role.ID,
+		"role_name": role.Name,
+	})
+}
+
+// OnPermissionGranted is called when a permission is granted to a user
+func (o *UserObserver) OnPermissionGranted(user *models.User, permission *models.Permission) {
+	go o.logActivity(user, "permission_granted", map[string]interface{}{
+		"user_id":         user.ID,
+		"email":           user.Email,
+		"permission_id":   permission.ID,
+		"permission_name": permission.Name,
+	})
+}
+
+// OnPermissionRevoked is called when a permission is revoked from a user
+func (o *UserObserver) OnPermissionRevoked(user *models.User, permission *models.Permission) {
+	go o.logActivity(user, "permission_revoked", map[string]interface{}{
+		"user_id":         user.ID,
+		"email":           user.Email,
+		"permission_id":   permission.ID,
+		"permission_name": permission.Name,
+	})
+}
+
+// AfterFind is called after finding a user
+func (o *UserObserver) AfterFind(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log finding
+	go o.logActivity(user, "user_found", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// BeforeSave is called before saving a user (create or update)
+func (o *UserObserver) BeforeSave(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Update timestamp
+	user.UpdatedAt = time.Now()
+	return nil
+}
+
+// AfterSave is called after saving a user (create or update)
+func (o *UserObserver) AfterSave(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log save
+	go o.logActivity(user, "user_saved", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// BeforeFind is called before finding a user
+func (o *UserObserver) BeforeFind(tx *gorm.DB, model interface{}) error {
+	// Nothing to do before find
+	return nil
+}
+
+// Creating is called when creating a user
+func (o *UserObserver) Creating(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log creating
+	go o.logActivity(user, "user_creating", map[string]interface{}{
+		"email": user.Email,
+		"name":  user.Name,
+	})
+	return nil
+}
+
+// Created is called when a user is created
+func (o *UserObserver) Created(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log created
+	go o.logActivity(user, "user_created", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+		"name":    user.Name,
+	})
+	return nil
+}
+
+// Updating is called when updating a user
+func (o *UserObserver) Updating(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log updating
+	go o.logActivity(user, "user_updating", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// Updated is called when a user is updated
+func (o *UserObserver) Updated(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log updated
+	go o.logActivity(user, "user_updated_event", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// Saving is called when saving a user
+func (o *UserObserver) Saving(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log saving
+	go o.logActivity(user, "user_saving", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// Saved is called when a user is saved
+func (o *UserObserver) Saved(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log saved
+	go o.logActivity(user, "user_saved_event", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// Deleting is called when deleting a user
+func (o *UserObserver) Deleting(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log deleting
+	go o.logActivity(user, "user_deleting_event", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+		"name":    user.Name,
+	})
+	return nil
+}
+
+// Deleted is called when a user is deleted
+func (o *UserObserver) Deleted(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log deleted
+	go o.logActivity(user, "user_deleted_event", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// Restoring is called when restoring a user (soft delete)
+func (o *UserObserver) Restoring(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log restoring
+	go o.logActivity(user, "user_restoring", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// Restored is called when a user is restored (soft delete)
+func (o *UserObserver) Restored(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log restored
+	go o.logActivity(user, "user_restored", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// Replicating is called when replicating a user
+func (o *UserObserver) Replicating(tx *gorm.DB, model interface{}) error {
+	user, ok := model.(*models.User)
+	if !ok {
+		return fmt.Errorf("expected *models.User, got %T", model)
+	}
+	// Log replicating
+	go o.logActivity(user, "user_replicating", map[string]interface{}{
+		"user_id": user.ID,
+		"email":   user.Email,
+	})
+	return nil
+}
+
+// Helper methods
+
+// logActivity logs an activity to the database
+func (o *UserObserver) logActivity(user *models.User, event string, properties map[string]interface{}) {
+	activity := &models.ActivityLog{
+		LogName:     "user",
+		Description: o.getDescription(event, properties),
+		Event:       event,
+		Properties:  properties,
+		SubjectType: "User",
+	}
+
+	if user != nil {
+		activity.SubjectID = user.ID
+		activity.CauserType = "User"
+		activity.CauserID = user.ID
+	}
+
+	// Generate ULID for activity
+	activity.ID = ulid.Make().String()
+	activity.CreatedAt = time.Now()
+	activity.UpdatedAt = time.Now()
+
+	// Save to database
+	if err := o.db.Create(activity).Error; err != nil {
+		log.Printf("Failed to log activity: %v", err)
 	}
 }
 
-func (o *UserObserver) notifyCRM(user *models.User, eventType string) error {
-	// Implementation would notify CRM system
-	return nil
+// getDescription generates a human-readable description for the event
+func (o *UserObserver) getDescription(event string, properties map[string]interface{}) string {
+	switch event {
+	case "created":
+		return fmt.Sprintf("User created with email: %v", properties["email"])
+	case "user_registered":
+		return fmt.Sprintf("User %v registered", properties["name"])
+	case "updated":
+		return "User profile updated"
+	case "user_updated":
+		return fmt.Sprintf("User %v updated their profile", properties["email"])
+	case "user_deleting":
+		return fmt.Sprintf("User %v is being deleted", properties["email"])
+	case "user_deleted":
+		return fmt.Sprintf("User %v was deleted", properties["email"])
+	case "email_verified":
+		return fmt.Sprintf("Email verified for user %v", properties["email"])
+	case "password_changed":
+		return fmt.Sprintf("Password changed for user %v", properties["email"])
+	case "profile_updated":
+		return fmt.Sprintf("Profile updated for user %v", properties["email"])
+	case "user_login":
+		return fmt.Sprintf("User %v logged in", properties["email"])
+	case "user_logout":
+		return fmt.Sprintf("User %v logged out", properties["email"])
+	case "login_failed":
+		return fmt.Sprintf("Login failed for email: %v", properties["email"])
+	case "account_locked":
+		return fmt.Sprintf("Account locked for user %v", properties["email"])
+	case "account_unlocked":
+		return fmt.Sprintf("Account unlocked for user %v", properties["email"])
+	case "role_assigned":
+		return fmt.Sprintf("Role %v assigned to user %v", properties["role_name"], properties["email"])
+	case "role_revoked":
+		return fmt.Sprintf("Role %v revoked from user %v", properties["role_name"], properties["email"])
+	case "permission_granted":
+		return fmt.Sprintf("Permission %v granted to user %v", properties["permission_name"], properties["email"])
+	case "permission_revoked":
+		return fmt.Sprintf("Permission %v revoked from user %v", properties["permission_name"], properties["email"])
+	case "user_found":
+		return fmt.Sprintf("User %v found", properties["email"])
+	case "user_creating":
+		return fmt.Sprintf("Creating user %v", properties["email"])
+	case "user_created":
+		return fmt.Sprintf("User %v created", properties["email"])
+	case "user_updating":
+		return fmt.Sprintf("Updating user %v", properties["email"])
+	case "user_updated_event":
+		return fmt.Sprintf("User %v updated", properties["email"])
+	case "user_saving":
+		return fmt.Sprintf("Saving user %v", properties["email"])
+	case "user_saved":
+		return fmt.Sprintf("User %v saved", properties["email"])
+	case "user_saved_event":
+		return fmt.Sprintf("User %v saved", properties["email"])
+	case "user_deleting_event":
+		return fmt.Sprintf("Deleting user %v", properties["email"])
+	case "user_deleted_event":
+		return fmt.Sprintf("User %v deleted", properties["email"])
+	case "user_restoring":
+		return fmt.Sprintf("Restoring user %v", properties["email"])
+	case "user_restored":
+		return fmt.Sprintf("User %v restored", properties["email"])
+	case "user_replicating":
+		return fmt.Sprintf("Replicating user %v", properties["email"])
+	default:
+		return fmt.Sprintf("User event: %s", event)
+	}
 }
 
-func (o *UserObserver) notifyAnalytics(user *models.User, eventType string) error {
-	// Implementation would notify analytics service
-	return nil
-}
+// getChanges compares original and updated user to find changes
+func (o *UserObserver) getChanges(original, updated *models.User) map[string]interface{} {
+	changes := make(map[string]interface{})
 
-func (o *UserObserver) notifyEmailService(user *models.User, eventType string) error {
-	// Implementation would notify email service provider
-	return nil
-}
+	// Compare fields that exist in the User model
+	if original.Name != updated.Name {
+		changes["name"] = map[string]interface{}{
+			"old": original.Name,
+			"new": updated.Name,
+		}
+	}
 
-func (o *UserObserver) cleanupUserSessions(userID string) error {
-	// Implementation would clean up user sessions
-	return nil
-}
+	if original.Email != updated.Email {
+		changes["email"] = map[string]interface{}{
+			"old": original.Email,
+			"new": updated.Email,
+		}
+	}
 
-func (o *UserObserver) cleanupUserCache(userID string) error {
-	// Implementation would clean up user cache
-	return nil
-}
+	if original.Avatar != updated.Avatar {
+		changes["avatar"] = map[string]interface{}{
+			"old": original.Avatar,
+			"new": updated.Avatar,
+		}
+	}
 
-func (o *UserObserver) cleanupUserTokens(userID string) error {
-	// Implementation would clean up user tokens
-	return nil
-}
+	if original.IsActive != updated.IsActive {
+		changes["is_active"] = map[string]interface{}{
+			"old": original.IsActive,
+			"new": updated.IsActive,
+		}
+	}
 
-func (o *UserObserver) cleanupUserFiles(userID string) error {
-	// Implementation would clean up user files
-	return nil
-}
+	// Compare email verification status
+	originalVerified := original.EmailVerifiedAt != nil
+	updatedVerified := updated.EmailVerifiedAt != nil
+	if originalVerified != updatedVerified {
+		changes["email_verified"] = map[string]interface{}{
+			"old": originalVerified,
+			"new": updatedVerified,
+		}
+	}
 
-func (o *UserObserver) restoreUserSessions(userID string) error {
-	// Implementation would restore user sessions
-	return nil
-}
+	// Compare last login time
+	if original.LastLoginAt != updated.LastLoginAt {
+		changes["last_login_at"] = map[string]interface{}{
+			"old": original.LastLoginAt,
+			"new": updated.LastLoginAt,
+		}
+	}
 
-func (o *UserObserver) clearAccessRestrictions(userID string) error {
-	// Implementation would clear access restrictions
-	return nil
-}
-
-func (o *UserObserver) sendRestorationNotification(user *models.User) error {
-	// Implementation would send restoration notification
-	return nil
+	return changes
 }

@@ -4,10 +4,12 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/activity"
 	"github.com/rusman-plat-d/golaravel/internal/broadcasting"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
+	"github.com/rusman-plat-d/golaravel/internal/storage"
 	"github.com/rusman-plat-d/golaravel/routes/api"
 	"github.com/rusman-plat-d/golaravel/routes/web"
 )
@@ -59,9 +61,27 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 		return err
 	}
 
+	notificationService, err := p.getNotificationService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get notification service", logger.ErrorField(err))
+		return err
+	}
+
 	oauthService, err := p.getOAuthService(app)
 	if err != nil {
 		app.GetLogger().Error("Failed to get oauth service", logger.ErrorField(err))
+		return err
+	}
+
+	activityLogService, err := p.getActivityLogService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get activity log service", logger.ErrorField(err))
+		return err
+	}
+
+	storageService, err := p.getStorageService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get storage service", logger.ErrorField(err))
 		return err
 	}
 
@@ -71,7 +91,7 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 
 	// Register API routes
 	app.GetLogger().Info("Registering API v1 routes...")
-	api.V1Routes(ginEngine, userService, rolePermissionService, tenantService, authService, oauthService)
+	api.V1Routes(ginEngine, userService, rolePermissionService, tenantService, authService, notificationService, oauthService, activityLogService, storageService)
 
 	// Register admin routes
 	app.GetLogger().Info("Registering admin routes...")
@@ -152,4 +172,28 @@ func (p *RouteServiceProvider) getLogger(app *framework.Application) (logger.Log
 		return nil, err
 	}
 	return service.(logger.Logger), nil
+}
+
+func (p *RouteServiceProvider) getNotificationService(app *framework.Application) (services.NotificationServiceInterface, error) {
+	service, err := app.Make("notification.service")
+	if err != nil {
+		return nil, err
+	}
+	return service.(services.NotificationServiceInterface), nil
+}
+
+func (p *RouteServiceProvider) getActivityLogService(app *framework.Application) (*activity.ActivityLogService, error) {
+	service, err := app.Make("activity_log.service")
+	if err != nil {
+		return nil, err
+	}
+	return service.(*activity.ActivityLogService), nil
+}
+
+func (p *RouteServiceProvider) getStorageService(app *framework.Application) (storage.Storage, error) {
+	service, err := app.Make("storage.service")
+	if err != nil {
+		return nil, err
+	}
+	return service.(storage.Storage), nil
 }
