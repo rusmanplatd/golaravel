@@ -30,6 +30,24 @@ func V1Routes(router *gin.Engine,
 		oauthController.GetOpenIDConfiguration(ctx)
 	})
 
+	// JWKS endpoint for OpenID Connect
+	router.GET("/.well-known/jwks.json", func(ctx *gin.Context) {
+		oauthController := api.NewOAuthController(oauthService, userService)
+		oauthController.GetJWKS(ctx)
+	})
+
+	// OAuth scopes endpoint
+	router.GET("/oauth/scopes", func(ctx *gin.Context) {
+		oauthController := api.NewOAuthController(oauthService, userService)
+		oauthController.GetScopes(ctx)
+	})
+
+	// OAuth authorize endpoint (GET for consent screen)
+	router.GET("/oauth/authorize", func(ctx *gin.Context) {
+		oauthController := api.NewOAuthController(oauthService, userService)
+		oauthController.AuthorizeGET(ctx)
+	})
+
 	// API v1 routes group
 	v1 := router.Group("/api/v1")
 
