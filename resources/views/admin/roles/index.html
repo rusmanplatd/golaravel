@@ -1,435 +1,378 @@
-{{template "layouts/admin.html" .}}
+@extends("layouts.admin")
 
-{{define "content"}}
-<div class="p-6">
-    <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-3xl font-bold text-gray-900">Role Management</h1>
-                <p class="text-gray-600 mt-2">Manage roles and their permissions</p>
-            </div>
-            <div class="flex items-center space-x-4">
-                <a href="/admin/roles/create" 
-                   class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 inline-flex items-center">
-                    <i class="fas fa-plus mr-2"></i>
-                    Create Role
-                </a>
-            </div>
-        </div>
-    </div>
+@section("page_actions")
+<div class="btn-group" role="group">
+    <a href="/admin/roles/create" class="btn btn-primary">
+        <i class="bi bi-plus me-2"></i>
+        Add Role
+    </a>
+    <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">
+        <i class="bi bi-three-dots"></i>
+    </button>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item" href="/admin/roles/sync-permissions">
+            <i class="bi bi-arrow-repeat me-2"></i>Sync Permissions
+        </a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item text-danger bulk-delete" href="#">
+            <i class="bi bi-trash me-2"></i>Delete Selected
+        </a></li>
+    </ul>
+</div>
+@endsection
 
-    <!-- Stats Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-shield-alt text-blue-600 text-xl"></i>
+@section("admin_content")
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stats-card">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-shield-check"></i>
                 </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Total Roles</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.stats.TotalRoles}}</p>
-                </div>
-            </div>
-        </div>
-        
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-users text-green-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Assigned Users</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.stats.AssignedUsers}}</p>
-                </div>
-            </div>
-        </div>
-        
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-key text-purple-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Total Permissions</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.stats.TotalPermissions}}</p>
-                </div>
-            </div>
-        </div>
-        
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-globe text-yellow-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Guard Types</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.stats.GuardTypes}}</p>
+                <div>
+                    <div class="stats-value">{{.stats.total_roles}}</div>
+                    <div class="stats-label">Total Roles</div>
                 </div>
             </div>
         </div>
     </div>
-
-    <!-- Filters -->
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
-        <form method="GET" action="/admin/roles" class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <!-- Search -->
-                <div>
-                    <label for="search" class="block text-sm font-medium text-gray-700 mb-2">Search Roles</label>
-                    <div class="relative">
-                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                            <i class="fas fa-search text-gray-400"></i>
-                        </div>
-                        <input type="text" id="search" name="search" 
-                               class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                               placeholder="Search by name or description..."
-                               value="{{.filters.Search}}">
-                    </div>
+    <div class="col-md-3">
+        <div class="stats-card success">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-people"></i>
                 </div>
-
-                <!-- Guard Filter -->
                 <div>
-                    <label for="guard" class="block text-sm font-medium text-gray-700 mb-2">Guard</label>
-                    <select id="guard" name="guard" 
-                            class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                        <option value="">All Guards</option>
-                        {{range .guards}}
-                        <option value="{{.}}" {{if eq $.filters.Guard .}}selected{{end}}>{{.}}</option>
-                        {{end}}
-                    </select>
-                </div>
-
-                <!-- Permissions Count Filter -->
-                <div>
-                    <label for="permissions" class="block text-sm font-medium text-gray-700 mb-2">Permissions</label>
-                    <select id="permissions" name="permissions" 
-                            class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                        <option value="">Any Count</option>
-                        <option value="none" {{if eq .filters.Permissions "none"}}selected{{end}}>No Permissions</option>
-                        <option value="few" {{if eq .filters.Permissions "few"}}selected{{end}}>1-5 Permissions</option>
-                        <option value="many" {{if eq .filters.Permissions "many"}}selected{{end}}>6+ Permissions</option>
-                    </select>
+                    <div class="stats-value">{{.stats.roles_with_users}}</div>
+                    <div class="stats-label">Roles with Users</div>
                 </div>
             </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card warning">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-key"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{.stats.total_permissions}}</div>
+                    <div class="stats-label">Total Permissions</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card info">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-gear"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{.stats.system_roles}}</div>
+                    <div class="stats-label">System Roles</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-4">
-                    <button type="submit" 
-                            class="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 inline-flex items-center">
-                        <i class="fas fa-search mr-2"></i>
-                        Filter
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" action="/admin/roles" class="row g-3">
+            <div class="col-md-4">
+                <label for="search" class="form-label">Search</label>
+                <input type="text" class="form-control" id="search" name="search" 
+                       value="{{.filters.search}}" placeholder="Role name, description...">
+            </div>
+            <div class="col-md-2">
+                <label for="guard" class="form-label">Guard</label>
+                <select class="form-select" id="guard" name="guard">
+                    <option value="">All Guards</option>
+                    <option value="web" {{if eq .filters.guard "web"}}selected>Web</option>
+                    <option value="api" {{if eq .filters.guard "api"}}selected{{end}}>API</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="has_users" class="form-label">Users</label>
+                <select class="form-select" id="has_users" name="has_users">
+                    <option value="">All</option>
+                    <option value="1" {{if eq .filters.has_users "1"}}selected{{end}}>With Users</option>
+                    <option value="0" {{if eq .filters.has_users "0"}}selected{{end}}>Without Users</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="sort" class="form-label">Sort By</label>
+                <select class="form-select" id="sort" name="sort">
+                    <option value="name" {{if eq .filters.sort "name"}}selected{{end}}>Name</option>
+                    <option value="created_at" {{if eq .filters.sort "created_at"}}selected{{end}}>Created</option>
+                    <option value="users_count" {{if eq .filters.sort "users_count"}}selected{{end}}>Users Count</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">&nbsp;</label>
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-search"></i>
                     </button>
-                    <a href="/admin/roles" 
-                       class="bg-gray-100 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-200 inline-flex items-center">
-                        <i class="fas fa-times mr-2"></i>
-                        Clear
-                    </a>
-                </div>
-                
-                <div class="text-sm text-gray-600">
-                    {{len .roles}} roles found
                 </div>
             </div>
         </form>
     </div>
+</div>
 
-    <!-- Roles Grid -->
-    {{if .roles}}
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {{range .roles}}
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 hover:shadow-md transition-shadow">
-            <!-- Role Header -->
-            <div class="p-6 border-b border-gray-200">
-                <div class="flex items-start justify-between">
-                    <div class="flex items-center">
-                        <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mr-4">
-                            <i class="fas fa-shield-alt text-blue-600 text-xl"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-lg font-semibold text-gray-900">{{.Name}}</h3>
-                            <p class="text-sm text-gray-500">{{.GuardName}} guard</p>
+<!-- Bulk Actions -->
+<div class="bulk-actions d-none mb-3">
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle me-2"></i>
+        <span class="bulk-count">0</span> roles selected
+        <button type="button" class="btn btn-sm btn-outline-danger ms-3 bulk-delete">
+            <i class="bi bi-trash me-1"></i>Delete Selected
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" onclick="$('.item-checkbox').prop('checked', false); updateBulkActions();">
+            <i class="bi bi-x me-1"></i>Clear Selection
+        </button>
+    </div>
+</div>
+
+<!-- Roles Grid -->
+<div class="row">
+    {{range .roles}}
+    <div class="col-lg-4 col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center">
+                    <input type="checkbox" class="form-check-input me-2 item-checkbox" value="{{.ID}}">
+                    <h6 class="card-title mb-0">{{.Name}}</h6>
+                </div>
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-three-dots"></i>
+                    </button>
+                    <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" href="/admin/roles/{{.ID}}">
+                            <i class="bi bi-eye me-2"></i>View
+                        </a></li>
+                        <li><a class="dropdown-item" href="/admin/roles/{{.ID}}/edit">
+                            <i class="bi bi-pencil me-2"></i>Edit
+                        </a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item text-danger" href="#" onclick="deleteRole('{{.ID}}', '{{.Name}}')">
+                            <i class="bi bi-trash me-2"></i>Delete
+                        </a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-3">{{.Description | default "No description"}}</p>
+                
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <div class="text-center">
+                            <div class="h5 mb-0">{{.UsersCount | default 0}}</div>
+                            <small class="text-muted">Users</small>
                         </div>
                     </div>
-                    <div class="flex items-center space-x-2">
-                        <a href="/admin/roles/{{.ID}}" 
-                           class="text-blue-600 hover:text-blue-900 p-1" title="View">
-                            <i class="fas fa-eye"></i>
-                        </a>
-                        <a href="/admin/roles/{{.ID}}/edit" 
-                           class="text-green-600 hover:text-green-900 p-1" title="Edit">
-                            <i class="fas fa-edit"></i>
-                        </a>
-                        <button onclick="cloneRole('{{.ID}}', '{{.Name}}')" 
-                                class="text-purple-600 hover:text-purple-900 p-1" title="Clone">
-                            <i class="fas fa-copy"></i>
-                        </button>
-                        <button onclick="deleteRole('{{.ID}}', '{{.Name}}')" 
-                                class="text-red-600 hover:text-red-900 p-1" title="Delete">
-                            <i class="fas fa-trash"></i>
-                        </button>
+                    <div class="col-6">
+                        <div class="text-center">
+                            <div class="h5 mb-0">{{len .Permissions}}</div>
+                            <small class="text-muted">Permissions</small>
+                        </div>
                     </div>
                 </div>
                 
-                {{if .Description}}
-                <p class="text-sm text-gray-600 mt-3">{{.Description}}</p>
-                {{end}}
-            </div>
-
-            <!-- Role Stats -->
-            <div class="p-6">
-                <div class="grid grid-cols-2 gap-4 mb-4">
-                    <div class="text-center">
-                        <div class="text-2xl font-bold text-blue-600">{{len .Permissions}}</div>
-                        <div class="text-xs text-gray-500">Permissions</div>
-                    </div>
-                    <div class="text-center">
-                        <div class="text-2xl font-bold text-green-600">{{len .Users}}</div>
-                        <div class="text-xs text-gray-500">Users</div>
-                    </div>
+                <div class="mb-3">
+                    <small class="text-muted">Guard:</small>
+                    <span class="badge bg-secondary">{{.GuardName}}</span>
                 </div>
-
-                <!-- Permissions Preview -->
+                
                 {{if .Permissions}}
-                <div class="mb-4">
-                    <h4 class="text-sm font-medium text-gray-900 mb-2">Permissions</h4>
-                    <div class="flex flex-wrap gap-1">
-                        {{range $index, $permission := .Permissions}}
-                        {{if lt $index 3}}
-                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
-                            {{$permission.Name}}
-                        </span>
-                        {{end}}
-                        {{end}}
-                        {{if gt (len .Permissions) 3}}
-                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
-                            +{{sub (len .Permissions) 3}} more
-                        </span>
-                        {{end}}
-                    </div>
-                </div>
-                {{else}}
-                <div class="text-center py-4">
-                    <i class="fas fa-key text-gray-300 text-2xl mb-2"></i>
-                    <p class="text-sm text-gray-500">No permissions assigned</p>
-                </div>
-                {{end}}
-
-                <!-- Users Preview -->
-                {{if .Users}}
-                <div class="mb-4">
-                    <h4 class="text-sm font-medium text-gray-900 mb-2">Recent Users</h4>
-                    <div class="flex -space-x-2">
-                        {{range $index, $user := .Users}}
-                        {{if lt $index 4}}
-                        <div class="w-8 h-8 rounded-full bg-gray-200 border-2 border-white flex items-center justify-center" 
-                             title="{{$user.Name}}">
-                            {{if $user.Avatar}}
-                            <img src="{{$user.Avatar}}" alt="{{$user.Name}}" class="w-8 h-8 rounded-full object-cover">
-                            {{else}}
-                            <span class="text-xs font-medium text-gray-600">{{substr $user.Name 0 1}}</span>
-                            {{end}}
-                        </div>
-                        {{end}}
-                        {{end}}
-                        {{if gt (len .Users) 4}}
-                        <div class="w-8 h-8 rounded-full bg-gray-100 border-2 border-white flex items-center justify-center">
-                            <span class="text-xs font-medium text-gray-600">+{{sub (len .Users) 4}}</span>
-                        </div>
-                        {{end}}
+                <div class="mb-3">
+                    <small class="text-muted d-block mb-2">Permissions:</small>
+                    <div class="permission-tags">
+                        {{range .Permissions}}
+                        <span class="badge bg-primary me-1 mb-1">{{.Name}}</span>
+                        
                     </div>
                 </div>
                 {{end}}
-
-                <!-- Metadata -->
-                <div class="text-xs text-gray-500 space-y-1 border-t border-gray-100 pt-4">
-                    <div class="flex justify-between">
-                        <span>Created</span>
-                        <span>{{.CreatedAt.Format "Jan 2, 2006"}}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span>Updated</span>
-                        <span>{{.UpdatedAt.Format "Jan 2, 2006"}}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span>ID</span>
-                        <span class="font-mono">{{substr .ID 0 8}}...</span>
-                    </div>
+                
+                <div class="text-muted">
+                    <small>Created: {{.CreatedAt.Format "2006-01-02 15:04:05"}}</small>
+                </div>
+            </div>
+            <div class="card-footer">
+                <div class="btn-group w-100" role="group">
+                    <a href="/admin/roles/{{.ID}}" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-eye me-1"></i>View
+                    </a>
+                    <a href="/admin/roles/{{.ID}}/edit" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-pencil me-1"></i>Edit
+                    </a>
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteRole('{{.ID}}', '{{.Name}}')">
+                        <i class="bi bi-trash me-1"></i>Delete
+                    </button>
                 </div>
             </div>
         </div>
-        {{end}}
     </div>
-
-    <!-- Pagination -->
-    {{if gt .pagination.TotalPages 1}}
-    <div class="mt-8 flex items-center justify-center">
-        <div class="flex items-center space-x-2">
-            {{if gt .pagination.CurrentPage 1}}
-            <a href="?page={{sub .pagination.CurrentPage 1}}&{{.pagination.QueryString}}" 
-               class="px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                <i class="fas fa-chevron-left"></i>
-            </a>
-            {{end}}
-            
-            {{range .pagination.Pages}}
-            {{if eq . $.pagination.CurrentPage}}
-            <span class="px-3 py-2 text-sm bg-blue-600 text-white rounded-lg">{{.}}</span>
-            {{else}}
-            <a href="?page={{.}}&{{$.pagination.QueryString}}" 
-               class="px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50">{{.}}</a>
-            {{end}}
-            {{end}}
-            
-            {{if lt .pagination.CurrentPage .pagination.TotalPages}}
-            <a href="?page={{add .pagination.CurrentPage 1}}&{{.pagination.QueryString}}" 
-               class="px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                <i class="fas fa-chevron-right"></i>
-            </a>
-            {{end}}
-        </div>
-    </div>
-    {{end}}
     {{else}}
-    <!-- Empty State -->
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-12">
-        <div class="text-center">
-            <div class="w-24 h-24 mx-auto bg-gray-100 rounded-full flex items-center justify-center mb-4">
-                <i class="fas fa-shield-alt text-gray-400 text-3xl"></i>
-            </div>
-            <h3 class="text-lg font-medium text-gray-900 mb-2">No roles found</h3>
-            {{if .filters.Search}}
-            <p class="text-gray-600 mb-4">No roles match your search criteria.</p>
-            <a href="/admin/roles" 
-               class="inline-flex items-center px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200">
-                <i class="fas fa-times mr-2"></i>
-                Clear Search
-            </a>
-            {{else}}
-            <p class="text-gray-600 mb-4">Get started by creating your first role.</p>
-            <a href="/admin/roles/create" 
-               class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-                <i class="fas fa-plus mr-2"></i>
-                Create Role
-            </a>
-            {{end}}
-        </div>
-    </div>
-    {{end}}
-</div>
-
-<!-- Delete Confirmation Modal -->
-<div id="delete-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-        <div class="mt-3">
-            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
-                <i class="fas fa-exclamation-triangle text-red-600 text-xl"></i>
-            </div>
-            <h3 class="text-lg font-medium text-gray-900 text-center mb-2">Delete Role</h3>
-            <p class="text-sm text-gray-500 text-center mb-6">
-                Are you sure you want to delete <span id="delete-role-name" class="font-medium"></span>? 
-                This will remove the role from all users. This action cannot be undone.
-            </p>
-            <div class="flex items-center justify-center space-x-3">
-                <button type="button" onclick="closeDeleteModal()" 
-                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
-                    Cancel
-                </button>
-                <form id="delete-form" method="POST" class="inline">
-                    {{csrf_field}}
-                    <input type="hidden" name="_method" value="DELETE">
-                    <button type="submit" 
-                            class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700">
-                        Delete Role
-                    </button>
-                </form>
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body text-center py-5">
+                <i class="bi bi-shield-check text-muted" style="font-size: 3rem;"></i>
+                <h5 class="mt-3">No roles found</h5>
+                <p class="text-muted">Create your first role to get started</p>
+                <a href="/admin/roles/create" class="btn btn-primary">
+                    <i class="bi bi-plus me-2"></i>Create Role
+                </a>
             </div>
         </div>
     </div>
-</div>
-
-<!-- Clone Role Modal -->
-<div id="clone-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-        <div class="mt-3">
-            <h3 class="text-lg font-medium text-gray-900 mb-4">Clone Role</h3>
-            <form id="clone-form" method="POST">
-                <input type="hidden" name="_token" value="{{.csrf_token}}">
-                <div class="mb-4">
-                    <label for="clone_name" class="block text-sm font-medium text-gray-700 mb-2">New Role Name</label>
-                    <input type="text" id="clone_name" name="name" required
-                           class="block w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                           placeholder="Enter new role name">
-                </div>
-                <div class="mb-4">
-                    <label for="clone_description" class="block text-sm font-medium text-gray-700 mb-2">Description (Optional)</label>
-                    <textarea id="clone_description" name="description" rows="3"
-                              class="block w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                              placeholder="Enter role description"></textarea>
-                </div>
-                <div class="mb-4">
-                    <label class="flex items-center">
-                        <input type="checkbox" name="clone_permissions" value="1" checked
-                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                        <span class="ml-2 text-sm text-gray-700">Copy all permissions from original role</span>
-                    </label>
-                </div>
-                <div class="flex items-center justify-end space-x-3">
-                    <button type="button" onclick="closeCloneModal()" 
-                            class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
-                        Cancel
-                    </button>
-                    <button type="submit" 
-                            class="px-4 py-2 text-sm font-medium text-white bg-purple-600 rounded-lg hover:bg-purple-700">
-                        Clone Role
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<script>
-function deleteRole(roleId, roleName) {
-    document.getElementById('delete-role-name').textContent = roleName;
-    document.getElementById('delete-form').action = '/admin/roles/' + roleId;
-    document.getElementById('delete-modal').classList.remove('hidden');
-}
-
-function closeDeleteModal() {
-    document.getElementById('delete-modal').classList.add('hidden');
-}
-
-function cloneRole(roleId, roleName) {
-    document.getElementById('clone_name').value = roleName + ' (Copy)';
-    document.getElementById('clone-form').action = '/admin/roles/' + roleId + '/clone';
-    document.getElementById('clone-modal').classList.remove('hidden');
-}
-
-function closeCloneModal() {
-    document.getElementById('clone-modal').classList.add('hidden');
-    document.getElementById('clone-form').reset();
-}
-
-// Close modals when clicking outside
-window.addEventListener('click', function(event) {
-    const deleteModal = document.getElementById('delete-modal');
-    const cloneModal = document.getElementById('clone-modal');
     
-    if (event.target === deleteModal) {
-        closeDeleteModal();
-    }
-    if (event.target === cloneModal) {
-        closeCloneModal();
-    }
-});
+</div>
 
-// Keyboard shortcuts
-document.addEventListener('keydown', function(event) {
-    if (event.key === 'Escape') {
-        closeDeleteModal();
-        closeCloneModal();
+<!-- Pagination -->
+{{if .pagination}}
+<nav aria-label="Roles pagination" class="mt-4">
+    <ul class="pagination justify-content-center">
+        {{if .pagination.HasPrev}}
+        <li class="page-item">
+            <a class="page-link" href="?page={{.pagination.PrevPage}}{{if .filters.search}}&search={{.filters.search}}{{end}}{{if .filters.guard}}&guard={{.filters.guard}}{{end}}{{if .filters.has_users}}&has_users={{.filters.has_users}}{{end}}{{if .filters.sort}}&sort={{.filters.sort}}{{end}}">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+        </li>
+        {{end}}
+        
+        {{range .pagination.Pages}}
+        <li class="page-item {{if .Current}}active{{end}}">
+            <a class="page-link" href="?page={{.Number}}{{if $.filters.search}}&search={{$.filters.search}}{{end}}{{if $.filters.guard}}&guard={{$.filters.guard}}{{end}}{{if $.filters.has_users}}&has_users={{$.filters.has_users}}{{end}}{{if $.filters.sort}}&sort={{$.filters.sort}}{{end}}">
+                {{.Number}}
+            </a>
+        </li>
+        {{end}}
+        
+        {{if .pagination.HasNext}}
+        <li class="page-item">
+            <a class="page-link" href="?page={{.pagination.NextPage}}{{if .filters.search}}&search={{.filters.search}}{{end}}{{if .filters.guard}}&guard={{.filters.guard}}{{end}}{{if .filters.has_users}}&has_users={{.filters.has_users}}{{end}}{{if .filters.sort}}&sort={{.filters.sort}}{{end}}">
+                <i class="bi bi-chevron-right"></i>
+            </a>
+        </li>
+        {{end}}
+    </ul>
+</nav>
+{{end}}
+
+<!-- Bulk Delete Form -->
+<form id="bulk-delete-form" method="POST" action="/admin/roles/bulk-delete" style="display: none;">
+    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    <input type="hidden" name="ids" value="">
+</form>
+
+<!-- Delete Role Form -->
+<form id="delete-form" method="POST" action="" style="display: none;">
+    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    <input type="hidden" name="_method" value="DELETE">
+</form>
+@endsection
+
+@section("styles")
+<style>
+.permission-tags {
+    max-height: 80px;
+    overflow-y: auto;
+}
+
+.permission-tags .badge {
+    font-size: 0.7rem;
+}
+
+.card-header .card-title {
+    font-weight: 600;
+}
+
+.stats-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.stats-card.success {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+}
+
+.stats-card.warning {
+    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+}
+
+.stats-card.info {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+}
+
+.stats-icon {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 15px;
+    font-size: 1.5rem;
+}
+
+.stats-value {
+    font-size: 2rem;
+    font-weight: bold;
+    line-height: 1;
+}
+
+.stats-label {
+    font-size: 0.9rem;
+    opacity: 0.9;
+}
+</style>
+@endsection
+
+@section("scripts")
+<script>
+    $(document).ready(function() {
+        // Auto-submit filters on change
+        $('#guard, #has_users, #sort').on('change', function() {
+            $(this).closest('form').submit();
+        });
+        
+        // Enhanced search with debounce
+        let searchTimeout;
+        $('#search').on('input', function() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                $(this).closest('form').submit();
+            }, 500);
+        });
+    });
+    
+    function deleteRole(roleId, roleName) {
+        Swal.fire({
+            title: 'Delete Role',
+            text: `Are you sure you want to delete role "${roleName}"? This action cannot be undone.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, delete role',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                const form = document.getElementById('delete-form');
+                form.action = `/admin/roles/${roleId}`;
+                form.submit();
+            }
+        });
     }
-});
 </script>
-{{end}} 
+@endsection

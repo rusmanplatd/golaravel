@@ -1,0 +1,239 @@
+@extends('layouts.base')
+
+@section('head')
+<style>
+    .auth-container {
+        min-height: calc(100vh - 200px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .auth-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        padding: 2rem;
+        width: 100%;
+        max-width: 400px;
+    }
+    
+    .auth-header {
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+    
+    .auth-header h1 {
+        color: #333;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+    }
+    
+    .auth-header p {
+        color: #666;
+        margin-bottom: 0;
+    }
+    
+    .form-floating {
+        margin-bottom: 1rem;
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border: none;
+        padding: 0.75rem 2rem;
+        border-radius: 25px;
+        font-weight: 500;
+        transition: all 0.3s ease;
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+    }
+    
+    .divider {
+        text-align: center;
+        margin: 1.5rem 0;
+        position: relative;
+    }
+    
+    .divider::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: #e0e0e0;
+    }
+    
+    .divider span {
+        background: white;
+        padding: 0 1rem;
+        color: #666;
+        font-size: 0.9rem;
+    }
+    
+    .social-login {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+    }
+    
+    .btn-social {
+        flex: 1;
+        padding: 0.75rem;
+        border-radius: 8px;
+        border: 1px solid #e0e0e0;
+        background: white;
+        color: #333;
+        transition: all 0.3s ease;
+    }
+    
+    .btn-social:hover {
+        background: #f8f9fa;
+        border-color: #007bff;
+        color: #007bff;
+    }
+    
+    .auth-links {
+        text-align: center;
+        margin-top: 1.5rem;
+    }
+    
+    .auth-links a {
+        color: #007bff;
+        text-decoration: none;
+        font-size: 0.9rem;
+    }
+    
+    .auth-links a:hover {
+        text-decoration: underline;
+    }
+</style>
+@endsection
+
+@section('content')
+<div class="container">
+    <div class="auth-container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <h1><i class="bi bi-box-arrow-in-right text-primary me-2"></i>Login</h1>
+                <p>Welcome back! Please sign in to your account.</p>
+            </div>
+            
+            <form action="/auth/login" method="POST" class="needs-validation" novalidate>
+                @csrf
+                
+                @if(redirect_to)
+                <input type="hidden" name="redirect_to" value="{{ redirect_to }}">
+                @endif
+                
+                <div class="form-floating">
+                    <input type="email" 
+                           class="form-control @error('email') is-invalid @enderror" 
+                           id="email" 
+                           name="email" 
+                           placeholder="name@example.com" 
+                           value="{{ old('email') }}"
+                           required>
+                    <label for="email">Email address</label>
+                    @error('email')
+                    <div class="invalid-feedback">
+                        {{ $message }}
+                    </div>
+                    @enderror
+                </div>
+                
+                <div class="form-floating">
+                    <input type="password" 
+                           class="form-control @error('password') is-invalid @enderror" 
+                           id="password" 
+                           name="password" 
+                           placeholder="Password" 
+                           required>
+                    <label for="password">Password</label>
+                    @error('password')
+                    <div class="invalid-feedback">
+                        {{ $message }}
+                    </div>
+                    @enderror
+                </div>
+                
+                <div class="form-check mb-3">
+                    <input class="form-check-input" 
+                           type="checkbox" 
+                           id="remember" 
+                           name="remember" 
+                           value="1"
+                           @if(old('remember')) checked @endif>
+                    <label class="form-check-label" for="remember">
+                        Remember me
+                    </label>
+                </div>
+                
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary btn-lg">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>
+                        Sign In
+                    </button>
+                </div>
+            </form>
+            
+            <div class="divider">
+                <span>or</span>
+            </div>
+            
+            <div class="social-login">
+                <button type="button" class="btn btn-social" onclick="loginWithGoogle()">
+                    <i class="bi bi-google me-1"></i>
+                    Google
+                </button>
+                <button type="button" class="btn btn-social" onclick="loginWithGitHub()">
+                    <i class="bi bi-github me-1"></i>
+                    GitHub
+                </button>
+            </div>
+            
+            <div class="auth-links">
+                <div class="mb-2">
+                    <a href="/auth/forgot-password">Forgot your password?</a>
+                </div>
+                <div>
+                    Don't have an account? <a href="/auth/register">Sign up</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@section('scripts')
+<script>
+    function loginWithGoogle() {
+        window.location.href = '/auth/google';
+    }
+    
+    function loginWithGitHub() {
+        window.location.href = '/auth/github';
+    }
+    
+    // Form validation
+    (function() {
+        'use strict';
+        window.addEventListener('load', function() {
+            var forms = document.getElementsByClassName('needs-validation');
+            var validation = Array.prototype.filter.call(forms, function(form) {
+                form.addEventListener('submit', function(event) {
+                    if (form.checkValidity() === false) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }
+                    form.classList.add('was-validated');
+                }, false);
+            });
+        }, false);
+    })();
+</script>
+@endsection 

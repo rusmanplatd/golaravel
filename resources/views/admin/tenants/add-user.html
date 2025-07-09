@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add User to Tenant - GoLaravel Admin</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <nav class="col-md-2 d-none d-md-block bg-light sidebar">
+                <div class="sidebar-sticky">
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/dashboard">
+                                <i class="fas fa-tachometer-alt me-2"></i>
+                                Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/users">
+                                <i class="fas fa-users me-2"></i>
+                                Users
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/roles">
+                                <i class="fas fa-user-tag me-2"></i>
+                                Roles
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/permissions">
+                                <i class="fas fa-key me-2"></i>
+                                Permissions
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" href="/admin/tenants">
+                                <i class="fas fa-building me-2"></i>
+                                Tenants
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <!-- Main content -->
+            <main class="col-md-10 ms-sm-auto px-4">
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">
+                        <i class="fas fa-user-plus me-2"></i>
+                        Add User to Tenant
+                    </h1>
+                    <div class="btn-toolbar mb-2 mb-md-0">
+                        <a href="/admin/tenants/{{ .tenant.ID }}" class="btn btn-sm btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>
+                            Back to Tenant
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Flash Messages -->
+                {{ if .flash_success }}
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <i class="fas fa-check-circle me-2"></i>
+                    {{ .flash_success }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {{ end }}
+
+                {{ if .flash_error }}
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="fas fa-exclamation-circle me-2"></i>
+                    {{ .flash_error }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {{ end }}
+
+                <div class="row">
+                    <div class="col-md-8">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-user-plus me-2"></i>
+                                    Add User to {{ .tenant.Name }}
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <form id="addUserForm" method="POST" action="/admin/tenants/{{ .tenant.ID }}/users">
+                                    <input type="hidden" name="_token" value="{{ .csrf_token }}">
+
+                                    <div class="mb-3">
+                                        <label for="user_search" class="form-label">
+                                            <i class="fas fa-search me-1"></i>
+                                            Search User
+                                        </label>
+                                        <input type="text" class="form-control" id="user_search" placeholder="Search by name or email...">
+                                        <div class="form-text">Start typing to search for existing users</div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="user_id" class="form-label">
+                                            <i class="fas fa-user me-1"></i>
+                                            Select User *
+                                        </label>
+                                        <select class="form-select" id="user_id" name="user_id" required>
+                                            <option value="">Choose a user...</option>
+                                            {{ range .available_users }}
+                                            <option value="{{ .ID }}">{{ .Name }} ({{ .Email }})</option>
+                                            {{ end }}
+                                        </select>
+                                        {{ if .validation_errors.user_id }}
+                                        <div class="invalid-feedback d-block">
+                                            {{ .validation_errors.user_id }}
+                                        </div>
+                                        {{ end }}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="role" class="form-label">
+                                            <i class="fas fa-user-tag me-1"></i>
+                                            Tenant Role
+                                        </label>
+                                        <select class="form-select" id="role" name="role">
+                                            <option value="member">Member</option>
+                                            <option value="manager">Manager</option>
+                                            <option value="admin">Admin</option>
+                                        </select>
+                                        <div class="form-text">The role this user will have within this tenant</div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="permissions" class="form-label">
+                                            <i class="fas fa-key me-1"></i>
+                                            Additional Permissions
+                                        </label>
+                                        <div class="row">
+                                            {{ range .available_permissions }}
+                                            <div class="col-md-6">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" id="permission_{{ .ID }}" 
+                                                           name="permissions[]" value="{{ .ID }}">
+                                                    <label class="form-check-label" for="permission_{{ .ID }}">
+                                                        {{ .Name }}
+                                                    </label>
+                                                </div>
+                                            </div>
+                                            {{ end }}
+                                        </div>
+                                        <div class="form-text">Select additional permissions for this user in this tenant</div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="notes" class="form-label">
+                                            <i class="fas fa-sticky-note me-1"></i>
+                                            Notes
+                                        </label>
+                                        <textarea class="form-control" id="notes" name="notes" rows="3" 
+                                                  placeholder="Optional notes about this user assignment">{{ .old.notes }}</textarea>
+                                    </div>
+
+                                    <div class="d-flex justify-content-end">
+                                        <button type="button" class="btn btn-secondary me-2" onclick="window.location.href='/admin/tenants/{{ .tenant.ID }}'">
+                                            <i class="fas fa-times me-1"></i>
+                                            Cancel
+                                        </button>
+                                        <button type="submit" class="btn btn-primary">
+                                            <i class="fas fa-plus me-1"></i>
+                                            Add User
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-building me-2"></i>
+                                    Tenant Information
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <p><strong>Name:</strong> {{ .tenant.Name }}</p>
+                                <p><strong>Slug:</strong> {{ .tenant.Slug }}</p>
+                                <p><strong>Domain:</strong> {{ .tenant.Domain }}</p>
+                                <p><strong>Status:</strong> 
+                                    {{ if .tenant.IsActive }}
+                                        <span class="badge bg-success">Active</span>
+                                    {{ else }}
+                                        <span class="badge bg-danger">Inactive</span>
+                                    {{ end }}
+                                </p>
+                                <p><strong>Current Users:</strong> {{ .tenant.UserCount }}</p>
+                                {{ if .tenant.MaxUsers }}
+                                <p><strong>Max Users:</strong> {{ .tenant.MaxUsers }}</p>
+                                {{ end }}
+                            </div>
+                        </div>
+
+                        <div class="card mt-4">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    Role Information
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <h6 class="text-primary">Member</h6>
+                                    <p class="text-muted small">Basic access to tenant resources</p>
+                                </div>
+                                <div class="mb-3">
+                                    <h6 class="text-info">Manager</h6>
+                                    <p class="text-muted small">Can manage tenant users and settings</p>
+                                </div>
+                                <div class="mb-3">
+                                    <h6 class="text-warning">Admin</h6>
+                                    <p class="text-muted small">Full access to all tenant features</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        $(document).ready(function() {
+            // User search functionality
+            $('#user_search').on('input', function() {
+                const searchTerm = $(this).val().toLowerCase();
+                const userSelect = $('#user_id');
+                
+                userSelect.find('option').each(function() {
+                    const optionText = $(this).text().toLowerCase();
+                    if (optionText.includes(searchTerm) || searchTerm === '') {
+                        $(this).show();
+                    } else {
+                        $(this).hide();
+                    }
+                });
+            });
+
+            // Form validation
+            $('#addUserForm').on('submit', function(e) {
+                e.preventDefault();
+                
+                const userId = $('#user_id').val();
+                
+                if (!userId) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Validation Error',
+                        text: 'Please select a user to add to the tenant.'
+                    });
+                    return;
+                }
+                
+                // Show loading state
+                const submitBtn = $(this).find('button[type="submit"]');
+                const originalText = submitBtn.html();
+                submitBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Adding User...');
+                
+                // Submit form
+                this.submit();
+            });
+
+            // Role change handler
+            $('#role').on('change', function() {
+                const role = $(this).val();
+                const permissionsContainer = $('input[name="permissions[]"]').closest('.row');
+                
+                // Show/hide permissions based on role
+                if (role === 'admin') {
+                    permissionsContainer.hide();
+                    $('input[name="permissions[]"]').prop('checked', false);
+                } else {
+                    permissionsContainer.show();
+                }
+            });
+        });
+    </script>
+</body>
+</html> 

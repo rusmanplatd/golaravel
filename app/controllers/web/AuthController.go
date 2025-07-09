@@ -1,6 +1,8 @@
 package web
 
 import (
+	"time"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/rusman-plat-d/golaravel/app/controllers"
@@ -493,5 +495,6 @@ func (c *AuthController) Dashboard(ctx *gin.Context) {
 	c.RenderTemplate(ctx, "dashboard", gin.H{
 		"title": "Dashboard",
 		"user":  user,
+		"now":   time.Now(),
 	})
 }

@@ -1,393 +1,562 @@
-{{template "layouts/admin.html" .}}
+@extends("layouts.admin")
 
-{{define "content"}}
-<div class="p-6">
-    <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-3xl font-bold text-gray-900">User Details</h1>
-                <p class="text-gray-600 mt-2">{{.user.Name}} ({{.user.Email}})</p>
+@section("page_actions")
+<div class="btn-group" role="group">
+    <a href="/admin/users" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-2"></i>
+        Back to Users
+    </a>
+    <a href="/admin/users/{{.user.ID}}/edit" class="btn btn-outline-primary">
+        <i class="bi bi-pencil me-2"></i>
+        Edit User
+    </a>
+    <button type="button" class="btn btn-outline-danger" onclick="deleteUser()">
+        <i class="bi bi-trash me-2"></i>
+        Delete User
+    </button>
+</div>
+@endsection
+
+@section("admin_content")
+<div class="row">
+    <div class="col-lg-8">
+        <!-- User Overview -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-person me-2"></i>
+                    User Overview
+                </h5>
             </div>
-            <div class="flex items-center space-x-4">
-                <a href="/admin/users/{{.user.ID}}/edit" 
-                   class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 inline-flex items-center">
-                    <i class="fas fa-edit mr-2"></i>
-                    Edit User
-                </a>
-                <a href="/admin/users" 
-                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
-                    <i class="fas fa-arrow-left mr-2"></i>
-                    Back to Users
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <!-- User Info Cards -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        <!-- Profile Card -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center mb-4">
-                <div class="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-xl font-bold">
-                    {{substr .user.Name 0 1}}
-                </div>
-                <div class="ml-4">
-                    <h3 class="text-lg font-semibold text-gray-900">{{.user.Name}}</h3>
-                    <p class="text-gray-600">{{.user.Email}}</p>
-                </div>
-            </div>
-            
-            <div class="space-y-3">
-                <div class="flex items-center justify-between">
-                    <span class="text-sm text-gray-600">Status</span>
-                    {{if .user.DeletedAt}}
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                        <i class="fas fa-times-circle mr-1"></i>
-                        Deleted
-                    </span>
-                    {{else}}
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                        <i class="fas fa-check-circle mr-1"></i>
-                        Active
-                    </span>
-                    {{end}}
-                </div>
-
-                <div class="flex items-center justify-between">
-                    <span class="text-sm text-gray-600">Email Verified</span>
-                    {{if .user.EmailVerifiedAt}}
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                        <i class="fas fa-check-circle mr-1"></i>
-                        Verified
-                    </span>
-                    {{else}}
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                        <i class="fas fa-exclamation-circle mr-1"></i>
-                        Pending
-                    </span>
-                    {{end}}
-                </div>
-
-                <div class="flex items-center justify-between">
-                    <span class="text-sm text-gray-600">Member Since</span>
-                    <span class="text-sm font-medium text-gray-900">{{.user.CreatedAt.Format "Jan 2, 2006"}}</span>
-                </div>
-
-                <div class="flex items-center justify-between">
-                    <span class="text-sm text-gray-600">Last Updated</span>
-                    <span class="text-sm font-medium text-gray-900">{{.user.UpdatedAt.Format "Jan 2, 2006"}}</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Roles Card -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-semibold text-gray-900">Roles</h3>
-                <span class="bg-blue-100 text-blue-800 text-xs font-medium px-2.5 py-0.5 rounded-full">
-                    {{len .roles}}
-                </span>
-            </div>
-            
-            {{if .roles}}
-            <div class="space-y-2">
-                {{range .roles}}
-                <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <div class="flex items-center">
-                        <i class="fas fa-shield-alt text-blue-600 mr-2"></i>
-                        <span class="font-medium text-gray-900">{{.Name}}</span>
-                    </div>
-                    <span class="text-xs text-gray-500">{{.GuardName}}</span>
-                </div>
-                {{end}}
-            </div>
-            {{else}}
-            <div class="text-center py-4">
-                <i class="fas fa-shield-alt text-gray-400 text-2xl mb-2"></i>
-                <p class="text-gray-600 text-sm">No roles assigned</p>
-            </div>
-            {{end}}
-        </div>
-
-        <!-- Quick Stats Card -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h3 class="text-lg font-semibold text-gray-900 mb-4">Quick Stats</h3>
-            
-            <div class="space-y-4">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center">
-                        <i class="fas fa-shield-alt text-blue-600 mr-2"></i>
-                        <span class="text-sm text-gray-600">Roles</span>
-                    </div>
-                    <span class="text-lg font-bold text-gray-900">{{len .roles}}</span>
-                </div>
-
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center">
-                        <i class="fas fa-key text-green-600 mr-2"></i>
-                        <span class="text-sm text-gray-600">Permissions</span>
-                    </div>
-                    <span class="text-lg font-bold text-gray-900">{{len .permissions}}</span>
-                </div>
-
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center">
-                        <i class="fas fa-building text-purple-600 mr-2"></i>
-                        <span class="text-sm text-gray-600">Tenants</span>
-                    </div>
-                    <span class="text-lg font-bold text-gray-900">{{len .tenants}}</span>
-                </div>
-
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center">
-                        <i class="fas fa-history text-orange-600 mr-2"></i>
-                        <span class="text-sm text-gray-600">Activities</span>
-                    </div>
-                    <span class="text-lg font-bold text-gray-900">{{if .activity}}{{.activity.Total}}{{else}}0{{end}}</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Detailed Information Tabs -->
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200">
-        <!-- Tab Navigation -->
-        <div class="border-b border-gray-200">
-            <nav class="flex space-x-8 px-6" aria-label="Tabs">
-                <button class="tab-button active py-4 px-1 border-b-2 border-blue-500 font-medium text-sm text-blue-600" data-tab="permissions">
-                    Permissions
-                </button>
-                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="tenants">
-                    Tenants
-                </button>
-                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="activity">
-                    Activity Log
-                </button>
-                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="security">
-                    Security
-                </button>
-            </nav>
-        </div>
-
-        <!-- Tab Content -->
-        <div class="p-6">
-            <!-- Permissions Tab -->
-            <div id="permissions-tab" class="tab-content">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-semibold text-gray-900">User Permissions</h3>
-                    <span class="text-sm text-gray-500">{{len .permissions}} permissions</span>
-                </div>
-
-                {{if .permissions}}
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {{range .permissions}}
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <h4 class="font-medium text-gray-900">{{.Name}}</h4>
-                                <p class="text-sm text-gray-600">{{.GuardName}} guard</p>
-                            </div>
-                            <i class="fas fa-key text-green-600"></i>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3 text-center">
+                        <img src="{{.user.Avatar | default "/images/default-avatar.png"}}" 
+                             class="rounded-circle mb-3" width="120" height="120" alt="Avatar">
+                        <div class="mb-2">
+                            {{if .user.IsActive}}
+                            <span class="badge bg-success">Active</span>
+                            {{else}}
+                            <span class="badge bg-secondary">Inactive</span>
+                            
                         </div>
-                    </div>
-                    {{end}}
-                </div>
-                {{else}}
-                <div class="text-center py-8">
-                    <i class="fas fa-key text-gray-400 text-3xl mb-3"></i>
-                    <h3 class="text-lg font-medium text-gray-900 mb-2">No Direct Permissions</h3>
-                    <p class="text-gray-600">This user inherits permissions through their assigned roles.</p>
-                </div>
-                {{end}}
-            </div>
-
-            <!-- Tenants Tab -->
-            <div id="tenants-tab" class="tab-content hidden">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-semibold text-gray-900">Tenant Memberships</h3>
-                    <span class="text-sm text-gray-500">{{len .tenants}} tenants</span>
-                </div>
-
-                {{if .tenants}}
-                <div class="space-y-4">
-                    {{range .tenants}}
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center">
-                                <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mr-4">
-                                    <i class="fas fa-building text-purple-600"></i>
-                                </div>
-                                <div>
-                                    <h4 class="font-medium text-gray-900">{{.Name}}</h4>
-                                    <p class="text-sm text-gray-600">{{.Domain}}</p>
-                                </div>
-                            </div>
-                            <div class="text-right">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                    Member
-                                </span>
-                                <p class="text-xs text-gray-500 mt-1">Since {{.CreatedAt.Format "Jan 2006"}}</p>
-                            </div>
-                        </div>
-                    </div>
-                    {{end}}
-                </div>
-                {{else}}
-                <div class="text-center py-8">
-                    <i class="fas fa-building text-gray-400 text-3xl mb-3"></i>
-                    <h3 class="text-lg font-medium text-gray-900 mb-2">No Tenant Memberships</h3>
-                    <p class="text-gray-600">This user is not a member of any tenants.</p>
-                </div>
-                {{end}}
-            </div>
-
-            <!-- Activity Tab -->
-            <div id="activity-tab" class="tab-content hidden">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-semibold text-gray-900">Recent Activity</h3>
-                    {{if .activity}}
-                    <span class="text-sm text-gray-500">{{.activity.Total}} total activities</span>
-                    {{end}}
-                </div>
-
-                {{if and .activity .activity.Data}}
-                <div class="space-y-4">
-                    {{range .activity.Data}}
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <div class="flex items-start justify-between">
-                            <div class="flex items-start">
-                                <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3 mt-1">
-                                    <i class="fas fa-history text-blue-600 text-sm"></i>
-                                </div>
-                                <div>
-                                    <h4 class="font-medium text-gray-900">{{.Description}}</h4>
-                                    <p class="text-sm text-gray-600">{{.LogName}} • {{.Event}}</p>
-                                    {{if .Properties}}
-                                    <div class="mt-2">
-                                        <details class="text-xs">
-                                            <summary class="text-gray-500 cursor-pointer hover:text-gray-700">View details</summary>
-                                            <pre class="mt-2 text-gray-600 bg-white p-2 rounded border overflow-auto">{{json .Properties}}</pre>
-                                        </details>
-                                    </div>
-                                    {{end}}
-                                </div>
-                            </div>
-                            <span class="text-xs text-gray-500 whitespace-nowrap">{{.CreatedAt.Format "Jan 2, 2006 15:04"}}</span>
-                        </div>
-                    </div>
-                    {{end}}
-                </div>
-                {{else}}
-                <div class="text-center py-8">
-                    <i class="fas fa-history text-gray-400 text-3xl mb-3"></i>
-                    <h3 class="text-lg font-medium text-gray-900 mb-2">No Recent Activity</h3>
-                    <p class="text-gray-600">No activity records found for this user.</p>
-                </div>
-                {{end}}
-            </div>
-
-            <!-- Security Tab -->
-            <div id="security-tab" class="tab-content hidden">
-                <div class="space-y-6">
-                    <div>
-                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Security Information</h3>
-                        
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div class="bg-gray-50 rounded-lg p-4">
-                                <h4 class="font-medium text-gray-900 mb-2">Account Security</h4>
-                                <div class="space-y-2">
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-sm text-gray-600">Email Verification</span>
-                                        {{if .user.EmailVerifiedAt}}
-                                        <span class="text-green-600 text-sm">✓ Verified</span>
-                                        {{else}}
-                                        <span class="text-red-600 text-sm">✗ Unverified</span>
-                                        {{end}}
-                                    </div>
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-sm text-gray-600">Two-Factor Auth</span>
-                                        <span class="text-gray-600 text-sm">Not configured</span>
-                                    </div>
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-sm text-gray-600">Password Updated</span>
-                                        <span class="text-gray-600 text-sm">{{.user.UpdatedAt.Format "Jan 2, 2006"}}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="bg-gray-50 rounded-lg p-4">
-                                <h4 class="font-medium text-gray-900 mb-2">Access Control</h4>
-                                <div class="space-y-2">
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-sm text-gray-600">Account Status</span>
-                                        {{if .user.DeletedAt}}
-                                        <span class="text-red-600 text-sm">Deleted</span>
-                                        {{else}}
-                                        <span class="text-green-600 text-sm">Active</span>
-                                        {{end}}
-                                    </div>
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-sm text-gray-600">Login Attempts</span>
-                                        <span class="text-gray-600 text-sm">0 failed</span>
-                                    </div>
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-sm text-gray-600">Last Login</span>
-                                        <span class="text-gray-600 text-sm">N/A</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Quick Actions -->
-                    <div>
-                        <h4 class="font-medium text-gray-900 mb-4">Security Actions</h4>
-                        <div class="flex flex-wrap gap-3">
-                            {{if not .user.EmailVerifiedAt}}
-                            <button class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">
-                                Send Verification Email
-                            </button>
+                        <div>
+                            {{if .user.EmailVerifiedAt}}
+                            <span class="badge bg-success">
+                                <i class="bi bi-check-circle me-1"></i>Verified
+                            </span>
+                            {{else}}
+                            <span class="badge bg-warning">
+                                <i class="bi bi-exclamation-triangle me-1"></i>Unverified
+                            </span>
                             {{end}}
-                            <button class="bg-yellow-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-yellow-700">
-                                Reset Password
-                            </button>
-                            <button class="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700">
-                                Disable Account
-                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-9">
+                        <h4>{{.user.Name}}</h4>
+                        <p class="text-muted mb-3">{{.user.Email}}</p>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <table class="table table-sm">
+                                    <tr>
+                                        <td><strong>User ID:</strong></td>
+                                        <td><code>{{.user.ID}}</code></td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Created:</strong></td>
+                                        <td>{{.user.CreatedAt | date "2006-01-02 15:04:05"}}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Updated:</strong></td>
+                                        <td>{{.user.UpdatedAt | date "2006-01-02 15:04:05"}}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Last Login:</strong></td>
+                                        <td>
+                                            {{if .user.LastLoginAt}}
+                                            {{.user.LastLoginAt | date "2006-01-02 15:04:05"}}
+                                            {{else}}
+                                            <span class="text-muted">Never</span>
+                                            {{end}}
+                                        </td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <table class="table table-sm">
+                                    <tr>
+                                        <td><strong>Email Verified:</strong></td>
+                                        <td>
+                                            {{if .user.EmailVerifiedAt}}
+                                            {{.user.EmailVerifiedAt | date "2006-01-02 15:04:05"}}
+                                            {{else}}
+                                            <span class="text-muted">Not verified</span>
+                                            {{end}}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Login Count:</strong></td>
+                                        <td>{{.user.LoginCount | default 0}}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Failed Logins:</strong></td>
+                                        <td>{{.user.FailedLoginCount | default 0}}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Last IP:</strong></td>
+                                        <td>{{.user.LastLoginIP | default "N/A"}}</td>
+                                    </tr>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+        
+        <!-- Roles and Permissions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-shield-check me-2"></i>
+                    Roles and Permissions
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Assigned Roles</h6>
+                        {{if .user.Roles}}
+                        {{range .user.Roles}}
+                        <div class="mb-2">
+                            <span class="badge bg-primary me-2">{{.Name}}</span>
+                            <small class="text-muted">{{.Description}}</small>
+                        </div>
+                        {{end}}
+                        {{else}}
+                        <p class="text-muted">No roles assigned</p>
+                        {{end}}
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Effective Permissions</h6>
+                        {{if .user.Permissions}}
+                        <div class="row">
+                            {{range .user.Permissions}}
+                            <div class="col-md-12 mb-1">
+                                <span class="badge bg-info">{{.Name}}</span>
+                            </div>
+                            {{end}}
+                        </div>
+                        {{else}}
+                        <p class="text-muted">No permissions granted</p>
+                        {{end}}
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tenants -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-building me-2"></i>
+                    Tenant Access
+                </h6>
+            </div>
+            <div class="card-body">
+                {{if .user.Tenants}}
+                <div class="row">
+                    {{range .user.Tenants}}
+                    <div class="col-md-6 mb-3">
+                        <div class="border rounded p-3">
+                            <h6>{{.Name}}</h6>
+                            <p class="text-muted mb-1">{{.Domain}}</p>
+                            <small class="text-muted">{{.Description}}</small>
+                        </div>
+                    </div>
+                    {{end}}
+                </div>
+                {{else}}
+                <p class="text-muted">No tenant access assigned</p>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- Recent Activity -->
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-clock-history me-2"></i>
+                    Recent Activity
+                </h6>
+                <a href="/admin/activity?user_id={{.user.ID}}" class="btn btn-sm btn-outline-primary">
+                    View All Activity
+                </a>
+            </div>
+            <div class="card-body">
+                {{if .activities}}
+                <div class="activity-timeline">
+                    {{range .activities}}
+                    <div class="activity-item">
+                        <div class="activity-icon">
+                            <i class="bi bi-{{.Icon | default "circle"}}"></i>
+                        </div>
+                        <div class="activity-content">
+                            <div class="activity-description">{{.Description}}</div>
+                            <div class="activity-time text-muted">
+                                {{.CreatedAt.Format "2006-01-02 15:04:05"}}
+                            </div>
+                        </div>
+                    </div>
+                    {{end}}
+                </div>
+                {{else}}
+                <p class="text-muted">No recent activity</p>
+                {{end}}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Quick Actions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Quick Actions</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="/admin/users/{{.user.ID}}/edit" class="btn btn-primary">
+                        <i class="bi bi-pencil me-2"></i>
+                        Edit User
+                    </a>
+                    
+                    {{if not .user.EmailVerifiedAt}}
+                    <button type="button" class="btn btn-outline-success" onclick="resendVerification()">
+                        <i class="bi bi-envelope me-2"></i>
+                        Resend Verification
+                    </button>
+                    {{end}}
+                    
+                    <button type="button" class="btn btn-outline-warning" onclick="resetPassword()">
+                        <i class="bi bi-key me-2"></i>
+                        Send Password Reset
+                    </button>
+                    
+                    <button type="button" class="btn btn-outline-info" onclick="impersonateUser()">
+                        <i class="bi bi-person-badge me-2"></i>
+                        Impersonate User
+                    </button>
+                    
+                    <button type="button" class="btn btn-outline-secondary" onclick="toggleStatus()">
+                        <i class="bi bi-toggle-{{if .user.IsActive}}on{{else}}off{{end}} me-2"></i>
+                        {{if .user.IsActive}}Deactivate{{else}}Activate{{end}} User
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Statistics -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Statistics</h6>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <div class="mb-2">
+                            <div class="h4 mb-0">{{.stats.total_logins | default 0}}</div>
+                            <small class="text-muted">Total Logins</small>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="mb-2">
+                            <div class="h4 mb-0">{{.stats.activities_count | default 0}}</div>
+                            <small class="text-muted">Activities</small>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="mb-2">
+                            <div class="h4 mb-0">{{.stats.roles_count | default 0}}</div>
+                            <small class="text-muted">Roles</small>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="mb-2">
+                            <div class="h4 mb-0">{{.stats.tenants_count | default 0}}</div>
+                            <small class="text-muted">Tenants</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Sessions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Active Sessions</h6>
+            </div>
+            <div class="card-body">
+                {{if .sessions}}
+                {{range .sessions}}
+                <div class="session-item mb-3">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="fw-bold">{{.DeviceType | default "Unknown Device"}}</div>
+                            <div class="text-muted">{{.IPAddress}}</div>
+                            <small class="text-muted">{{.UserAgent}}</small>
+                        </div>
+                        <div class="text-end">
+                            <small class="text-muted">{{.LastActivity.Format "2006-01-02 15:04:05"}}</small>
+                            {{if .IsCurrent}}
+                            <br><span class="badge bg-success">Current</span>
+                            {{else}}
+                            <br><button type="button" class="btn btn-sm btn-outline-danger" onclick="revokeSession('{{.ID}}')">
+                                Revoke
+                            </button>
+                            
+                        </div>
+                    </div>
+                </div>
+                {{end}}
+                {{else}}
+                <p class="text-muted">No active sessions</p>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- API Tokens -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">API Tokens</h6>
+            </div>
+            <div class="card-body">
+                {{if .tokens}}
+                {{range .tokens}}
+                <div class="token-item mb-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold">{{.Name}}</div>
+                            <small class="text-muted">Last used: {{.LastUsedAt.Format "2006-01-02 15:04:05"}}</small>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="revokeToken('{{.ID}}')">
+                            Revoke
+                        </button>
+                    </div>
+                </div>
+                
+                {{else}}
+                <p class="text-muted">No API tokens</p>
+                {{end}}
             </div>
         </div>
     </div>
 </div>
 
+<!-- Delete User Form -->
+<form id="delete-form" method="POST" action="/admin/users/{{.user.ID}}" style="display: none;">
+    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    <input type="hidden" name="_method" value="DELETE">
+</form>
+@endsection
+
+@section("styles")
+<style>
+.activity-timeline {
+    position: relative;
+    padding-left: 30px;
+}
+
+.activity-timeline::before {
+    content: '';
+    position: absolute;
+    left: 10px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #e9ecef;
+}
+
+.activity-item {
+    position: relative;
+    margin-bottom: 20px;
+}
+
+.activity-icon {
+    position: absolute;
+    left: -25px;
+    top: 0;
+    width: 20px;
+    height: 20px;
+    background: #007bff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 10px;
+}
+
+.activity-content {
+    background: #f8f9fa;
+    border-radius: 8px;
+    padding: 10px;
+}
+
+.session-item {
+    border-bottom: 1px solid #e9ecef;
+    padding-bottom: 10px;
+}
+
+.session-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.token-item {
+    border-bottom: 1px solid #e9ecef;
+    padding-bottom: 10px;
+}
+
+.token-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+</style>
+@endsection
+
+@section("scripts")
 <script>
-// Tab functionality
-document.addEventListener('DOMContentLoaded', function() {
-    const tabButtons = document.querySelectorAll('.tab-button');
-    const tabContents = document.querySelectorAll('.tab-content');
-
-    tabButtons.forEach(button => {
-        button.addEventListener('click', () => {
-            const tabName = button.getAttribute('data-tab');
-            
-            // Update button states
-            tabButtons.forEach(btn => {
-                btn.classList.remove('active', 'border-blue-500', 'text-blue-600');
-                btn.classList.add('border-transparent', 'text-gray-500');
-            });
-            button.classList.add('active', 'border-blue-500', 'text-blue-600');
-            button.classList.remove('border-transparent', 'text-gray-500');
-
-            // Update content visibility
-            tabContents.forEach(content => {
-                content.classList.add('hidden');
-            });
-            document.getElementById(tabName + '-tab').classList.remove('hidden');
+    function deleteUser() {
+        Swal.fire({
+            title: 'Delete User',
+            text: 'Are you sure you want to delete user "{{.user.Name}}"? This action cannot be undone.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, delete user',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                document.getElementById('delete-form').submit();
+            }
         });
-    });
-});
+    }
+    
+    function resendVerification() {
+        $.post('/admin/users/{{.user.ID}}/resend-verification', {
+            _token: '{{.csrf_token}}'
+        }).done(function(response) {
+            Swal.fire('Success', 'Verification email sent successfully', 'success');
+        }).fail(function(xhr) {
+            Swal.fire('Error', 'Failed to send verification email', 'error');
+        });
+    }
+    
+    function resetPassword() {
+        Swal.fire({
+            title: 'Send Password Reset',
+            text: 'Send password reset email to {{.user.Email}}?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Send Email',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post('/admin/users/{{.user.ID}}/reset-password', {
+                    _token: '{{.csrf_token}}'
+                }).done(function(response) {
+                    Swal.fire('Success', 'Password reset email sent successfully', 'success');
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to send password reset email', 'error');
+                });
+            }
+        });
+    }
+    
+    function impersonateUser() {
+        Swal.fire({
+            title: 'Impersonate User',
+            text: 'You will be logged in as {{.user.Name}}. Continue?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Impersonate',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                window.location.href = '/admin/users/{{.user.ID}}/impersonate';
+            }
+        });
+    }
+    
+    function toggleStatus() {
+        const action = {{if .user.IsActive}}'deactivate'{{else}}'activate';
+        const title = {{if .user.IsActive}}'Deactivate User'{{else}}'Activate User'{{end}};
+        const text = {{if .user.IsActive}}'This will deactivate the user account.'{{else}}'This will activate the user account.'{{end}};
+        
+        Swal.fire({
+            title: title,
+            text: text,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, ' + action,
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post('/admin/users/{{.user.ID}}/toggle-status', {
+                    _token: '{{.csrf_token}}'
+                }).done(function(response) {
+                    location.reload();
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to update user status', 'error');
+                });
+            }
+        });
+    }
+    
+    function revokeSession(sessionId) {
+        Swal.fire({
+            title: 'Revoke Session',
+            text: 'Are you sure you want to revoke this session?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, revoke',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post('/admin/users/{{.user.ID}}/revoke-session', {
+                    _token: '{{.csrf_token}}',
+                    session_id: sessionId
+                }).done(function(response) {
+                    location.reload();
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to revoke session', 'error');
+                });
+            }
+        });
+    }
+    
+    function revokeToken(tokenId) {
+        Swal.fire({
+            title: 'Revoke Token',
+            text: 'Are you sure you want to revoke this API token?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, revoke',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post('/admin/users/{{.user.ID}}/revoke-token', {
+                    _token: '{{.csrf_token}}',
+                    token_id: tokenId
+                }).done(function(response) {
+                    location.reload();
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to revoke token', 'error');
+                });
+            }
+        });
+    }
 </script>
-{{end}} 
+@endsection

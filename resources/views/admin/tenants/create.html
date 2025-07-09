@@ -1,363 +1,463 @@
-{{template "layouts/admin.html" .}}
+@extends("layouts.admin")
 
-{{define "content"}}
-<div class="p-6">
-    <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-3xl font-bold text-gray-900">Create New Tenant</h1>
-                <p class="text-gray-600 mt-2">Set up a new tenant organization</p>
+@section("page_actions")
+<a href="/admin/tenants" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-2"></i>
+    Back to Tenants
+</a>
+@endsection
+
+@section("admin_content")
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-building me-2"></i>
+                    Create New Tenant
+                </h5>
             </div>
-            <div class="flex items-center space-x-4">
-                <a href="/admin/tenants" 
-                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
-                    <i class="fas fa-arrow-left mr-2"></i>
-                    Back to Tenants
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <!-- Multi-step Progress -->
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
-        <div class="flex items-center justify-between">
-            <div class="flex items-center space-x-4">
-                <div class="flex items-center">
-                    <div class="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium">1</div>
-                    <span class="ml-2 text-sm font-medium text-gray-900">Basic Info</span>
-                </div>
-                <div class="w-8 h-px bg-gray-300"></div>
-                <div class="flex items-center">
-                    <div class="w-8 h-8 bg-gray-300 text-gray-600 rounded-full flex items-center justify-center text-sm font-medium" id="step-2">2</div>
-                    <span class="ml-2 text-sm font-medium text-gray-500" id="step-2-text">Configuration</span>
-                </div>
-                <div class="w-8 h-px bg-gray-300"></div>
-                <div class="flex items-center">
-                    <div class="w-8 h-8 bg-gray-300 text-gray-600 rounded-full flex items-center justify-center text-sm font-medium" id="step-3">3</div>
-                    <span class="ml-2 text-sm font-medium text-gray-500" id="step-3-text">Review</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Create Tenant Form -->
-    <form method="POST" action="/admin/tenants" id="tenant-form" class="space-y-8">
-        <input type="hidden" name="_token" value="{{.csrf_token}}">
-        <!-- Step 1: Basic Information -->
-        <div class="step-content" id="step-1-content">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Basic Information</h3>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <!-- Tenant Name -->
-                    <div class="md:col-span-2">
-                        <label for="name" class="block text-sm font-medium text-gray-700 mb-2">
-                            Tenant Name <span class="text-red-500">*</span>
-                        </label>
-                        <input type="text" id="name" name="name" required
-                               class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                               placeholder="Enter tenant name"
-                               value="{{.old.name}}">
-                        {{if .errors.name}}
-                        <p class="mt-1 text-sm text-red-600">{{.errors.name}}</p>
-                        {{end}}
+            <div class="card-body">
+                <form action="/admin/tenants" method="POST" class="needs-validation" novalidate>
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    
+                    <!-- Basic Information -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="name" class="form-label">Tenant Name *</label>
+                            <input type="text" class="form-control" id="name" name="name" 
+                                   value="{{.old.name}}" required>
+                            <div class="form-text">Display name for the tenant</div>
+                            {{if .errors.name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.name}}{{.}}<br>
+                            </div>
+                            {{end}}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="domain" class="form-label">Domain *</label>
+                            <input type="text" class="form-control" id="domain" name="domain" 
+                                   value="{{.old.domain}}" required>
+                            <div class="form-text">Unique domain identifier</div>
+                            {{if .errors.domain}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.domain}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
+                        </div>
                     </div>
-
-                    <!-- Slug -->
-                    <div>
-                        <label for="slug" class="block text-sm font-medium text-gray-700 mb-2">
-                            Slug <span class="text-red-500">*</span>
-                        </label>
-                        <input type="text" id="slug" name="slug" required
-                               class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                               placeholder="tenant-slug"
-                               value="{{.old.slug}}">
-                        <p class="mt-1 text-sm text-gray-500">Used in URLs and API endpoints</p>
-                        {{if .errors.slug}}
-                        <p class="mt-1 text-sm text-red-600">{{.errors.slug}}</p>
-                        {{end}}
-                    </div>
-
-                    <!-- Domain -->
-                    <div>
-                        <label for="domain" class="block text-sm font-medium text-gray-700 mb-2">
-                            Domain
-                        </label>
-                        <input type="text" id="domain" name="domain"
-                               class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                               placeholder="tenant.example.com"
-                               value="{{.old.domain}}">
-                        <p class="mt-1 text-sm text-gray-500">Optional custom domain</p>
-                        {{if .errors.domain}}
-                        <p class="mt-1 text-sm text-red-600">{{.errors.domain}}</p>
-                        {{end}}
-                    </div>
-
+                    
                     <!-- Description -->
-                    <div class="md:col-span-2">
-                        <label for="description" class="block text-sm font-medium text-gray-700 mb-2">
-                            Description
-                        </label>
-                        <textarea id="description" name="description" rows="3"
-                                  class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                  placeholder="Brief description of the tenant">{{.old.description}}</textarea>
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="3" 
+                                  placeholder="Describe this tenant...">{{.old.description}}</textarea>
                         {{if .errors.description}}
-                        <p class="mt-1 text-sm text-red-600">{{.errors.description}}</p>
+                        <div class="invalid-feedback d-block">
+                            {{range .errors.description}}{{.}}<br>{{end}}
+                        </div>
                         {{end}}
                     </div>
-                </div>
-
-                <div class="flex justify-end mt-6">
-                    <button type="button" onclick="nextStep()" 
-                            class="bg-blue-600 text-white px-6 py-3 rounded-xl text-sm font-medium hover:bg-blue-700">
-                        Next: Configuration
-                        <i class="fas fa-arrow-right ml-2"></i>
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Step 2: Configuration -->
-        <div class="step-content hidden" id="step-2-content">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Configuration</h3>
-                
-                <div class="space-y-6">
-                    <!-- Status -->
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                        <div class="flex items-center space-x-4">
-                            <label class="flex items-center">
-                                <input type="radio" name="status" value="active" class="mr-2" {{if eq .old.status "active"}}checked{{end}}>
-                                <span class="text-sm text-gray-700">Active</span>
-                            </label>
-                            <label class="flex items-center">
-                                <input type="radio" name="status" value="inactive" class="mr-2" {{if eq .old.status "inactive"}}checked{{end}}>
-                                <span class="text-sm text-gray-700">Inactive</span>
-                            </label>
-                            <label class="flex items-center">
-                                <input type="radio" name="status" value="suspended" class="mr-2" {{if eq .old.status "suspended"}}checked{{end}}>
-                                <span class="text-sm text-gray-700">Suspended</span>
-                            </label>
+                    
+                    <!-- Status and Plan -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="status" class="form-label">Status *</label>
+                            <select class="form-select" id="status" name="status" required>
+                                <option value="">Select Status</option>
+                                <option value="active" {{if eq .old.status "active"}}selected{{end}}>Active</option>
+                                <option value="inactive" {{if eq .old.status "inactive"}}selected{{end}}>Inactive</option>
+                                <option value="suspended" {{if eq .old.status "suspended"}}selected{{end}}>Suspended</option>
+                            </select>
+                            {{if .errors.status}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.status}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="plan" class="form-label">Plan</label>
+                            <select class="form-select" id="plan" name="plan">
+                                <option value="">Select Plan</option>
+                                <option value="free" {{if eq .old.plan "free"}}selected{{end}}>Free</option>
+                                <option value="basic" {{if eq .old.plan "basic"}}selected{{end}}>Basic</option>
+                                <option value="premium" {{if eq .old.plan "premium"}}selected{{end}}>Premium</option>
+                                <option value="enterprise" {{if eq .old.plan "enterprise"}}selected{{end}}>Enterprise</option>
+                            </select>
+                            {{if .errors.plan}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.plan}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
                         </div>
                     </div>
-
-                    <!-- Features -->
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-4">Features</label>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
-                                <input type="checkbox" name="features[]" value="users" class="mr-3" {{if .old.features.users}}checked{{end}}>
-                                <div>
-                                    <div class="text-sm font-medium text-gray-900">User Management</div>
-                                    <div class="text-sm text-gray-600">Manage tenant users</div>
-                                </div>
-                            </label>
-                            
-                            <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
-                                <input type="checkbox" name="features[]" value="api" class="mr-3" {{if .old.features.api}}checked{{end}}>
-                                <div>
-                                    <div class="text-sm font-medium text-gray-900">API Access</div>
-                                    <div class="text-sm text-gray-600">Enable API endpoints</div>
-                                </div>
-                            </label>
-                            
-                            <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
-                                <input type="checkbox" name="features[]" value="storage" class="mr-3" {{if .old.features.storage}}checked{{end}}>
-                                <div>
-                                    <div class="text-sm font-medium text-gray-900">File Storage</div>
-                                    <div class="text-sm text-gray-600">Upload and manage files</div>
-                                </div>
-                            </label>
-                            
-                            <label class="flex items-center p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
-                                <input type="checkbox" name="features[]" value="notifications" class="mr-3" {{if .old.features.notifications}}checked{{end}}>
-                                <div>
-                                    <div class="text-sm font-medium text-gray-900">Notifications</div>
-                                    <div class="text-sm text-gray-600">Send notifications</div>
-                                </div>
-                            </label>
+                    
+                    <!-- Contact Information -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="contact_name" class="form-label">Contact Name</label>
+                            <input type="text" class="form-control" id="contact_name" name="contact_name" 
+                                   value="{{.old.contact_name}}">
+                            {{if .errors.contact_name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.contact_name}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="contact_email" class="form-label">Contact Email</label>
+                            <input type="email" class="form-control" id="contact_email" name="contact_email" 
+                                   value="{{.old.contact_email}}">
+                            {{if .errors.contact_email}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.contact_email}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
                         </div>
                     </div>
-
+                    
                     <!-- Limits -->
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-4">Resource Limits</label>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div>
-                                <label for="max_users" class="block text-sm font-medium text-gray-700 mb-2">Max Users</label>
-                                <input type="number" id="max_users" name="max_users" min="1"
-                                       class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                       placeholder="100"
-                                       value="{{.old.max_users}}">
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label for="max_users" class="form-label">Max Users</label>
+                            <input type="number" class="form-control" id="max_users" name="max_users" 
+                                   value="{{.old.max_users}}" min="1">
+                            <div class="form-text">0 = unlimited</div>
+                            {{if .errors.max_users}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.max_users}}{{.}}<br>{{end}}
                             </div>
-                            
-                            <div>
-                                <label for="max_storage" class="block text-sm font-medium text-gray-700 mb-2">Max Storage (GB)</label>
-                                <input type="number" id="max_storage" name="max_storage" min="1"
-                                       class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                       placeholder="10"
-                                       value="{{.old.max_storage}}">
+                            {{end}}
+                        </div>
+                        <div class="col-md-4">
+                            <label for="max_storage" class="form-label">Max Storage (MB)</label>
+                            <input type="number" class="form-control" id="max_storage" name="max_storage" 
+                                   value="{{.old.max_storage}}" min="0">
+                            <div class="form-text">0 = unlimited</div>
+                            {{if .errors.max_storage}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.max_storage}}{{.}}<br>
                             </div>
-                            
-                            <div>
-                                <label for="max_api_calls" class="block text-sm font-medium text-gray-700 mb-2">Max API Calls/Day</label>
-                                <input type="number" id="max_api_calls" name="max_api_calls" min="1"
-                                       class="block w-full border border-gray-300 rounded-xl px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                       placeholder="10000"
-                                       value="{{.old.max_api_calls}}">
+                            {{end}}
+                        </div>
+                        <div class="col-md-4">
+                            <label for="max_api_calls" class="form-label">Max API Calls/Month</label>
+                            <input type="number" class="form-control" id="max_api_calls" name="max_api_calls" 
+                                   value="{{.old.max_api_calls}}" min="0">
+                            <div class="form-text">0 = unlimited</div>
+                            {{if .errors.max_api_calls}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.max_api_calls}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
+                        </div>
+                    </div>
+                    
+                    <!-- Features -->
+                    <div class="mb-3">
+                        <label class="form-label">Features</label>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="feature_api" 
+                                                                                                      name="features[]" value="api">
+                                    <label class="form-check-label" for="feature_api">
+                                        API Access
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="feature_custom_domain" 
+                                                                                                      name="features[]" value="custom_domain">
+                                    <label class="form-check-label" for="feature_custom_domain">
+                                        Custom Domain
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="feature_sso" 
+                                                                                                      name="features[]" value="sso">
+                                    <label class="form-check-label" for="feature_sso">
+                                        Single Sign-On
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="feature_analytics" 
+                                                                                                      name="features[]" value="analytics">
+                                    <label class="form-check-label" for="feature_analytics">
+                                        Analytics
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="feature_backup" 
+                                                                                                      name="features[]" value="backup">
+                                    <label class="form-check-label" for="feature_backup">
+                                        Backup & Restore
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="feature_priority_support" 
+                                                                                                      name="features[]" value="priority_support">
+                                    <label class="form-check-label" for="feature_priority_support">
+                                        Priority Support
+                                    </label>
+                                </div>
                             </div>
                         </div>
                     </div>
+                    
+                    <!-- Settings -->
+                    <div class="mb-3">
+                        <label class="form-label">Settings</label>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="auto_create_users" 
+                                           name="auto_create_users" value="1" {{if .old.auto_create_users}}checked{{end}}>
+                                    <label class="form-check-label" for="auto_create_users">
+                                        Auto-create users on first login
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="require_email_verification" 
+                                           name="require_email_verification" value="1" {{if .old.require_email_verification}}checked{{end}}>
+                                    <label class="form-check-label" for="require_email_verification">
+                                        Require email verification
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="enable_2fa" 
+                                           name="enable_2fa" value="1" {{if .old.enable_2fa}}checked{{end}}>
+                                    <label class="form-check-label" for="enable_2fa">
+                                        Enable 2FA
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="enable_notifications" 
+                                           name="enable_notifications" value="1" {{if .old.enable_notifications}}checked{{end}}>
+                                    <label class="form-check-label" for="enable_notifications">
+                                        Enable notifications
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <a href="/admin/tenants" class="btn btn-secondary">
+                            <i class="bi bi-x me-2"></i>
+                            Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check me-2"></i>
+                            Create Tenant
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Tenant Preview -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Tenant Preview</h6>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong>Name:</strong>
+                    <span id="preview-name" class="text-muted">Enter tenant name</span>
                 </div>
-
-                <div class="flex justify-between mt-6">
-                    <button type="button" onclick="prevStep()" 
-                            class="bg-white border border-gray-300 text-gray-700 px-6 py-3 rounded-xl text-sm font-medium hover:bg-gray-50">
-                        <i class="fas fa-arrow-left mr-2"></i>
-                        Previous
-                    </button>
-                    <button type="button" onclick="nextStep()" 
-                            class="bg-blue-600 text-white px-6 py-3 rounded-xl text-sm font-medium hover:bg-blue-700">
-                        Next: Review
-                        <i class="fas fa-arrow-right ml-2"></i>
-                    </button>
+                <div class="mb-3">
+                    <strong>Domain:</strong>
+                    <span id="preview-domain" class="text-muted">Enter domain</span>
+                </div>
+                <div class="mb-3">
+                    <strong>Status:</strong>
+                    <span id="preview-status" class="text-muted">Select status</span>
+                </div>
+                <div class="mb-3">
+                    <strong>Plan:</strong>
+                    <span id="preview-plan" class="text-muted">Select plan</span>
+                </div>
+                <div class="mb-3">
+                    <strong>Contact:</strong>
+                    <span id="preview-contact" class="text-muted">Enter contact info</span>
+                </div>
+                <div class="mb-3">
+                    <strong>Features:</strong>
+                    <div id="preview-features" class="text-muted">No features selected</div>
                 </div>
             </div>
         </div>
-
-        <!-- Step 3: Review -->
-        <div class="step-content hidden" id="step-3-content">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Review & Create</h3>
-                
-                <div class="space-y-6">
-                    <!-- Basic Info Review -->
-                    <div>
-                        <h4 class="text-md font-medium text-gray-900 mb-3">Basic Information</h4>
-                        <div class="bg-gray-50 rounded-lg p-4 space-y-2">
-                            <div class="flex justify-between">
-                                <span class="text-sm text-gray-600">Name:</span>
-                                <span class="text-sm font-medium text-gray-900" id="review-name">-</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-sm text-gray-600">Slug:</span>
-                                <span class="text-sm font-medium text-gray-900" id="review-slug">-</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-sm text-gray-600">Domain:</span>
-                                <span class="text-sm font-medium text-gray-900" id="review-domain">-</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Configuration Review -->
-                    <div>
-                        <h4 class="text-md font-medium text-gray-900 mb-3">Configuration</h4>
-                        <div class="bg-gray-50 rounded-lg p-4 space-y-2">
-                            <div class="flex justify-between">
-                                <span class="text-sm text-gray-600">Status:</span>
-                                <span class="text-sm font-medium text-gray-900" id="review-status">-</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-sm text-gray-600">Features:</span>
-                                <span class="text-sm font-medium text-gray-900" id="review-features">-</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="flex justify-between mt-6">
-                    <button type="button" onclick="prevStep()" 
-                            class="bg-white border border-gray-300 text-gray-700 px-6 py-3 rounded-xl text-sm font-medium hover:bg-gray-50">
-                        <i class="fas fa-arrow-left mr-2"></i>
-                        Previous
-                    </button>
-                    <button type="submit" 
-                            class="bg-green-600 text-white px-6 py-3 rounded-xl text-sm font-medium hover:bg-green-700">
-                        <i class="fas fa-check mr-2"></i>
-                        Create Tenant
-                    </button>
+        
+        <!-- Plan Comparison -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Plan Comparison</h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Feature</th>
+                                <th>Free</th>
+                                <th>Basic</th>
+                                <th>Premium</th>
+                                <th>Enterprise</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Max Users</td>
+                                <td>5</td>
+                                <td>25</td>
+                                <td>100</td>
+                                <td>Unlimited</td>
+                            </tr>
+                            <tr>
+                                <td>Storage</td>
+                                <td>1GB</td>
+                                <td>10GB</td>
+                                <td>100GB</td>
+                                <td>Unlimited</td>
+                            </tr>
+                            <tr>
+                                <td>API Calls</td>
+                                <td>1,000</td>
+                                <td>10,000</td>
+                                <td>100,000</td>
+                                <td>Unlimited</td>
+                            </tr>
+                            <tr>
+                                <td>Support</td>
+                                <td>Email</td>
+                                <td>Email</td>
+                                <td>Priority</td>
+                                <td>Dedicated</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
-    </form>
+    </div>
 </div>
+@endsection
 
+@section("scripts")
 <script>
-let currentStep = 1;
-
-function nextStep() {
-    if (currentStep < 3) {
-        // Hide current step
-        document.getElementById(`step-${currentStep}-content`).classList.add('hidden');
+    $(document).ready(function() {
+        // Real-time preview updates
+        $('#name').on('input', function() {
+            $('#preview-name').text($(this).val() || 'Enter tenant name');
+        });
         
-        // Update step indicator
-        document.getElementById(`step-${currentStep}`).classList.remove('bg-blue-600', 'text-white');
-        document.getElementById(`step-${currentStep}`).classList.add('bg-green-600', 'text-white');
+        $('#domain').on('input', function() {
+            $('#preview-domain').text($(this).val() || 'Enter domain');
+        });
         
-        currentStep++;
+        $('#status').on('change', function() {
+            const status = $(this).val();
+            const statusText = status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Select status';
+            $('#preview-status').text(statusText);
+        });
         
-        // Show next step
-        document.getElementById(`step-${currentStep}-content`).classList.remove('hidden');
+        $('#plan').on('change', function() {
+            const plan = $(this).val();
+            const planText = plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : 'Select plan';
+            $('#preview-plan').text(planText);
+            
+            // Auto-fill limits based on plan
+            if (plan === 'free') {
+                $('#max_users').val(5);
+                $('#max_storage').val(1024);
+                $('#max_api_calls').val(1000);
+            } else if (plan === 'basic') {
+                $('#max_users').val(25);
+                $('#max_storage').val(10240);
+                $('#max_api_calls').val(10000);
+            } else if (plan === 'premium') {
+                $('#max_users').val(100);
+                $('#max_storage').val(102400);
+                $('#max_api_calls').val(100000);
+            } else if (plan === 'enterprise') {
+                $('#max_users').val(0);
+                $('#max_storage').val(0);
+                $('#max_api_calls').val(0);
+            }
+        });
         
-        // Update step indicator
-        document.getElementById(`step-${currentStep}`).classList.remove('bg-gray-300', 'text-gray-600');
-        document.getElementById(`step-${currentStep}`).classList.add('bg-blue-600', 'text-white');
-        document.getElementById(`step-${currentStep}-text`).classList.remove('text-gray-500');
-        document.getElementById(`step-${currentStep}-text`).classList.add('text-gray-900');
+        $('#contact_name, #contact_email').on('input', function() {
+            const name = $('#contact_name').val();
+            const email = $('#contact_email').val();
+            const contact = [name, email].filter(Boolean).join(' - ');
+            $('#preview-contact').text(contact || 'Enter contact info');
+        });
         
-        // Update review if on step 3
-        if (currentStep === 3) {
-            updateReview();
+        // Feature selection updates
+        $('input[name="features[]"]').on('change', function() {
+            updateFeaturePreview();
+        });
+        
+        // Auto-generate domain from name
+        $('#name').on('input', function() {
+            const name = $(this).val();
+            if (name && !$('#domain').val()) {
+                const domain = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+                $('#domain').val(domain);
+                $('#preview-domain').text(domain);
+            }
+        });
+    });
+    
+    function updateFeaturePreview() {
+        const selectedFeatures = [];
+        $('input[name="features[]"]:checked').each(function() {
+            const label = $(this).next('label').text().trim();
+            selectedFeatures.push(label);
+        });
+        
+        if (selectedFeatures.length > 0) {
+            $('#preview-features').html(
+                selectedFeatures.map(f => `<span class="badge bg-primary me-1 mb-1">${f}</span>`).join('')
+            );
+        } else {
+            $('#preview-features').html('<span class="text-muted">No features selected</span>');
         }
     }
-}
-
-function prevStep() {
-    if (currentStep > 1) {
-        // Hide current step
-        document.getElementById(`step-${currentStep}-content`).classList.add('hidden');
-        
-        // Update step indicator
-        document.getElementById(`step-${currentStep}`).classList.remove('bg-blue-600', 'text-white');
-        document.getElementById(`step-${currentStep}`).classList.add('bg-gray-300', 'text-gray-600');
-        document.getElementById(`step-${currentStep}-text`).classList.remove('text-gray-900');
-        document.getElementById(`step-${currentStep}-text`).classList.add('text-gray-500');
-        
-        currentStep--;
-        
-        // Show previous step
-        document.getElementById(`step-${currentStep}-content`).classList.remove('hidden');
-        
-        // Update step indicator
-        document.getElementById(`step-${currentStep}`).classList.remove('bg-green-600');
-        document.getElementById(`step-${currentStep}`).classList.add('bg-blue-600', 'text-white');
-    }
-}
-
-function updateReview() {
-    document.getElementById('review-name').textContent = document.getElementById('name').value || '-';
-    document.getElementById('review-slug').textContent = document.getElementById('slug').value || '-';
-    document.getElementById('review-domain').textContent = document.getElementById('domain').value || '-';
     
-    const status = document.querySelector('input[name="status"]:checked');
-    document.getElementById('review-status').textContent = status ? status.value : '-';
-    
-    const features = Array.from(document.querySelectorAll('input[name="features[]"]:checked'))
-        .map(cb => cb.value).join(', ');
-    document.getElementById('review-features').textContent = features || 'None';
-}
-
-// Auto-generate slug from name
-document.getElementById('name').addEventListener('input', function() {
-    const slug = this.value.toLowerCase()
-        .replace(/[^a-z0-9\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-')
-        .trim('-');
-    document.getElementById('slug').value = slug;
-});
+    // Form validation
+    (function() {
+        'use strict';
+        window.addEventListener('load', function() {
+            var forms = document.getElementsByClassName('needs-validation');
+            var validation = Array.prototype.filter.call(forms, function(form) {
+                form.addEventListener('submit', function(event) {
+                    if (form.checkValidity() === false) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }
+                    form.classList.add('was-validated');
+                }, false);
+            });
+        }, false);
+    })();
 </script>
-{{end}} 
+@endsection

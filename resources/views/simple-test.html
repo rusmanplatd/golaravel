@@ -1,0 +1,50 @@
+@extends("layouts.base")
+
+@section("head")
+<style>
+    .test-container {
+        padding: 2rem;
+        text-align: center;
+    }
+    
+    .test-card {
+        background: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+        padding: 2rem;
+        margin: 2rem auto;
+        max-width: 600px;
+    }
+    
+    .test-success {
+        color: #28a745;
+        font-size: 1.2rem;
+        font-weight: bold;
+    }
+</style>
+
+
+@section("content")
+<div class="container">
+    <div class="test-container">
+        <div class="test-card">
+            <h1>Template Inheritance Test</h1>
+            <p class="test-success">✓ Template inheritance is working correctly!</p>
+            <p>This template extends the base layout using the new @extends syntax.</p>
+            <p>Current time: {{.currentTime}}</p>
+            <p>App name: {{.appName}}</p>
+        </div>
+    </div>
+</div>
+@endsection
+
+@section("scripts")
+<script>
+    $(document).ready(function() {
+        console.log('Template inheritance test loaded successfully!');
+        
+        // Add a simple animation
+        $('.test-card').hide().fadeIn(1000);
+    });
+</script>
+@endsection

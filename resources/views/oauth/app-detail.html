@@ -3,686 +3,121 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{.title}} - GoLaravel Account</title>
-    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-        
-        body {
-            font-family: 'Google Sans', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            background: #f8f9fa;
-            color: #202124;
-            line-height: 1.5;
-        }
-        
-        .header {
-            background: #fff;
-            border-bottom: 1px solid #e8eaed;
-            padding: 0 24px;
-            position: sticky;
-            top: 0;
-            z-index: 100;
-        }
-        
-        .header-content {
-            max-width: 1200px;
-            margin: 0 auto;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            height: 64px;
-        }
-        
-        .logo {
-            font-size: 20px;
-            font-weight: 500;
-            color: #1a73e8;
-            text-decoration: none;
-        }
-        
-        .breadcrumb {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 14px;
-            color: #5f6368;
-        }
-        
-        .breadcrumb a {
-            color: #1a73e8;
-            text-decoration: none;
-        }
-        
-        .breadcrumb a:hover {
-            text-decoration: underline;
-        }
-        
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 32px 24px;
-        }
-        
-        .app-header {
-            background: #fff;
-            border-radius: 8px;
-            border: 1px solid #e8eaed;
-            padding: 32px;
-            margin-bottom: 24px;
-            display: flex;
-            align-items: flex-start;
-            gap: 24px;
-        }
-        
-        .app-icon-large {
-            width: 80px;
-            height: 80px;
-            border-radius: 12px;
-            background: linear-gradient(135deg, #1a73e8 0%, #4285f4 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-weight: 500;
-            font-size: 32px;
-            flex-shrink: 0;
-        }
-        
-        .app-info {
-            flex: 1;
-        }
-        
-        .app-name {
-            font-size: 28px;
-            font-weight: 400;
-            color: #202124;
-            margin-bottom: 8px;
-        }
-        
-        .app-meta {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 24px;
-            margin-bottom: 16px;
-            font-size: 14px;
-            color: #5f6368;
-        }
-        
-        .app-status {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 14px;
-        }
-        
-        .status-indicator {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-        }
-        
-        .status-active {
-            background: #34a853;
-        }
-        
-        .status-inactive {
-            background: #ea4335;
-        }
-        
-        .app-actions {
-            display: flex;
-            gap: 12px;
-            margin-top: 16px;
-        }
-        
-        .btn {
-            border: none;
-            border-radius: 4px;
-            font-weight: 500;
-            font-size: 14px;
-            padding: 10px 24px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-decoration: none;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 40px;
-            font-family: inherit;
-        }
-        
-        .btn-danger {
-            background: #ea4335;
-            color: #fff;
-        }
-        
-        .btn-danger:hover {
-            background: #d93025;
-            box-shadow: 0 1px 2px rgba(234, 67, 53, 0.45);
-        }
-        
-        .btn-secondary {
-            background: transparent;
-            color: #1a73e8;
-            border: 1px solid #dadce0;
-        }
-        
-        .btn-secondary:hover {
-            background: #f8f9fa;
-            border-color: #1a73e8;
-        }
-        
-        .content-grid {
-            display: grid;
-            grid-template-columns: 2fr 1fr;
-            gap: 24px;
-        }
-        
-        .main-content {
-            display: flex;
-            flex-direction: column;
-            gap: 24px;
-        }
-        
-        .sidebar {
-            display: flex;
-            flex-direction: column;
-            gap: 24px;
-        }
-        
-        .card {
-            background: #fff;
-            border-radius: 8px;
-            border: 1px solid #e8eaed;
-            overflow: hidden;
-        }
-        
-        .card-header {
-            padding: 24px;
-            border-bottom: 1px solid #f1f3f4;
-        }
-        
-        .card-title {
-            font-size: 18px;
-            font-weight: 500;
-            color: #202124;
-            margin-bottom: 4px;
-        }
-        
-        .card-subtitle {
-            font-size: 14px;
-            color: #5f6368;
-        }
-        
-        .card-content {
-            padding: 24px;
-        }
-        
-        .permissions-grid {
-            display: flex;
-            flex-direction: column;
-            gap: 24px;
-        }
-        
-        .permission-category {
-            border-bottom: 1px solid #f1f3f4;
-            padding-bottom: 24px;
-        }
-        
-        .permission-category:last-child {
-            border-bottom: none;
-            padding-bottom: 0;
-        }
-        
-        .category-header {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 16px;
-        }
-        
-        .category-icon {
-            width: 24px;
-            height: 24px;
-            color: #5f6368;
-        }
-        
-        .category-name {
-            font-size: 16px;
-            font-weight: 500;
-            color: #202124;
-        }
-        
-        .permission-list {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            margin-left: 36px;
-        }
-        
-        .permission-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            padding: 12px;
-            border-radius: 8px;
-            background: #f8f9fa;
-        }
-        
-        .permission-icon {
-            width: 16px;
-            height: 16px;
-            color: #34a853;
-            margin-top: 2px;
-            flex-shrink: 0;
-        }
-        
-        .permission-details {
-            flex: 1;
-        }
-        
-        .permission-name {
-            font-size: 14px;
-            font-weight: 500;
-            color: #202124;
-            margin-bottom: 2px;
-        }
-        
-        .permission-description {
-            font-size: 13px;
-            color: #5f6368;
-            line-height: 1.4;
-        }
-        
-        .token-list {
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-        }
-        
-        .token-item {
-            padding: 16px;
-            border: 1px solid #e8eaed;
-            border-radius: 8px;
-            background: #fff;
-        }
-        
-        .token-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            margin-bottom: 8px;
-        }
-        
-        .token-name {
-            font-size: 14px;
-            font-weight: 500;
-            color: #202124;
-        }
-        
-        .token-status {
-            font-size: 12px;
-            padding: 4px 8px;
-            border-radius: 12px;
-            font-weight: 500;
-        }
-        
-        .token-active {
-            background: #e6f4ea;
-            color: #137333;
-        }
-        
-        .token-expired {
-            background: #fce8e6;
-            color: #c5221f;
-        }
-        
-        .token-meta {
-            font-size: 13px;
-            color: #5f6368;
-            margin-bottom: 8px;
-        }
-        
-        .token-scopes {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-        }
-        
-        .scope-tag {
-            background: #e8f0fe;
-            color: #1a73e8;
-            padding: 2px 6px;
-            border-radius: 8px;
-            font-size: 11px;
-            font-weight: 500;
-        }
-        
-        .info-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 0;
-            border-bottom: 1px solid #f1f3f4;
-        }
-        
-        .info-item:last-child {
-            border-bottom: none;
-        }
-        
-        .info-label {
-            font-size: 14px;
-            color: #5f6368;
-        }
-        
-        .info-value {
-            font-size: 14px;
-            color: #202124;
-            font-weight: 500;
-        }
-        
-        .alert {
-            padding: 16px;
-            border-radius: 8px;
-            margin-bottom: 24px;
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-        }
-        
-        .alert-success {
-            background: #e6f4ea;
-            color: #137333;
-            border: 1px solid #ceead6;
-        }
-        
-        .alert-warning {
-            background: #fef7e0;
-            color: #b06000;
-            border: 1px solid #fdd663;
-        }
-        
-        .alert-icon {
-            width: 20px;
-            height: 20px;
-            flex-shrink: 0;
-            margin-top: 2px;
-        }
-        
-        .alert-content {
-            flex: 1;
-        }
-        
-        .alert-title {
-            font-weight: 500;
-            margin-bottom: 4px;
-        }
-        
-        .alert-text {
-            font-size: 14px;
-            line-height: 1.4;
-        }
-        
-        @media (max-width: 768px) {
-            .container {
-                padding: 16px;
-            }
-            
-            .app-header {
-                flex-direction: column;
-                text-align: center;
-                gap: 16px;
-            }
-            
-            .content-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .app-actions {
-                justify-content: center;
-            }
-            
-            .permission-list {
-                margin-left: 0;
-            }
-        }
-    </style>
+    <title>OAuth App Details - GoLaravel</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="/css/app.css" rel="stylesheet">
 </head>
 <body>
-    <!-- Header -->
-    <header class="header">
-        <div class="header-content">
-            <a href="/" class="logo">GoLaravel</a>
-            <div class="breadcrumb">
-                <a href="/account/apps">App permissions</a>
-                <span>/</span>
-                <span>{{.authorization.Client.Name}}</span>
-            </div>
-        </div>
-    </header>
-
-    <div class="container">
-        <!-- Success/Warning Alerts -->
-        {{if .updated}}
-        <div class="alert alert-success">
-            <svg class="alert-icon" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>
-            </svg>
-            <div class="alert-content">
-                <div class="alert-title">Permissions updated</div>
-                <div class="alert-text">The app's permissions have been successfully updated.</div>
-            </div>
-        </div>
-        {{end}}
-
-        {{if .revoked_token}}
-        <div class="alert alert-success">
-            <svg class="alert-icon" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>
-            </svg>
-            <div class="alert-content">
-                <div class="alert-title">Token revoked</div>
-                <div class="alert-text">The access token has been successfully revoked.</div>
-            </div>
-        </div>
-        {{end}}
-
-        {{if not .authorization.IsActive}}
-        <div class="alert alert-warning">
-            <svg class="alert-icon" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
-            </svg>
-            <div class="alert-content">
-                <div class="alert-title">App access inactive</div>
-                <div class="alert-text">This app currently has no active access tokens. It cannot access your account until you reauthorize it.</div>
-            </div>
-        </div>
-        {{end}}
-
-        <!-- App Header -->
-        <div class="app-header">
-            <div class="app-icon-large">
-                {{substr .authorization.Client.Name 0 1}}
-            </div>
-            <div class="app-info">
-                <h1 class="app-name">{{.authorization.Client.Name}}</h1>
-                <div class="app-meta">
-                    <span>Granted {{.authorization.GrantedAt.Format "January 2, 2006"}}</span>
-                    {{if .authorization.LastUsed}}
-                    <span>Last used {{.authorization.LastUsed.Format "January 2, 2006"}}</span>
-                    {{end}}
-                    <span>{{len .authorization.Scopes}} permissions</span>
-                </div>
-                <div class="app-status">
-                    <div class="status-indicator {{if .authorization.IsActive}}status-active{{else}}status-inactive{{end}}"></div>
-                    <span>{{if .authorization.IsActive}}Active access{{else}}No active access{{end}}</span>
-                </div>
-                <div class="app-actions">
-                    <button onclick="revokeApp('{{.authorization.Client.ID}}', '{{.authorization.Client.Name}}')" class="btn btn-danger">
-                        Remove access
-                    </button>
-                    <a href="/account/apps" class="btn btn-secondary">Back to apps</a>
-                </div>
-            </div>
-        </div>
-
-        <!-- Content Grid -->
-        <div class="content-grid">
-            <!-- Main Content -->
-            <div class="main-content">
-                <!-- Permissions -->
+    <div class="container mt-5">
+        <div class="row justify-content-center">
+            <div class="col-md-8">
                 <div class="card">
                     <div class="card-header">
-                        <h2 class="card-title">Permissions</h2>
-                        <p class="card-subtitle">This app has access to the following data and actions</p>
+                        <h3 class="card-title mb-0">
+                            <i class="fas fa-mobile-alt me-2"></i>
+                            OAuth Application Details
+                        </h3>
                     </div>
-                    <div class="card-content">
-                        <div class="permissions-grid">
-                            {{range $categoryName, $scopes := .authorization.Categories}}
-                            {{if $scopes}}
-                            <div class="permission-category">
-                                <div class="category-header">
-                                    <svg class="category-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        {{if eq $categoryName "Profile"}}
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
-                                        {{else if eq $categoryName "Data Access"}}
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-                                        {{else if eq $categoryName "Administration"}}
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
-                                        {{else}}
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-                                        {{end}}
-                                    </svg>
-                                    <h3 class="category-name">{{$categoryName}}</h3>
-                                </div>
-                                <div class="permission-list">
-                                    {{range $scopes}}
-                                    <div class="permission-item">
-                                        <svg class="permission-icon" fill="currentColor" viewBox="0 0 20 20">
-                                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>
-                                        </svg>
-                                        <div class="permission-details">
-                                            <div class="permission-name">{{.DisplayName}}</div>
-                                            <div class="permission-description">{{.Description}}</div>
-                                        </div>
-                                    </div>
-                                    {{end}}
-                                </div>
+                    <div class="card-body">
+                        {{ if .app }}
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h5>Application Information</h5>
+                                <p><strong>Name:</strong> {{ .app.Name }}</p>
+                                <p><strong>Client ID:</strong> <code>{{ .app.ID }}</code></p>
+                                <p><strong>Redirect URI:</strong> {{ .app.RedirectURI }}</p>
+                                <p><strong>Scopes:</strong> {{ .app.Scopes }}</p>
                             </div>
-                            {{end}}
-                            {{end}}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Sidebar -->
-            <div class="sidebar">
-                <!-- App Info -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">App information</h3>
-                    </div>
-                    <div class="card-content">
-                        <div class="info-item">
-                            <span class="info-label">Status</span>
-                            <span class="info-value {{if .authorization.IsActive}}status-active{{else}}status-inactive{{end}}">
-                                {{if .authorization.IsActive}}Active{{else}}Inactive{{end}}
-                            </span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Access granted</span>
-                            <span class="info-value">{{.authorization.GrantedAt.Format "Jan 2, 2006"}}</span>
-                        </div>
-                        {{if .authorization.LastUsed}}
-                        <div class="info-item">
-                            <span class="info-label">Last used</span>
-                            <span class="info-value">{{.authorization.LastUsed.Format "Jan 2, 2006"}}</span>
-                        </div>
-                        {{end}}
-                        <div class="info-item">
-                            <span class="info-label">Active tokens</span>
-                            <span class="info-value">{{len .authorization.Tokens}}</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Total permissions</span>
-                            <span class="info-value">{{len .authorization.Scopes}}</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Active Tokens -->
-                {{if .authorization.Tokens}}
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">Active tokens</h3>
-                        <p class="card-subtitle">Current access tokens for this app</p>
-                    </div>
-                    <div class="card-content">
-                        <div class="token-list">
-                            {{range .authorization.Tokens}}
-                            <div class="token-item">
-                                <div class="token-header">
-                                    <div class="token-name">
-                                        {{if .Name}}{{.Name}}{{else}}Access Token{{end}}
-                                    </div>
-                                    <div class="token-status {{if .IsValid}}token-active{{else}}token-expired{{end}}">
-                                        {{if .IsValid}}Active{{else}}Expired{{end}}
-                                    </div>
-                                </div>
-                                <div class="token-meta">
-                                    Created {{.CreatedAt.Format "Jan 2, 2006"}}
-                                    {{if .ExpiresAt}}• Expires {{.ExpiresAt.Format "Jan 2, 2006"}}{{end}}
-                                </div>
-                                <div class="token-scopes">
-                                    {{$scopes := .GetScopes}}
-                                    {{range $scopes}}
-                                    <span class="scope-tag">{{.}}</span>
-                                    {{end}}
-                                </div>
-                                {{if .IsValid}}
-                                <button onclick="revokeToken('{{.ID}}', '{{if .Name}}{{.Name}}{{else}}this token{{end}}')" 
-                                        style="margin-top: 8px; font-size: 12px; padding: 4px 8px; background: transparent; border: 1px solid #ea4335; color: #ea4335; border-radius: 4px; cursor: pointer;">
-                                    Revoke
-                                </button>
-                                {{end}}
+                            <div class="col-md-6">
+                                <h5>Status</h5>
+                                <p><strong>Status:</strong> 
+                                    {{ if .app.IsRevoked }}
+                                        <span class="badge bg-danger">Revoked</span>
+                                    {{ else }}
+                                        <span class="badge bg-success">Active</span>
+                                    {{ end }}
+                                </p>
+                                <p><strong>Created:</strong> {{ .app.CreatedAt.Format "2006-01-02 15:04:05" }}</p>
+                                <p><strong>Last Used:</strong> {{ if .app.LastUsedAt }}{{ .app.LastUsedAt.Format "2006-01-02 15:04:05" }}{{ else }}Never{{ end }}</p>
                             </div>
-                            {{end}}
                         </div>
+
+                        <div class="mt-4">
+                            <h5>Permissions</h5>
+                            {{ if .permissions }}
+                            <div class="row">
+                                {{ range .permissions }}
+                                <div class="col-md-6">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" checked disabled>
+                                        <label class="form-check-label">
+                                            {{ .Name }}
+                                        </label>
+                                    </div>
+                                </div>
+                                {{ end }}
+                            </div>
+                            {{ else }}
+                            <p class="text-muted">No specific permissions granted.</p>
+                            {{ end }}
+                        </div>
+
+                        <div class="mt-4">
+                            <div class="btn-group">
+                                <form method="POST" action="/account/apps/{{ .app.ID }}/revoke" class="d-inline">
+                                    <input type="hidden" name="_token" value="{{ .csrf_token }}">
+                                    <button type="submit" class="btn btn-danger">
+                                        <i class="fas fa-ban me-1"></i>
+                                        Revoke Access
+                                    </button>
+                                </form>
+                                <a href="/account/apps" class="btn btn-secondary">
+                                    <i class="fas fa-arrow-left me-1"></i>
+                                    Back to Apps
+                                </a>
+                            </div>
+                        </div>
+                        {{ else }}
+                        <div class="text-center">
+                            <i class="fas fa-exclamation-triangle text-warning fa-3x mb-3"></i>
+                            <h5>Application Not Found</h5>
+                            <p class="text-muted">The requested OAuth application could not be found.</p>
+                            <a href="/account/apps" class="btn btn-primary">
+                                <i class="fas fa-arrow-left me-1"></i>
+                                Back to Apps
+                            </a>
+                        </div>
+                        {{ end }}
                     </div>
                 </div>
-                {{end}}
             </div>
         </div>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
-        function revokeApp(clientId, appName) {
-            confirmAction(`Are you sure you want to remove all access for "${appName}"? This will revoke all permissions and tokens. The app will no longer be able to access your account.`).then((result) => {
-                if (result.isConfirmed) {
-                    window.location.href = `/account/apps/${clientId}/revoke`;
-                }
+        $(document).ready(function() {
+            $('form').on('submit', function(e) {
+                e.preventDefault();
+                
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: "This will revoke access for this application!",
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#3085d6',
+                    confirmButtonText: 'Yes, revoke it!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        this.submit();
+                    }
+                });
             });
-        }
-
-        function revokeToken(tokenId, tokenName) {
-            confirmAction(`Are you sure you want to revoke ${tokenName}? This specific access token will be invalidated.`).then((result) => {
-                if (result.isConfirmed) {
-                    window.location.href = `/account/apps/tokens/${tokenId}/revoke`;
-                }
-            });
-        }
-
-        // Clean up URL parameters
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('updated') || urlParams.get('revoked_token')) {
-            const newUrl = window.location.pathname;
-            window.history.replaceState({}, document.title, newUrl);
-        }
+        });
     </script>
 </body>
 </html> 

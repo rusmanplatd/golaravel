@@ -1,0 +1,464 @@
+@extends("layouts.base")
+
+@section("title")API Tokens@endsection
+
+@section("content")
+<div class="container">
+    <div class="row">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">
+                        <i class="bi bi-key me-2"></i>
+                        API Tokens
+                    </h4>
+                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTokenModal">
+                        <i class="bi bi-plus me-2"></i>
+                        Create Token
+                    </button>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-4">
+                        API tokens allow you to authenticate with our API. Keep your tokens secure and don't share them with anyone.
+                    </p>
+                    
+                    <!-- Active Tokens -->
+                    {{if .tokens}}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Scopes</th>
+                                    <th>Last Used</th>
+                                    <th>Expires</th>
+                                    <th>Created</th>
+                                    <th width="150">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {{range .tokens}}
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            <i class="bi bi-key me-2 text-primary"></i>
+                                            <div>
+                                                <div class="fw-bold">{{.Name}}</div>
+                                                <small class="text-muted">{{.ID}}</small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        {{if .Scopes}}
+                                        <div class="scope-badges">
+                                            {{range .Scopes}}
+                                            <span class="badge bg-info me-1 mb-1">{{.}}</span>
+                                            
+                                        </div>
+                                        {{else}}
+                                        <span class="text-muted">No scopes</span>
+                                        {{end}}
+                                    </td>
+                                    <td>
+                                        {{if .LastUsedAt}}
+                                        <span title="{{.LastUsedAt | date "2006-01-02 15:04:05"}}">
+                                            {{.LastUsedAt.Format "2006-01-02 15:04:05"}}
+                                        </span>
+                                        {{else}}
+                                        <span class="text-muted">Never</span>
+                                        {{end}}
+                                    </td>
+                                    <td>
+                                        {{if .ExpiresAt}}
+                                        <span title="{{.ExpiresAt | date "2006-01-02 15:04:05"}}">
+                                            {{.ExpiresAt.Format "2006-01-02 15:04:05"}}
+                                        </span>
+                                        {{else}}
+                                        <span class="text-muted">Never</span>
+                                        {{end}}
+                                    </td>
+                                    <td>
+                                        <span title="{{.CreatedAt | date "2006-01-02 15:04:05"}}">
+                                            {{.CreatedAt.Format "2006-01-02 15:04:05"}}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="btn-group" role="group">
+                                            <button type="button" class="btn btn-sm btn-outline-primary" 
+                                                    onclick="viewToken('{{.ID}}', '{{.Name}}')">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" 
+                                                    onclick="revokeToken('{{.ID}}', '{{.Name}}')">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                
+                            </tbody>
+                        </table>
+                    </div>
+                    {{else}}
+                    <div class="text-center py-5">
+                        <i class="bi bi-key text-muted" style="font-size: 4rem;"></i>
+                        <h5 class="mt-3">No API tokens</h5>
+                        <p class="text-muted">You haven't created any API tokens yet.</p>
+                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTokenModal">
+                            <i class="bi bi-plus me-2"></i>
+                            Create Your First Token
+                        </button>
+                    </div>
+                    {{end}}
+                </div>
+            </div>
+            
+            <!-- Authorized Applications -->
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="bi bi-app me-2"></i>
+                        Authorized Applications
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-4">
+                        These applications have been authorized to access your account.
+                    </p>
+                    
+                    {{if .authorized_apps}}
+                    <div class="row">
+                        {{range .authorized_apps}}
+                        <div class="col-md-6 mb-3">
+                            <div class="card">
+                                <div class="card-body">
+                                    <div class="d-flex align-items-center">
+                                        {{if .Logo}}
+                                        <img src="{{.Logo}}" alt="{{.Name}}" class="app-logo me-3">
+                                        {{else}}
+                                        <div class="app-logo-placeholder me-3">
+                                            <i class="bi bi-app"></i>
+                                        </div>
+                                        {{end}}
+                                        <div class="flex-grow-1">
+                                            <h6 class="mb-1">{{.Name}}</h6>
+                                            <p class="text-muted mb-2">{{.Description | default "No description"}}</p>
+                                            <div class="scope-badges">
+                                                {{range .Scopes}}
+                                                <span class="badge bg-secondary me-1">{{.}}</span>
+                                                {{end}}
+                                            </div>
+                                            <small class="text-muted">Authorized {{.AuthorizedAt.Format "2006-01-02 15:04:05"}}</small>
+                                        </div>
+                                        <div class="ms-auto">
+                                            <button type="button" class="btn btn-sm btn-outline-danger" 
+                                                    onclick="revokeApp('{{.ID}}', '{{.Name}}')">
+                                                <i class="bi bi-x-circle me-1"></i>
+                                                Revoke
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                    </div>
+                    {{else}}
+                    <div class="text-center py-4">
+                        <i class="bi bi-app text-muted" style="font-size: 3rem;"></i>
+                        <h6 class="mt-3">No authorized applications</h6>
+                        <p class="text-muted">You haven't authorized any applications yet.</p>
+                    </div>
+                    {{end}}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create Token Modal -->
+<div class="modal fade" id="createTokenModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Create API Token</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="createTokenForm" method="POST" action="/oauth/tokens">
+                <div class="modal-body">
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    
+                    <div class="mb-3">
+                        <label for="token_name" class="form-label">Token Name *</label>
+                        <input type="text" class="form-control" id="token_name" name="name" required>
+                        <div class="form-text">Choose a descriptive name for this token</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="token_expires" class="form-label">Expires</label>
+                        <select class="form-select" id="token_expires" name="expires">
+                            <option value="">Never</option>
+                            <option value="30">30 days</option>
+                            <option value="60">60 days</option>
+                            <option value="90">90 days</option>
+                            <option value="365">1 year</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Scopes</label>
+                        <div class="form-text mb-2">Select the permissions this token should have</div>
+                        {{range .available_scopes}}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="scope_{{.Name}}" 
+                                   name="scopes[]" value="{{.Name}}">
+                            <label class="form-check-label" for="scope_{{.Name}}">
+                                <strong>{{.Name}}</strong>
+                                {{if .Description}}
+                                <br><small class="text-muted">{{.Description}}</small>
+                                {{end}}
+                            </label>
+                        </div>
+                        {{end}}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Token</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Token Created Modal -->
+<div class="modal fade" id="tokenCreatedModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Token Created Successfully</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning">
+                    <i class="bi bi-exclamation-triangle me-2"></i>
+                    <strong>Important:</strong> This is the only time you'll see this token. 
+                    Copy it now and store it securely.
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label">Your new API token:</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="newTokenValue" readonly>
+                        <button class="btn btn-outline-secondary" type="button" onclick="copyToken()">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">I've Copied It</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@section("styles")
+<style>
+.app-logo {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    border: 1px solid #e9ecef;
+}
+
+.app-logo-placeholder {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: #6c757d;
+}
+
+.scope-badges {
+    max-height: 60px;
+    overflow-y: auto;
+}
+
+.scope-badges .badge {
+    font-size: 0.7rem;
+}
+
+.card-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-bottom: none;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border: none;
+}
+
+.btn-primary:hover {
+    background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+}
+
+.modal-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-bottom: none;
+}
+
+.modal-header .btn-close {
+    filter: invert(1);
+}
+
+.form-check {
+    padding: 0.5rem;
+    border-bottom: 1px solid #f8f9fa;
+}
+
+.form-check:last-child {
+    border-bottom: none;
+}
+</style>
+@endsection
+
+@section("scripts")
+<script>
+    function viewToken(tokenId, tokenName) {
+        Swal.fire({
+            title: 'Token Details',
+            html: `
+                <div class="text-start">
+                    <h6>Token: ${tokenName}</h6>
+                    <p class="text-muted">ID: ${tokenId}</p>
+                    <p>Use this token in your API requests by including it in the Authorization header:</p>
+                    <code>Authorization: Bearer YOUR_TOKEN_HERE</code>
+                </div>
+            `,
+            icon: 'info',
+            confirmButtonText: 'OK'
+        });
+    }
+    
+    function revokeToken(tokenId, tokenName) {
+        Swal.fire({
+            title: 'Revoke Token',
+            text: `Are you sure you want to revoke the token "${tokenName}"? This action cannot be undone.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, revoke it',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.ajax({
+                    url: `/oauth/tokens/${tokenId}`,
+                    type: 'DELETE',
+                    data: {
+                        _token: $('meta[name="csrf-token"]').attr('content')
+                    },
+                    success: function(response) {
+                        Swal.fire('Revoked!', 'The token has been revoked.', 'success').then(() => {
+                            location.reload();
+                        });
+                    },
+                    error: function(xhr) {
+                        Swal.fire('Error', 'Failed to revoke token', 'error');
+                    }
+                });
+            }
+        });
+    }
+    
+    function revokeApp(appId, appName) {
+        Swal.fire({
+            title: 'Revoke Application',
+            text: `Are you sure you want to revoke access for "${appName}"? This will disable all tokens for this application.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, revoke access',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.ajax({
+                    url: `/oauth/applications/${appId}/revoke`,
+                    type: 'POST',
+                    data: {
+                        _token: $('meta[name="csrf-token"]').attr('content')
+                    },
+                    success: function(response) {
+                        Swal.fire('Revoked!', 'Application access has been revoked.', 'success').then(() => {
+                            location.reload();
+                        });
+                    },
+                    error: function(xhr) {
+                        Swal.fire('Error', 'Failed to revoke application access', 'error');
+                    }
+                });
+            }
+        });
+    }
+    
+    function copyToken() {
+        const tokenInput = document.getElementById('newTokenValue');
+        tokenInput.select();
+        document.execCommand('copy');
+        
+        const btn = event.target.closest('button');
+        const originalHTML = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-check"></i>';
+        
+        setTimeout(() => {
+            btn.innerHTML = originalHTML;
+        }, 2000);
+    }
+    
+    // Handle token creation form
+    $('#createTokenForm').on('submit', function(e) {
+        e.preventDefault();
+        
+        $.ajax({
+            url: $(this).attr('action'),
+            type: 'POST',
+            data: $(this).serialize(),
+            success: function(response) {
+                $('#createTokenModal').modal('hide');
+                $('#newTokenValue').val(response.token);
+                $('#tokenCreatedModal').modal('show');
+            },
+            error: function(xhr) {
+                if (xhr.status === 422) {
+                    const errors = xhr.responseJSON.errors;
+                    // Handle validation errors
+                    Object.keys(errors).forEach(field => {
+                        const input = $(`[name="${field}"]`);
+                        input.addClass('is-invalid');
+                        input.after(`<div class="invalid-feedback">${errors[field][0]}</div>`);
+                    });
+                } else {
+                    Swal.fire('Error', 'Failed to create token', 'error');
+                }
+            }
+        });
+    });
+    
+    // Clear validation errors when modal is closed
+    $('#createTokenModal').on('hidden.bs.modal', function() {
+        $(this).find('.is-invalid').removeClass('is-invalid');
+        $(this).find('.invalid-feedback').remove();
+        $(this).find('form')[0].reset();
+    });
+</script>
+@endsection

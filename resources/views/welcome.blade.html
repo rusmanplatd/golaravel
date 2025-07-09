@@ -1,0 +1,239 @@
+@extends('layouts.base')
+
+@section('head')
+<style>
+    .hero-section {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 4rem 0;
+        text-align: center;
+    }
+    
+    .feature-card {
+        background: white;
+        border-radius: 15px;
+        padding: 2rem;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        transition: transform 0.3s ease;
+        height: 100%;
+    }
+    
+    .feature-card:hover {
+        transform: translateY(-5px);
+    }
+    
+    .feature-icon {
+        font-size: 3rem;
+        color: #667eea;
+        margin-bottom: 1rem;
+    }
+    
+    .stats-section {
+        background: #f8f9fa;
+        padding: 3rem 0;
+    }
+    
+    .stat-item {
+        text-align: center;
+        padding: 1rem;
+    }
+    
+    .stat-number {
+        font-size: 2.5rem;
+        font-weight: 700;
+        color: #667eea;
+    }
+    
+    .stat-label {
+        color: #666;
+        margin-top: 0.5rem;
+    }
+</style>
+@endsection
+
+@section('content')
+<!-- Hero Section -->
+<section class="hero-section">
+    <div class="container">
+        <div class="row">
+            <div class="col-lg-8 mx-auto">
+                <h1 class="display-4 mb-4">Welcome to {{ config('app.name', 'GoLaravel') }}</h1>
+                <p class="lead mb-4">A powerful Go framework inspired by Laravel's elegant syntax and developer experience.</p>
+                
+                @guest
+                <div class="d-flex gap-3 justify-content-center">
+                    <a href="{{ url('/auth/login') }}" class="btn btn-light btn-lg">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>Login
+                    </a>
+                    <a href="{{ url('/auth/register') }}" class="btn btn-outline-light btn-lg">
+                        <i class="bi bi-person-plus me-2"></i>Get Started
+                    </a>
+                </div>
+                @else
+                <div class="d-flex gap-3 justify-content-center">
+                    <a href="{{ url('/dashboard') }}" class="btn btn-light btn-lg">
+                        <i class="bi bi-house-fill me-2"></i>Dashboard
+                    </a>
+                </div>
+                @endguest
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Features Section -->
+<section class="py-5">
+    <div class="container">
+        <!-- Demo Alert Components -->
+        <div class="row mb-5">
+            <div class="col-12">
+                <h2 class="text-center mb-4">Framework Features</h2>
+                
+                <!-- Example of using Blade components -->
+                <x-alert type="success" icon="check-circle" title="Laravel-like Syntax" dismissible="true">
+                    Experience familiar Blade templating with all the directives you know and love.
+                </x-alert>
+                
+                <x-alert type="info" icon="gear" title="Powerful Features">
+                    Built-in authentication, middleware, ORM-like database interactions, and more.
+                </x-alert>
+                
+                <x-alert type="warning" icon="lightning" title="High Performance">
+                    Leverages Go's performance while maintaining developer productivity.
+                </x-alert>
+            </div>
+        </div>
+        
+        <div class="row g-4">
+            @php
+                $features = [
+                    [
+                        'icon' => 'code-slash',
+                        'title' => 'Blade Templating',
+                        'description' => 'Familiar Laravel Blade syntax with inheritance, components, and directives.'
+                    ],
+                    [
+                        'icon' => 'shield-check',
+                        'title' => 'Authentication',
+                        'description' => 'Built-in user authentication with roles and permissions system.'
+                    ],
+                    [
+                        'icon' => 'database',
+                        'title' => 'Database ORM',
+                        'description' => 'Eloquent-like ORM with migrations, seeders, and model relationships.'
+                    ],
+                    [
+                        'icon' => 'layers',
+                        'title' => 'Middleware',
+                        'description' => 'Powerful middleware system for request/response processing.'
+                    ],
+                    [
+                        'icon' => 'lightning',
+                        'title' => 'High Performance',
+                        'description' => 'Go\'s native performance with developer-friendly abstractions.'
+                    ],
+                    [
+                        'icon' => 'tools',
+                        'title' => 'CLI Tools',
+                        'description' => 'Artisan-like command line interface for development tasks.'
+                    ]
+                ];
+            @endphp
+            
+            @foreach($features as $feature)
+            <div class="col-md-6 col-lg-4">
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <i class="bi bi-{{ $feature['icon'] }}"></i>
+                    </div>
+                    <h4>{{ $feature['title'] }}</h4>
+                    <p class="text-muted">{{ $feature['description'] }}</p>
+                </div>
+            </div>
+            @endforeach
+        </div>
+    </div>
+</section>
+
+<!-- Stats Section -->
+<section class="stats-section">
+    <div class="container">
+        <div class="row">
+            <div class="col-12 text-center mb-4">
+                <h2>Framework Statistics</h2>
+                <p class="text-muted">Some impressive numbers about our framework</p>
+            </div>
+        </div>
+        <div class="row">
+            @php
+                $stats = [
+                    ['number' => '50+', 'label' => 'Built-in Features'],
+                    ['number' => '99%', 'label' => 'Uptime'],
+                    ['number' => '10x', 'label' => 'Faster Development'],
+                    ['number' => '100%', 'label' => 'Go Performance']
+                ];
+            @endphp
+            
+            @foreach($stats as $stat)
+            <div class="col-6 col-md-3">
+                <div class="stat-item">
+                    <div class="stat-number">{{ $stat['number'] }}</div>
+                    <div class="stat-label">{{ $stat['label'] }}</div>
+                </div>
+            </div>
+            @endforeach
+        </div>
+    </div>
+</section>
+
+<!-- Call to Action -->
+<section class="py-5">
+    <div class="container">
+        <div class="row">
+            <div class="col-lg-8 mx-auto text-center">
+                <h2>Ready to Get Started?</h2>
+                <p class="lead text-muted mb-4">Join thousands of developers building amazing applications with GoLaravel.</p>
+                
+                @guest
+                <div class="d-flex gap-3 justify-content-center">
+                    <a href="{{ url('/auth/register') }}" class="btn btn-primary btn-lg">
+                        <i class="bi bi-rocket me-2"></i>Start Building
+                    </a>
+                    <a href="{{ url('/docs') }}" class="btn btn-outline-primary btn-lg">
+                        <i class="bi bi-book me-2"></i>Read Docs
+                    </a>
+                </div>
+                @else
+                <div class="d-flex gap-3 justify-content-center">
+                    <a href="{{ url('/dashboard') }}" class="btn btn-primary btn-lg">
+                        <i class="bi bi-house-fill me-2"></i>Go to Dashboard
+                    </a>
+                    <a href="{{ url('/admin') }}" class="btn btn-outline-primary btn-lg">
+                        <i class="bi bi-gear me-2"></i>Administration
+                    </a>
+                </div>
+                @endguest
+            </div>
+        </div>
+    </div>
+</section>
+@endsection
+
+@section('scripts')
+<script>
+    // Welcome page specific JavaScript
+    $(document).ready(function() {
+        // Animate stats on scroll
+        $(window).on('scroll', function() {
+            $('.stats-section').each(function() {
+                if ($(this).offset().top < $(window).scrollTop() + $(window).height()) {
+                    $(this).addClass('animate');
+                }
+            });
+        });
+        
+        // Initialize any additional features
+        console.log('Welcome page loaded with Blade templating!');
+    });
+</script>
+@endsection 

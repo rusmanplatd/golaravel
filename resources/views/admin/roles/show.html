@@ -1,243 +1,481 @@
-{{template "layouts/admin" .}}
+@extends("layouts.admin")
 
-{{define "title"}}Role Details{{end}}
+@section("page_actions")
+<div class="btn-group" role="group">
+    <a href="/admin/roles" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-2"></i>
+        Back to Roles
+    </a>
+    <a href="/admin/roles/{{.role.ID}}/edit" class="btn btn-outline-primary">
+        <i class="bi bi-pencil me-2"></i>
+        Edit Role
+    </a>
+    <button type="button" class="btn btn-outline-danger" onclick="deleteRole()">
+        <i class="bi bi-trash me-2"></i>
+        Delete Role
+    </button>
+</div>
+@endsection
 
-{{define "content"}}
-<div class="container-fluid">
-    <!-- Page Header -->
-    <div class="d-sm-flex align-items-center justify-content-between mb-4">
-        <h1 class="h3 mb-0 text-gray-800">Role: {{.role.Name}}</h1>
-        <div>
-            <a href="/admin/roles/{{.role.ID}}/edit" class="btn btn-primary btn-sm">
-                <i class="fas fa-edit"></i> Edit Role
-            </a>
-            <a href="/admin/roles" class="btn btn-secondary btn-sm">
-                <i class="fas fa-arrow-left"></i> Back to Roles
-            </a>
-        </div>
-    </div>
-
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="/admin/dashboard">Dashboard</a></li>
-            <li class="breadcrumb-item"><a href="/admin/roles">Roles</a></li>
-            <li class="breadcrumb-item active">{{.role.Name}}</li>
-        </ol>
-    </nav>
-
-    <!-- Flash Messages -->
-    {{if .flash_error}}
-        {{range .flash_error}}
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{.}}
-            <button type="button" class="close" data-dismiss="alert">
-                <span>&times;</span>
-            </button>
-        </div>
-        {{end}}
-    {{end}}
-
-    {{if .flash_success}}
-        {{range .flash_success}}
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{.}}
-            <button type="button" class="close" data-dismiss="alert">
-                <span>&times;</span>
-            </button>
-        </div>
-        {{end}}
-    {{end}}
-
-    <div class="row">
-        <!-- Role Information -->
-        <div class="col-lg-4">
-            <div class="card shadow mb-4">
-                <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Role Information</h6>
-                </div>
-                <div class="card-body">
-                    <div class="row mb-3">
-                        <div class="col-sm-4"><strong>Name:</strong></div>
-                        <div class="col-sm-8">{{.role.Name}}</div>
-                    </div>
-                    <div class="row mb-3">
-                        <div class="col-sm-4"><strong>Description:</strong></div>
-                        <div class="col-sm-8">
-                            {{if .role.Description}}
-                                {{.role.Description}}
-                            {{else}}
-                                <em class="text-muted">No description</em>
-                            {{end}}
-                        </div>
-                    </div>
-                    <div class="row mb-3">
-                        <div class="col-sm-4"><strong>Guard:</strong></div>
-                        <div class="col-sm-8">
-                            <span class="badge badge-{{if eq .role.GuardName "web"}}primary{{else}}secondary{{end}}">
-                                {{.role.GuardName}}
-                            </span>
-                        </div>
-                    </div>
-                    <div class="row mb-3">
-                        <div class="col-sm-4"><strong>Created:</strong></div>
-                        <div class="col-sm-8">{{.role.CreatedAt.Format "Jan 2, 2006 15:04"}}</div>
-                    </div>
-                    <div class="row mb-3">
-                        <div class="col-sm-4"><strong>Updated:</strong></div>
-                        <div class="col-sm-8">{{.role.UpdatedAt.Format "Jan 2, 2006 15:04"}}</div>
-                    </div>
-                    <div class="row">
-                        <div class="col-sm-4"><strong>ID:</strong></div>
-                        <div class="col-sm-8"><code>{{.role.ID}}</code></div>
-                    </div>
-                </div>
+@section("admin_content")
+<div class="row">
+    <div class="col-lg-8">
+        <!-- Role Overview -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-shield-check me-2"></i>
+                    Role Overview
+                </h5>
             </div>
-
-            <!-- Quick Actions -->
-            <div class="card shadow mb-4">
-                <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Quick Actions</h6>
-                </div>
-                <div class="card-body">
-                    <div class="d-grid gap-2">
-                        <a href="/admin/roles/{{.role.ID}}/edit" class="btn btn-outline-primary btn-sm">
-                            <i class="fas fa-edit"></i> Edit Role
-                        </a>
-                        <form method="POST" action="/admin/roles/{{.role.ID}}/clone" class="d-inline">
-                            <input type="hidden" name="_token" value="{{.csrf_token}}">
-                            <button type="submit" class="btn btn-outline-info btn-sm w-100">
-                                <i class="fas fa-copy"></i> Clone Role
-                            </button>
-                        </form>
-                        <button type="button" class="btn btn-outline-danger btn-sm" data-toggle="modal" data-target="#deleteRoleModal">
-                            <i class="fas fa-trash"></i> Delete Role
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Permissions -->
-        <div class="col-lg-4">
-            <div class="card shadow mb-4">
-                <div class="card-header py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="m-0 font-weight-bold text-primary">Permissions ({{len .permissions}})</h6>
-                    <a href="/admin/roles/{{.role.ID}}/edit" class="btn btn-sm btn-outline-primary">
-                        <i class="fas fa-edit"></i> Manage
-                    </a>
-                </div>
-                <div class="card-body">
-                    {{if .permissions}}
-                        <div class="list-group list-group-flush">
-                            {{range .permissions}}
-                            <div class="list-group-item d-flex justify-content-between align-items-center px-0">
-                                <div>
-                                    <strong>{{.Name}}</strong>
-                                    {{if .Description}}
-                                        <br><small class="text-muted">{{.Description}}</small>
-                                    {{end}}
-                                </div>
-                                <span class="badge badge-{{if eq .GuardName "web"}}primary{{else}}secondary{{end}} badge-pill">
-                                    {{.GuardName}}
-                                </span>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-8">
+                        <h4>{{.role.Name}}</h4>
+                        <p class="text-muted mb-3">{{.role.Description | default "No description provided"}}</p>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <table class="table table-sm">
+                                    <tr>
+                                        <td><strong>Role ID:</strong></td>
+                                        <td><code>{{.role.ID}}</code></td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Guard Name:</strong></td>
+                                        <td><span class="badge bg-secondary">{{.role.GuardName}}</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Created:</strong></td>
+                                        <td>{{.role.CreatedAt | date "2006-01-02 15:04:05"}}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Updated:</strong></td>
+                                        <td>{{.role.UpdatedAt | date "2006-01-02 15:04:05"}}</td>
+                                    </tr>
+                                </table>
                             </div>
-                            {{end}}
-                        </div>
-                    {{else}}
-                        <div class="text-center text-muted py-4">
-                            <i class="fas fa-shield-alt fa-3x mb-3"></i>
-                            <p>No permissions assigned to this role.</p>
-                            <a href="/admin/roles/{{.role.ID}}/edit" class="btn btn-primary btn-sm">
-                                <i class="fas fa-plus"></i> Add Permissions
-                            </a>
-                        </div>
-                    {{end}}
-                </div>
-            </div>
-        </div>
-
-        <!-- Users with this Role -->
-        <div class="col-lg-4">
-            <div class="card shadow mb-4">
-                <div class="card-header py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="m-0 font-weight-bold text-primary">Users ({{len .users}})</h6>
-                    <a href="/admin/roles/{{.role.ID}}/users" class="btn btn-sm btn-outline-primary">
-                        <i class="fas fa-users"></i> View All
-                    </a>
-                </div>
-                <div class="card-body">
-                    {{if .users}}
-                        <div class="list-group list-group-flush">
-                            {{range .users}}
-                            <div class="list-group-item d-flex justify-content-between align-items-center px-0">
-                                <div class="d-flex align-items-center">
-                                    {{if .Avatar}}
-                                        <img src="{{.Avatar}}" class="rounded-circle me-2" width="32" height="32">
-                                    {{else}}
-                                        <div class="bg-primary rounded-circle d-flex align-items-center justify-content-center me-2" 
-                                             style="width: 32px; height: 32px; color: white;">
-                                            {{substr .Name 0 1}}
+                            <div class="col-md-6">
+                                <div class="row text-center">
+                                    <div class="col-6">
+                                        <div class="mb-3">
+                                            <div class="h3 mb-0">{{.role.UsersCount | default 0}}</div>
+                                            <small class="text-muted">Users</small>
                                         </div>
-                                    {{end}}
-                                    <div class="ms-2">
-                                        <div class="fw-bold">{{.Name}}</div>
-                                        <small class="text-muted">{{.Email}}</small>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="mb-3">
+                                            <div class="h3 mb-0">{{len .role.Permissions}}</div>
+                                            <small class="text-muted">Permissions</small>
+                                        </div>
                                     </div>
                                 </div>
-                                <a href="/admin/users/{{.ID}}" class="btn btn-sm btn-outline-primary">
-                                    <i class="fas fa-eye"></i>
-                                </a>
                             </div>
-                            {{end}}
                         </div>
-                        {{if gt (len .users) 5}}
-                            <div class="text-center mt-3">
-                                <a href="/admin/roles/{{.role.ID}}/users" class="btn btn-sm btn-outline-primary">
-                                    View All {{len .users}} Users
-                                </a>
+                    </div>
+                    <div class="col-md-4 text-center">
+                        <div class="role-icon">
+                            <i class="bi bi-shield-check"></i>
+                        </div>
+                        <div class="mt-3">
+                            <span class="badge bg-info">{{.role.GuardName}} Guard</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Permissions -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-key me-2"></i>
+                    Permissions ({{len .role.Permissions}})
+                </h6>
+                <a href="/admin/roles/{{.role.ID}}/edit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-pencil me-1"></i>Manage Permissions
+                </a>
+            </div>
+            <div class="card-body">
+                {{if .role.Permissions}}
+                {{if .permission_groups}}
+                <div class="accordion" id="permissionAccordion">
+                    {{range $group, $permissions := .permission_groups}}
+                    <div class="accordion-item">
+                        <h2 class="accordion-header" id="heading{{$group}}">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                    data-bs-target="#collapse{{$group}}" aria-expanded="false" 
+                                    aria-controls="collapse{{$group}}">
+                                {{$group | title}} ({{len $permissions}})
+                            </button>
+                        </h2>
+                        <div id="collapse{{$group}}" class="accordion-collapse collapse" 
+                             aria-labelledby="heading{{$group}}" data-bs-parent="#permissionAccordion">
+                            <div class="accordion-body">
+                                <div class="row">
+                                    {{range $permissions}}
+                                    <div class="col-md-6 mb-2">
+                                        <div class="permission-item">
+                                            <i class="bi bi-check-circle text-success me-2"></i>
+                                            <strong>{{.Name}}</strong>
+                                            {{if .Description}}
+                                            <br><small class="text-muted">{{.Description}}</small>
+                                            
+                                        </div>
+                                    </div>
+                                    {{end}}
+                                </div>
                             </div>
-                        {{end}}
-                    {{else}}
-                        <div class="text-center text-muted py-4">
-                            <i class="fas fa-users fa-3x mb-3"></i>
-                            <p>No users have this role.</p>
                         </div>
+                    </div>
                     {{end}}
                 </div>
+                {{else}}
+                <div class="row">
+                    {{range .role.Permissions}}
+                    <div class="col-md-6 mb-2">
+                        <div class="permission-item">
+                            <i class="bi bi-check-circle text-success me-2"></i>
+                            <strong>{{.Name}}</strong>
+                            {{if .Description}}
+                            <br><small class="text-muted">{{.Description}}</small>
+                            {{end}}
+                        </div>
+                    </div>
+                    {{end}}
+                </div>
+                {{end}}
+                {{else}}
+                <div class="text-center py-4">
+                    <i class="bi bi-key text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3">No permissions assigned</h5>
+                    <p class="text-muted">This role has no permissions assigned to it</p>
+                    <a href="/admin/roles/{{.role.ID}}/edit" class="btn btn-primary">
+                        <i class="bi bi-plus me-2"></i>Assign Permissions
+                    </a>
+                </div>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- Users with this Role -->
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-people me-2"></i>
+                    Users with this Role ({{.role.UsersCount | default 0}})
+                </h6>
+                <a href="/admin/users?role={{.role.ID}}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-eye me-1"></i>View All Users
+                </a>
+            </div>
+            <div class="card-body">
+                {{if .role.Users}}
+                <div class="row">
+                    {{range .role.Users}}
+                    <div class="col-md-6 mb-3">
+                        <div class="user-item">
+                            <div class="d-flex align-items-center">
+                                <img src="{{.Avatar | default "/images/default-avatar.png"}}" 
+                                     class="rounded-circle me-3" width="40" height="40" alt="Avatar">
+                                <div class="flex-grow-1">
+                                    <div class="fw-bold">{{.Name}}</div>
+                                    <div class="text-muted">{{.Email}}</div>
+                                    <small class="text-muted">
+                                        {{if .LastLoginAt}}
+                                        Last login: {{.LastLoginAt.Format "2006-01-02 15:04:05"}}
+                                        {{else}}
+                                        Never logged in
+                                        
+                                    </small>
+                                </div>
+                                <div class="ms-auto">
+                                    {{if .IsActive}}
+                                    <span class="badge bg-success">Active</span>
+                                    {{else}}
+                                    <span class="badge bg-secondary">Inactive</span>
+                                    {{end}}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {{end}}
+                </div>
+                {{if gt .role.UsersCount 10}}
+                <div class="text-center mt-3">
+                    <a href="/admin/users?role={{.role.ID}}" class="btn btn-outline-primary">
+                        <i class="bi bi-eye me-2"></i>View All {{.role.UsersCount}} Users
+                    </a>
+                </div>
+                {{end}}
+                {{else}}
+                <div class="text-center py-4">
+                    <i class="bi bi-people text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3">No users assigned</h5>
+                    <p class="text-muted">No users have been assigned to this role yet</p>
+                    <a href="/admin/users/create" class="btn btn-primary">
+                        <i class="bi bi-plus me-2"></i>Create User
+                    </a>
+                </div>
+                {{end}}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Quick Actions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Quick Actions</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="/admin/roles/{{.role.ID}}/edit" class="btn btn-primary">
+                        <i class="bi bi-pencil me-2"></i>
+                        Edit Role
+                    </a>
+                    <button type="button" class="btn btn-outline-warning" onclick="duplicateRole()">
+                        <i class="bi bi-copy me-2"></i>
+                        Duplicate Role
+                    </button>
+                    <button type="button" class="btn btn-outline-info" onclick="assignToUsers()">
+                        <i class="bi bi-person-plus me-2"></i>
+                        Assign to Users
+                    </button>
+                    <button type="button" class="btn btn-outline-success" onclick="syncPermissions()">
+                        <i class="bi bi-arrow-repeat me-2"></i>
+                        Sync Permissions
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Permission Summary -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Permission Summary</h6>
+            </div>
+            <div class="card-body">
+                {{if .permission_groups}}
+                {{range $group, $permissions := .permission_groups}}
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span>{{$group | title}}</span>
+                    <span class="badge bg-primary">{{len $permissions}}</span>
+                </div>
+                {{end}}
+                {{else}}
+                <div class="text-center">
+                    <div class="h4 mb-0">{{len .role.Permissions}}</div>
+                    <small class="text-muted">Total Permissions</small>
+                </div>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- Activity Log -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="card-title mb-0">Recent Activity</h6>
+                <a href="/admin/activity?subject_type=role&subject_id={{.role.ID}}" class="btn btn-sm btn-outline-primary">
+                    View All
+                </a>
+            </div>
+            <div class="card-body">
+                {{if .activities}}
+                <div class="activity-timeline">
+                    {{range .activities}}
+                    <div class="activity-item">
+                        <div class="activity-icon">
+                            <i class="bi bi-{{.Icon | default "circle"}}"></i>
+                        </div>
+                        <div class="activity-content">
+                            <div class="activity-description">{{.Description}}</div>
+                            <div class="activity-time text-muted">
+                                {{.CreatedAt.Format "2006-01-02 15:04:05"}}
+                            </div>
+                        </div>
+                    </div>
+                    {{end}}
+                </div>
+                {{else}}
+                <p class="text-muted">No recent activity</p>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- Related Roles -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Related Roles</h6>
+            </div>
+            <div class="card-body">
+                {{if .related_roles}}
+                {{range .related_roles}}
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div>
+                        <a href="/admin/roles/{{.ID}}" class="text-decoration-none">{{.Name}}</a>
+                        <br><small class="text-muted">{{len .Permissions}} permissions</small>
+                    </div>
+                    <span class="badge bg-secondary">{{.GuardName}}</span>
+                </div>
+                {{end}}
+                {{else}}
+                <p class="text-muted">No related roles</p>
+                {{end}}
             </div>
         </div>
     </div>
 </div>
 
-<!-- Delete Role Modal -->
-<div class="modal fade" id="deleteRoleModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Delete Role</h5>
-                <button type="button" class="close" data-dismiss="modal">
-                    <span>&times;</span>
-                </button>
-            </div>
-            <div class="modal-body">
-                <p>Are you sure you want to delete the role <strong>{{.role.Name}}</strong>?</p>
-                <p class="text-danger">
-                    <i class="fas fa-exclamation-triangle"></i>
-                    This action cannot be undone. All users with this role will lose their permissions.
-                </p>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                <form method="POST" action="/admin/roles/{{.role.ID}}" class="d-inline">
-                    <input type="hidden" name="_method" value="DELETE">
-                    {{csrf_field}}
-                    <button type="submit" class="btn btn-danger">
-                        <i class="fas fa-trash"></i> Delete Role
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-{{end}} 
+<!-- Delete Role Form -->
+<form id="delete-form" method="POST" action="/admin/roles/{{.role.ID}}" style="display: none;">
+    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    <input type="hidden" name="_method" value="DELETE">
+</form>
+@endsection
+
+@section("styles")
+<style>
+.role-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto;
+    color: white;
+    font-size: 2rem;
+}
+
+.permission-item {
+    padding: 10px;
+    border-left: 3px solid #28a745;
+    background: #f8f9fa;
+    border-radius: 0 5px 5px 0;
+}
+
+.user-item {
+    padding: 15px;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    background: #f8f9fa;
+}
+
+.activity-timeline {
+    position: relative;
+    padding-left: 30px;
+}
+
+.activity-timeline::before {
+    content: '';
+    position: absolute;
+    left: 10px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #e9ecef;
+}
+
+.activity-item {
+    position: relative;
+    margin-bottom: 20px;
+}
+
+.activity-icon {
+    position: absolute;
+    left: -25px;
+    top: 0;
+    width: 20px;
+    height: 20px;
+    background: #007bff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 10px;
+}
+
+.activity-content {
+    background: #f8f9fa;
+    border-radius: 8px;
+    padding: 10px;
+}
+</style>
+@endsection
+
+@section("scripts")
+<script>
+    function deleteRole() {
+        Swal.fire({
+            title: 'Delete Role',
+            text: 'Are you sure you want to delete role "{{.role.Name}}"? This action cannot be undone.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, delete role',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                document.getElementById('delete-form').submit();
+            }
+        });
+    }
+    
+    function duplicateRole() {
+        Swal.fire({
+            title: 'Duplicate Role',
+            text: 'Create a copy of this role with the same permissions?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, duplicate',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                window.location.href = '/admin/roles/{{.role.ID}}/duplicate';
+            }
+        });
+    }
+    
+    function assignToUsers() {
+        Swal.fire({
+            title: 'Assign to Users',
+            text: 'Redirect to user management to assign this role?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, go to users',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                window.location.href = '/admin/users?assign_role={{.role.ID}}';
+            }
+        });
+    }
+    
+    function syncPermissions() {
+        Swal.fire({
+            title: 'Sync Permissions',
+            text: 'This will refresh all permissions from the system. Continue?',
+            icon: 'info',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, sync',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post('/admin/roles/sync-permissions', {
+                    _token: '{{.csrf_token}}'
+                }).done(function(response) {
+                    Swal.fire('Success', 'Permissions synced successfully', 'success').then(() => {
+                        location.reload();
+                    });
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to sync permissions', 'error');
+                });
+            }
+        });
+    }
+</script>
+@endsection

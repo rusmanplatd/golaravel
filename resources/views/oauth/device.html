@@ -1,271 +1,372 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Device Authorization - GoLaravel</title>
-    
-    <!-- Bootstrap 5 CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-    
-    <!-- Font Awesome -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    
-    <style>
-        .device-code-input {
-            font-family: 'Courier New', monospace;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            font-size: 1.25rem;
-            text-align: center;
-        }
-        .security-icon {
-            color: #198754;
-        }
-        .loading-spinner {
-            border-top-color: #0d6efd;
-            animation: spin 1s ease-in-out infinite;
-        }
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-        .glass-card {
-            backdrop-filter: blur(16px) saturate(180%);
-            background-color: rgba(255, 255, 255, 0.95);
-            border: 1px solid rgba(255, 255, 255, 0.125);
-            border-radius: 1rem;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-        }
-        body {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-        }
-    </style>
-</head>
-<body class="d-flex align-items-center justify-content-center">
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-md-8 col-lg-6">
-                <div class="glass-card p-4">
-                    <!-- Header -->
+@extends("layouts.base")
+
+@section("title")Device Authorization@endsection
+
+@section("content")
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header text-center">
+                    <h4 class="mb-0">
+                        <i class="bi bi-device-hdd me-2"></i>
+                        Device Authorization
+                    </h4>
+                </div>
+                <div class="card-body">
+                    {{if .device_code}}
+                    <!-- Device Code Display -->
                     <div class="text-center mb-4">
-                        <div class="d-inline-flex align-items-center justify-content-center bg-primary rounded-3 mb-3" style="width: 60px; height: 60px;">
-                            <i class="fas fa-mobile-alt text-white fs-3"></i>
+                        <h5>Enter this code on your device:</h5>
+                        <div class="device-code-display">
+                            {{.device_code}}
                         </div>
-                        <h1 class="h3 mb-2">Device Authorization</h1>
+                        <button type="button" class="btn btn-outline-secondary btn-sm mt-2" onclick="copyDeviceCode()">
+                            <i class="bi bi-clipboard me-1"></i>
+                            Copy Code
+                        </button>
+                    </div>
+                    
+                    <!-- Instructions -->
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle me-2"></i>
+                        <strong>Instructions:</strong>
+                        <ol class="mb-0 mt-2">
+                            <li>Go to your device or application</li>
+                            <li>Enter the code shown above</li>
+                            <li>This page will automatically update when authorization is complete</li>
+                        </ol>
+                    </div>
+                    
+                    <!-- Status -->
+                    <div class="text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2 mb-0">Waiting for authorization...</p>
+                        <small class="text-muted">
+                            Code expires in <span id="countdown">{{.expires_in}}</span> seconds
+                        </small>
+                    </div>
+                    {{else}}
+                    <!-- Authorization Form -->
+                    <div class="text-center mb-4">
+                        <h5>Authorize Device</h5>
                         <p class="text-muted">Enter the code displayed on your device</p>
                     </div>
-
-                    <!-- Device Code Form -->
-                    <form id="deviceCodeForm" class="needs-validation" novalidate>
-                        <div class="mb-4">
-                            <label for="user_code" class="form-label fw-bold">Device Code</label>
-                            <input type="text" 
-                                   class="form-control device-code-input" 
-                                   id="user_code" 
-                                   name="user_code" 
-                                   required 
-                                   maxlength="8"
-                                   placeholder="XXXX-XXXX"
-                                   autocomplete="off">
+                    
+                    <form method="POST" action="/oauth/device/authorize" class="needs-validation" novalidate>
+                        <input type="hidden" name="_token" value="{{.csrf_token}}">
+                        
+                        <div class="mb-3">
+                            <label for="user_code" class="form-label">Device Code</label>
+                            <input type="text" class="form-control text-center device-code-input" 
+                                   id="user_code" name="user_code" required 
+                                   placeholder="Enter device code" maxlength="8">
                             <div class="invalid-feedback">
                                 Please enter a valid device code.
                             </div>
-                            <div class="form-text">
-                                <i class="fas fa-info-circle me-1"></i>
-                                Enter the 8-character code shown on your device
-                            </div>
                         </div>
-
-                        <div class="d-grid mb-4">
-                            <button type="submit" class="btn btn-primary btn-lg" id="submit-code-btn">
-                                <span id="submit-code-spinner" class="spinner-border spinner-border-sm me-2 d-none" role="status"></span>
-                                <span id="submit-code-text">Continue</span>
+                        
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg">
+                                <i class="bi bi-check-circle me-2"></i>
+                                Authorize Device
                             </button>
                         </div>
                     </form>
-
-                    <!-- Security Notice -->
-                    <div class="alert alert-info d-flex align-items-start" role="alert">
-                        <i class="fas fa-shield-alt security-icon me-2 mt-1"></i>
-                        <div>
-                            <strong>Security Notice:</strong> This code expires in 10 minutes. Only enter codes from trusted devices.
+                    
+                </div>
+            </div>
+            
+            <!-- Help Card -->
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="bi bi-question-circle me-2"></i>
+                        Need Help?
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="accordion" id="helpAccordion">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="headingOne">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                        data-bs-target="#collapseOne" aria-expanded="false" aria-controls="collapseOne">
+                                    What is device authorization?
+                                </button>
+                            </h2>
+                            <div id="collapseOne" class="accordion-collapse collapse" aria-labelledby="headingOne" 
+                                 data-bs-parent="#helpAccordion">
+                                <div class="accordion-body">
+                                    Device authorization allows devices with limited input capabilities (like smart TVs, 
+                                    game consoles, or IoT devices) to authenticate with your account by displaying a 
+                                    code that you enter on a more capable device.
+                                </div>
+                            </div>
                         </div>
-                    </div>
-
-                    <!-- Instructions -->
-                    <div class="card mt-4">
-                        <div class="card-header">
-                            <h6 class="mb-0">
-                                <i class="fas fa-question-circle me-2"></i>
-                                How to use device authorization
-                            </h6>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="headingTwo">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                        data-bs-target="#collapseTwo" aria-expanded="false" aria-controls="collapseTwo">
+                                    How long is the code valid?
+                                </button>
+                            </h2>
+                            <div id="collapseTwo" class="accordion-collapse collapse" aria-labelledby="headingTwo" 
+                                 data-bs-parent="#helpAccordion">
+                                <div class="accordion-body">
+                                    Device codes are typically valid for 10-15 minutes. If your code expires, 
+                                    you'll need to request a new one from your device.
+                                </div>
+                            </div>
                         </div>
-                        <div class="card-body">
-                            <ol class="mb-0 small">
-                                <li>Open the app on your device (TV, gaming console, etc.)</li>
-                                <li>Navigate to the login or sign-in section</li>
-                                <li>Look for an 8-character code displayed on your device</li>
-                                <li>Enter that code in the field above</li>
-                                <li>Click "Continue" to authorize the device</li>
-                            </ol>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="headingThree">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                        data-bs-target="#collapseThree" aria-expanded="false" aria-controls="collapseThree">
+                                    What if the code doesn't work?
+                                </button>
+                            </h2>
+                            <div id="collapseThree" class="accordion-collapse collapse" aria-labelledby="headingThree" 
+                                 data-bs-parent="#helpAccordion">
+                                <div class="accordion-body">
+                                    Make sure you're entering the code exactly as shown on your device. 
+                                    If it still doesn't work, try requesting a new code from your device 
+                                    or contact support if the problem persists.
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
+</div>
+@endsection
 
-    <!-- Error Modal -->
-    <div class="modal fade" id="error-modal" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">
-                        <i class="fas fa-exclamation-triangle text-warning me-2"></i>
-                        <span id="error-title">Error</span>
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <p id="error-message"></p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
-        </div>
-    </div>
+@section("styles")
+<style>
+.device-code-display {
+    font-size: 2.5rem;
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+    background: #f8f9fa;
+    border: 2px solid #dee2e6;
+    border-radius: 8px;
+    padding: 1rem;
+    margin: 1rem 0;
+    letter-spacing: 0.5rem;
+    color: #495057;
+}
 
-    <!-- Bootstrap 5 JS Bundle -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    
-    <!-- jQuery 3 -->
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    
-    <!-- SweetAlert2 -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+.device-code-input {
+    font-size: 1.5rem;
+    font-family: 'Courier New', monospace;
+    letter-spacing: 0.25rem;
+    text-transform: uppercase;
+}
 
-    <script>
-        // Form submission handler
-        document.getElementById('deviceCodeForm').addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            const userCode = document.getElementById('user_code').value.trim();
-            
-            if (!userCode) {
-                showError('Please enter a device code');
-                return;
-            }
-            
-            if (userCode.length < 8) {
-                showError('Device code must be at least 8 characters');
-                return;
-            }
-            
-            setLoading(true);
-            
-            // Submit the code
-            fetch('/oauth/device/authorize', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                body: JSON.stringify({
-                    user_code: userCode
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                setLoading(false);
-                
-                if (data.success) {
-                    showSuccess('Device authorized successfully!');
-                    // Redirect to success page or close window
-                    if (data.redirect_url) {
-                        window.location.href = data.redirect_url;
-                    } else {
-                        window.close();
+.card {
+    border: none;
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.card-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-bottom: none;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border: none;
+}
+
+.btn-primary:hover {
+    background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+}
+
+.spinner-border {
+    width: 3rem;
+    height: 3rem;
+}
+
+.accordion-button {
+    background: #f8f9fa;
+}
+
+.accordion-button:not(.collapsed) {
+    background: #e9ecef;
+}
+
+#countdown {
+    font-weight: bold;
+    color: #dc3545;
+}
+
+.alert-info {
+    border-left: 4px solid #0dcaf0;
+}
+</style>
+@endsection
+
+@section("scripts")
+<script>
+    $(document).ready(function() {
+        {{if .device_code}}
+        // Start polling for authorization status
+        let pollInterval;
+        let countdownInterval;
+        let expiresIn = {{.expires_in}};
+        
+        function startPolling() {
+            pollInterval = setInterval(function() {
+                $.ajax({
+                    url: '/oauth/device/poll',
+                    type: 'POST',
+                    data: {
+                        _token: $('meta[name="csrf-token"]').attr('content'),
+                        device_code: '{{.device_code}}'
+                    },
+                    success: function(response) {
+                        if (response.status === 'authorized') {
+                            clearInterval(pollInterval);
+                            clearInterval(countdownInterval);
+                            
+                            Swal.fire({
+                                title: 'Authorization Successful!',
+                                text: 'Your device has been authorized successfully.',
+                                icon: 'success',
+                                confirmButtonText: 'Continue'
+                            }).then(function() {
+                                if (response.redirect_uri) {
+                                    window.location.href = response.redirect_uri;
+                                } else {
+                                    window.location.href = '/dashboard';
+                                }
+                            });
+                        } else if (response.status === 'denied') {
+                            clearInterval(pollInterval);
+                            clearInterval(countdownInterval);
+                            
+                            Swal.fire({
+                                title: 'Authorization Denied',
+                                text: 'The authorization request was denied.',
+                                icon: 'error',
+                                confirmButtonText: 'OK'
+                            });
+                        }
+                    },
+                    error: function(xhr) {
+                        if (xhr.status === 408) {
+                            // Code expired
+                            clearInterval(pollInterval);
+                            clearInterval(countdownInterval);
+                            
+                            Swal.fire({
+                                title: 'Code Expired',
+                                text: 'The device code has expired. Please request a new code from your device.',
+                                icon: 'warning',
+                                confirmButtonText: 'OK'
+                            });
+                        }
                     }
-                } else {
-                    showError(data.message || 'Invalid device code');
+                });
+            }, 5000); // Poll every 5 seconds
+        }
+        
+        function startCountdown() {
+            countdownInterval = setInterval(function() {
+                expiresIn--;
+                $('#countdown').text(expiresIn);
+                
+                if (expiresIn <= 0) {
+                    clearInterval(countdownInterval);
+                    clearInterval(pollInterval);
+                    
+                    Swal.fire({
+                        title: 'Code Expired',
+                        text: 'The device code has expired. Please request a new code from your device.',
+                        icon: 'warning',
+                        confirmButtonText: 'OK'
+                    });
                 }
-            })
-            .catch(error => {
-                setLoading(false);
-                console.error('Error:', error);
-                showError('An error occurred. Please try again.');
-            });
-        });
-
+            }, 1000);
+        }
+        
+        startPolling();
+        startCountdown();
+        {{else}}
         // Auto-format device code input
-        document.getElementById('user_code').addEventListener('input', function(e) {
-            let value = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-            
-            // Add hyphen after 4 characters
+        $('#user_code').on('input', function() {
+            let value = $(this).val().toUpperCase().replace(/[^A-Z0-9]/g, '');
             if (value.length > 4) {
                 value = value.substring(0, 4) + '-' + value.substring(4, 8);
             }
-            
-            e.target.value = value;
+            $(this).val(value);
         });
-
-        // Loading state management
-        function setLoading(loading) {
-            const btn = document.getElementById('submit-code-btn');
-            const text = document.getElementById('submit-code-text');
-            const spinner = document.getElementById('submit-code-spinner');
-
-            if (loading) {
-                btn.disabled = true;
-                text.textContent = 'Checking...';
-                spinner.classList.remove('d-none');
-            } else {
-                btn.disabled = false;
-                text.textContent = 'Continue';
-                spinner.classList.add('d-none');
+        
+        // Form validation
+        $('form').on('submit', function(e) {
+            e.preventDefault();
+            
+            const userCode = $('#user_code').val().replace('-', '');
+            if (userCode.length !== 8) {
+                $('#user_code').addClass('is-invalid');
+                return;
             }
-        }
-
-        // Error handling
-        function showError(message) {
-            Swal.fire({
-                icon: 'error',
-                title: 'Error',
-                text: message,
-                confirmButtonColor: '#d33'
+            
+            $('#user_code').removeClass('is-invalid');
+            
+            // Submit the form
+            $.ajax({
+                url: $(this).attr('action'),
+                type: 'POST',
+                data: $(this).serialize(),
+                success: function(response) {
+                    if (response.status === 'success') {
+                        Swal.fire({
+                            title: 'Authorization Successful!',
+                            text: 'Your device has been authorized successfully.',
+                            icon: 'success',
+                            confirmButtonText: 'Continue'
+                        }).then(function() {
+                            if (response.redirect_uri) {
+                                window.location.href = response.redirect_uri;
+                            } else {
+                                window.location.href = '/dashboard';
+                            }
+                        });
+                    }
+                },
+                error: function(xhr) {
+                    if (xhr.status === 400) {
+                        $('#user_code').addClass('is-invalid');
+                        $('.invalid-feedback').text(xhr.responseJSON.message || 'Invalid device code');
+                    } else {
+                        Swal.fire('Error', 'An error occurred while authorizing the device', 'error');
+                    }
+                }
             });
-        }
-
-        function showSuccess(message) {
-            Swal.fire({
-                icon: 'success',
-                title: 'Success!',
-                text: message,
-                confirmButtonColor: '#198754'
-            });
-        }
-
-        // Auto-focus on user code input
-        document.getElementById('user_code').focus();
-
-        // Bootstrap 5 form validation
-        (function() {
-            'use strict';
-            window.addEventListener('load', function() {
-                var forms = document.getElementsByClassName('needs-validation');
-                var validation = Array.prototype.filter.call(forms, function(form) {
-                    form.addEventListener('submit', function(event) {
-                        if (form.checkValidity() === false) {
-                            event.preventDefault();
-                            event.stopPropagation();
-                        }
-                        form.classList.add('was-validated');
-                    }, false);
-                });
-            }, false);
-        })();
-    </script>
-</body>
-</html> 
+        });
+        
+    });
+    
+    function copyDeviceCode() {
+        const code = '{{.device_code}}';
+        navigator.clipboard.writeText(code).then(function() {
+            const btn = event.target.closest('button');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<i class="bi bi-check me-1"></i>Copied!';
+            btn.classList.remove('btn-outline-secondary');
+            btn.classList.add('btn-success');
+            
+            setTimeout(function() {
+                btn.innerHTML = originalHTML;
+                btn.classList.remove('btn-success');
+                btn.classList.add('btn-outline-secondary');
+            }, 2000);
+        });
+    }
+</script>
+@endsection

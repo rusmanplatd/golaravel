@@ -1,185 +1,384 @@
-{{template "layouts/admin" .}}
+@extends("layouts.admin")
 
-{{define "title"}}Edit Role{{end}}
+@section("page_actions")
+<div class="btn-group" role="group">
+    <a href="/admin/roles" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-2"></i>
+        Back to Roles
+    </a>
+    <a href="/admin/roles/{{.role.ID}}" class="btn btn-outline-info">
+        <i class="bi bi-eye me-2"></i>
+        View Role
+    </a>
+    <button type="button" class="btn btn-outline-danger" onclick="deleteRole()">
+        <i class="bi bi-trash me-2"></i>
+        Delete Role
+    </button>
+</div>
+@endsection
 
-{{define "content"}}
-<div class="container-fluid">
-    <!-- Page Header -->
-    <div class="d-sm-flex align-items-center justify-content-between mb-4">
-        <h1 class="h3 mb-0 text-gray-800">Edit Role</h1>
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="/admin/dashboard">Dashboard</a></li>
-                <li class="breadcrumb-item"><a href="/admin/roles">Roles</a></li>
-                <li class="breadcrumb-item active">Edit</li>
-            </ol>
-        </nav>
-    </div>
-
-    <!-- Flash Messages -->
-    {{if .flash_error}}
-        {{range .flash_error}}
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{.}}
-            <button type="button" class="close" data-dismiss="alert">
-                <span>&times;</span>
-            </button>
-        </div>
-        {{end}}
-    {{end}}
-
-    {{if .flash_success}}
-        {{range .flash_success}}
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{.}}
-            <button type="button" class="close" data-dismiss="alert">
-                <span>&times;</span>
-            </button>
-        </div>
-        {{end}}
-    {{end}}
-
-    <!-- Edit Role Form -->
-    <div class="row">
-        <div class="col-lg-8">
-            <div class="card shadow mb-4">
-                <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Role Information</h6>
-                </div>
-                <div class="card-body">
-                    <form method="POST" action="/admin/roles/{{.role.ID}}">
-                        <input type="hidden" name="_method" value="PUT">
-                        {{csrf_field}}
-
-                        <div class="form-group">
-                            <label for="name">Role Name <span class="text-danger">*</span></label>
-                            <input type="text" 
-                                   class="form-control {{if .validation_errors.name}}is-invalid{{end}}" 
-                                   id="name" 
-                                   name="name" 
-                                   value="{{.role.Name}}" 
-                                   required>
-                            {{if .validation_errors.name}}
-                                <div class="invalid-feedback">
-                                    {{index .validation_errors.name 0}}
-                                </div>
-                            {{end}}
-                        </div>
-
-                        <div class="form-group">
-                            <label for="description">Description</label>
-                            <textarea class="form-control {{if .validation_errors.description}}is-invalid{{end}}" 
-                                      id="description" 
-                                      name="description" 
-                                      rows="3">{{.role.Description}}</textarea>
-                            {{if .validation_errors.description}}
-                                <div class="invalid-feedback">
-                                    {{index .validation_errors.description 0}}
-                                </div>
-                            {{end}}
-                        </div>
-
-                        <div class="form-group">
-                            <label for="guard_name">Guard Name</label>
-                            <select class="form-control" id="guard_name" name="guard_name">
-                                <option value="web" {{if eq .role.GuardName "web"}}selected{{end}}>Web</option>
-                                <option value="api" {{if eq .role.GuardName "api"}}selected{{end}}>API</option>
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <button type="submit" class="btn btn-primary">
-                                <i class="fas fa-save"></i> Update Role
-                            </button>
-                            <a href="/admin/roles" class="btn btn-secondary">
-                                <i class="fas fa-times"></i> Cancel
-                            </a>
-                        </div>
-                    </form>
-                </div>
+@section("admin_content")
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-pencil me-2"></i>
+                    Edit Role: {{.role.Name}}
+                </h5>
             </div>
-        </div>
-
-        <div class="col-lg-4">
-            <!-- Permissions -->
-            <div class="card shadow mb-4">
-                <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Permissions</h6>
-                </div>
-                <div class="card-body">
-                    <form method="POST" action="/admin/roles/{{.role.ID}}/permissions">
-                        {{csrf_field}}
-                        
-                        <div class="form-group">
-                            <label>Available Permissions</label>
-                            <div class="max-height-300 overflow-auto border p-2">
-                                {{range .permissions}}
-                                <div class="form-check">
-                                    <input class="form-check-input" 
-                                           type="checkbox" 
-                                           name="permissions[]" 
-                                           value="{{.ID}}" 
-                                           id="permission_{{.ID}}"
-                                           {{range $.rolePermissions}}
-                                               {{if eq .ID $.ID}}checked{{end}}
-                                           {{end}}>
-                                    <label class="form-check-label" for="permission_{{.ID}}">
-                                        {{.Name}}
-                                        {{if .Description}}
-                                            <small class="text-muted d-block">{{.Description}}</small>
-                                        {{end}}
-                                    </label>
+            <div class="card-body">
+                <form action="/admin/roles/{{.role.ID}}" method="POST" class="needs-validation" novalidate>
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    <input type="hidden" name="_method" value="PUT">
+                    
+                    <!-- Basic Information -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="name" class="form-label">Role Name *</label>
+                            <input type="text" class="form-control" id="name" name="name" 
+                                   value="{{.old.name | default .role.Name}}" required>
+                            <div class="form-text">Use lowercase with underscores (e.g., content_manager)</div>
+                            {{if .errors.name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.name}}{{.}}<br>
+                            </div>
+                            {{end}}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="guard_name" class="form-label">Guard Name *</label>
+                            <select class="form-select" id="guard_name" name="guard_name" required>
+                                <option value="">Select Guard</option>
+                                <option value="web" {{if eq (.old.guard_name | default .role.GuardName) "web"}}selected>Web</option>
+                                <option value="api" {{if eq (.old.guard_name | default .role.GuardName) "api"}}selected>API</option>
+                            </select>
+                            {{if .errors.guard_name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.guard_name}}{{.}}<br>
+                            </div>
+                            {{end}}
+                        </div>
+                    </div>
+                    
+                    <!-- Description -->
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="3" 
+                                  placeholder="Describe what this role is for...">{{.old.description | default .role.Description}}</textarea>
+                        {{if .errors.description}}
+                        <div class="invalid-feedback d-block">
+                            {{range .errors.description}}{{.}}<br>{{end}}
+                        </div>
+                        {{end}}
+                    </div>
+                    
+                    <!-- Permissions -->
+                    <div class="mb-4">
+                        <label class="form-label">Permissions</label>
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span>Select Permissions</span>
+                                    <div class="btn-group btn-group-sm" role="group">
+                                        <button type="button" class="btn btn-outline-primary" onclick="selectAllPermissions()">
+                                            Select All
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="deselectAllPermissions()">
+                                            Deselect All
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                {{if .permission_groups}}
+                                <div class="accordion" id="permissionAccordion">
+                                    {{range $group, $permissions := .permission_groups}}
+                                    <div class="accordion-item">
+                                        <h2 class="accordion-header" id="heading{{$group}}">
+                                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                                    data-bs-target="#collapse{{$group}}" aria-expanded="false" 
+                                                    aria-controls="collapse{{$group}}">
+                                                <div class="d-flex justify-content-between align-items-center w-100 me-3">
+                                                    <span>{{$group | title}} ({{len $permissions}})</span>
+                                                    <div class="form-check">
+                                                        <input class="form-check-input group-checkbox" type="checkbox" 
+                                                               id="group_{{$group}}" data-group="{{$group}}" 
+                                                               onclick="event.stopPropagation();">
+                                                        <label class="form-check-label" for="group_{{$group}}">
+                                                            Select All
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            </button>
+                                        </h2>
+                                        <div id="collapse{{$group}}" class="accordion-collapse collapse" 
+                                             aria-labelledby="heading{{$group}}" data-bs-parent="#permissionAccordion">
+                                            <div class="accordion-body">
+                                                <div class="row">
+                                                    {{range $permissions}}
+                                                    <div class="col-md-6 mb-2">
+                                                        <div class="form-check">
+                                                            <input class="form-check-input permission-checkbox" type="checkbox" 
+                                                                   id="permission_{{.ID}}" name="permissions" value="{{.ID}}"
+                                                                   data-group="{{$group}}" {{if $.role.Permissions}}checked>
+                                                            <label class="form-check-label" for="permission_{{.ID}}">
+                                                                {{.Name}}
+                                                                {{if .Description}}
+                                                                <small class="text-muted d-block">{{.Description}}</small>
+                                                                {{end}}
+                                                            </label>
+                                                        </div>
+                                                    </div>
+                                                    {{end}}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {{end}}
+                                </div>
+                                {{else}}
+                                <div class="alert alert-info">
+                                    <i class="bi bi-info-circle me-2"></i>
+                                    No permissions available. Please create permissions first.
                                 </div>
                                 {{end}}
                             </div>
                         </div>
-
-                        <button type="submit" class="btn btn-sm btn-success">
-                            <i class="fas fa-check"></i> Update Permissions
+                        {{if .errors.permissions}}
+                        <div class="invalid-feedback d-block">
+                            {{range .errors.permissions}}{{.}}<br>{{end}}
+                        </div>
+                        {{end}}
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <a href="/admin/roles" class="btn btn-secondary">
+                            <i class="bi bi-x me-2"></i>
+                            Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check me-2"></i>
+                            Update Role
                         </button>
-                    </form>
-                </div>
+                    </div>
+                </form>
             </div>
-
-            <!-- Role Stats -->
-            <div class="card shadow mb-4">
-                <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Role Statistics</h6>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Role Information -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Role Information</h6>
+            </div>
+            <div class="card-body">
+                <table class="table table-sm">
+                    <tr>
+                        <td><strong>ID:</strong></td>
+                        <td><code>{{.role.ID}}</code></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Created:</strong></td>
+                        <td>{{.role.CreatedAt | date "2006-01-02 15:04"}}</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Updated:</strong></td>
+                        <td>{{.role.UpdatedAt | date "2006-01-02 15:04"}}</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Users:</strong></td>
+                        <td>{{.role.UsersCount | default 0}}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+        
+        <!-- Current Permissions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Current Permissions</h6>
+            </div>
+            <div class="card-body">
+                {{if .role.Permissions}}
+                <div class="permission-tags">
+                    {{range .role.Permissions}}
+                    <span class="badge bg-primary me-1 mb-1">{{.Name}}</span>
+                    {{end}}
                 </div>
-                <div class="card-body">
-                    <div class="row no-gutters align-items-center mb-2">
-                        <div class="col mr-2">
-                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
-                                Created
-                            </div>
-                            <div class="text-sm text-gray-900">{{.role.CreatedAt.Format "Jan 2, 2006"}}</div>
-                        </div>
+                {{else}}
+                <span class="text-muted">No permissions assigned</span>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- Users with this Role -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="card-title mb-0">Users with this Role</h6>
+                <span class="badge bg-secondary">{{.role.UsersCount | default 0}}</span>
+            </div>
+            <div class="card-body">
+                {{if .role.Users}}
+                {{range .role.Users}}
+                <div class="d-flex align-items-center mb-2">
+                    <img src="{{.Avatar | default "/images/default-avatar.png"}}" 
+                         class="rounded-circle me-2" width="24" height="24" alt="Avatar">
+                    <div>
+                        <div class="fw-bold">{{.Name}}</div>
+                        <small class="text-muted">{{.Email}}</small>
                     </div>
-                    <div class="row no-gutters align-items-center mb-2">
-                        <div class="col mr-2">
-                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
-                                Last Updated
-                            </div>
-                            <div class="text-sm text-gray-900">{{.role.UpdatedAt.Format "Jan 2, 2006"}}</div>
-                        </div>
-                    </div>
-                    <div class="row no-gutters align-items-center">
-                        <div class="col mr-2">
-                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
-                                Guard
-                            </div>
-                            <div class="text-sm text-gray-900">{{.role.GuardName}}</div>
-                        </div>
-                    </div>
+                </div>
+                {{end}}
+                {{if gt .role.UsersCount 5}}
+                <div class="text-center mt-2">
+                    <a href="/admin/users?role={{.role.ID}}" class="btn btn-sm btn-outline-primary">
+                        View All Users
+                    </a>
+                </div>
+                {{end}}
+                {{else}}
+                <span class="text-muted">No users assigned</span>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- Role Actions -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Role Actions</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="/admin/roles/{{.role.ID}}" class="btn btn-outline-info btn-sm">
+                        <i class="bi bi-eye me-2"></i>
+                        View Role Details
+                    </a>
+                    <button type="button" class="btn btn-outline-warning btn-sm" onclick="duplicateRole()">
+                        <i class="bi bi-copy me-2"></i>
+                        Duplicate Role
+                    </button>
+                    <button type="button" class="btn btn-outline-success btn-sm" onclick="syncPermissions()">
+                        <i class="bi bi-arrow-repeat me-2"></i>
+                        Sync Permissions
+                    </button>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-<style>
-.max-height-300 {
-    max-height: 300px;
-}
-</style>
-{{end}} 
+<!-- Delete Role Form -->
+<form id="delete-form" method="POST" action="/admin/roles/{{.role.ID}}" style="display: none;">
+    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    <input type="hidden" name="_method" value="DELETE">
+</form>
+@endsection
+
+@section("scripts")
+<script>
+    $(document).ready(function() {
+        // Initialize group checkboxes
+        updateAllGroupCheckboxes();
+        
+        // Permission selection updates
+        $('.permission-checkbox').on('change', function() {
+            updateGroupCheckbox($(this).data('group'));
+        });
+        
+        // Group checkbox handling
+        $('.group-checkbox').on('change', function() {
+            const group = $(this).data('group');
+            const isChecked = $(this).is(':checked');
+            
+            $(`.permission-checkbox[data-group="${group}"]`).prop('checked', isChecked);
+        });
+    });
+    
+    function deleteRole() {
+        Swal.fire({
+            title: 'Delete Role',
+            text: 'Are you sure you want to delete role "{{.role.Name}}"? This action cannot be undone.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, delete role',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                document.getElementById('delete-form').submit();
+            }
+        });
+    }
+    
+    function duplicateRole() {
+        Swal.fire({
+            title: 'Duplicate Role',
+            text: 'Create a copy of this role with the same permissions?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, duplicate',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                window.location.href = '/admin/roles/{{.role.ID}}/duplicate';
+            }
+        });
+    }
+    
+    function syncPermissions() {
+        Swal.fire({
+            title: 'Sync Permissions',
+            text: 'This will refresh all permissions from the system. Continue?',
+            icon: 'info',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, sync',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post('/admin/roles/sync-permissions', {
+                    _token: '{{.csrf_token}}'
+                }).done(function(response) {
+                    Swal.fire('Success', 'Permissions synced successfully', 'success').then(() => {
+                        location.reload();
+                    });
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to sync permissions', 'error');
+                });
+            }
+        });
+    }
+    
+    function selectAllPermissions() {
+        $('.permission-checkbox').prop('checked', true);
+        $('.group-checkbox').prop('checked', true);
+    }
+    
+    function deselectAllPermissions() {
+        $('.permission-checkbox').prop('checked', false);
+        $('.group-checkbox').prop('checked', false);
+    }
+    
+    function updateGroupCheckbox(group) {
+        const totalInGroup = $(`.permission-checkbox[data-group="${group}"]`).length;
+        const checkedInGroup = $(`.permission-checkbox[data-group="${group}"]:checked`).length;
+        
+        const groupCheckbox = $(`.group-checkbox[data-group="${group}"]`);
+        
+        if (checkedInGroup === 0) {
+            groupCheckbox.prop('checked', false).prop('indeterminate', false);
+        } else if (checkedInGroup === totalInGroup) {
+            groupCheckbox.prop('checked', true).prop('indeterminate', false);
+        } else {
+            groupCheckbox.prop('checked', false).prop('indeterminate', true);
+        }
+    }
+    
+    function updateAllGroupCheckboxes() {
+        $('.group-checkbox').each(function() {
+            updateGroupCheckbox($(this).data('group'));
+        });
+    }
+</script>
+@endsection

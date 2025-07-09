@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rusman-plat-d/golaravel/app/providers"
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/template"
 )
@@ -72,6 +73,9 @@ func runViewClear(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Register template service provider
+	app.RegisterProvider(providers.NewTemplateServiceProvider())
+
 	// Boot application
 	if err := app.Boot(); err != nil {
 		printError(fmt.Sprintf("Failed to boot application: %v", err))
@@ -79,7 +83,7 @@ func runViewClear(cmd *cobra.Command, args []string) error {
 	}
 
 	// Get template engine
-	engine := template.GetGlobalHTMLEngine()
+	engine := template.GetGlobalBladeEngine()
 	if engine == nil {
 		printError("Template engine not initialized")
 		return fmt.Errorf("template engine not initialized")
@@ -106,6 +110,9 @@ func runViewCompile(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Register template service provider
+	app.RegisterProvider(providers.NewTemplateServiceProvider())
+
 	// Boot application
 	if err := app.Boot(); err != nil {
 		printError(fmt.Sprintf("Failed to boot application: %v", err))
@@ -113,7 +120,7 @@ func runViewCompile(cmd *cobra.Command, args []string) error {
 	}
 
 	// Get template engine
-	engine := template.GetGlobalHTMLEngine()
+	engine := template.GetGlobalBladeEngine()
 	if engine == nil {
 		printError("Template engine not initialized")
 		return fmt.Errorf("template engine not initialized")
@@ -151,8 +158,11 @@ func runViewList(cmd *cobra.Command, args []string) error {
 			return nil
 		}
 
-		// Only process .html, .htm, or .tmpl files
-		if !strings.HasSuffix(path, ".html") && !strings.HasSuffix(path, ".htm") && !strings.HasSuffix(path, ".tmpl") {
+		// Process .blade.php, .blade.html, .blade, and .html files (same as BladeEngine)
+		if !strings.HasSuffix(path, ".blade.php") &&
+			!strings.HasSuffix(path, ".blade.html") &&
+			!strings.HasSuffix(path, ".blade") &&
+			!strings.HasSuffix(path, ".html") {
 			return nil
 		}
 
@@ -164,6 +174,10 @@ func runViewList(cmd *cobra.Command, args []string) error {
 
 		// Remove file extension for template name
 		name := strings.TrimSuffix(relPath, filepath.Ext(relPath))
+		// Remove .blade extension if present (same as BladeEngine)
+		if strings.HasSuffix(name, ".blade") {
+			name = strings.TrimSuffix(name, ".blade")
+		}
 
 		// Convert path separators to dots for template names
 		name = strings.ReplaceAll(name, string(filepath.Separator), ".")
@@ -187,10 +201,16 @@ func runViewList(cmd *cobra.Command, args []string) error {
 
 	for _, tmpl := range templates {
 		if details {
-			// Get file info
-			templatePath := filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".html")
+			// Get file info - try different extensions
+			templatePath := filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".blade.html")
 			if _, err := os.Stat(templatePath); os.IsNotExist(err) {
-				templatePath = filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".htm")
+				templatePath = filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".blade.php")
+			}
+			if _, err := os.Stat(templatePath); os.IsNotExist(err) {
+				templatePath = filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".blade")
+			}
+			if _, err := os.Stat(templatePath); os.IsNotExist(err) {
+				templatePath = filepath.Join(viewsPath, strings.ReplaceAll(tmpl, ".", string(filepath.Separator))+".html")
 			}
 
 			if info, err := os.Stat(templatePath); err == nil {
@@ -222,6 +242,9 @@ func runViewCheck(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Register template service provider
+	app.RegisterProvider(providers.NewTemplateServiceProvider())
+
 	// Boot application
 	if err := app.Boot(); err != nil {
 		printError(fmt.Sprintf("Failed to boot application: %v", err))
@@ -229,7 +252,7 @@ func runViewCheck(cmd *cobra.Command, args []string) error {
 	}
 
 	// Get template engine
-	engine := template.GetGlobalHTMLEngine()
+	engine := template.GetGlobalBladeEngine()
 	if engine == nil {
 		printError("Template engine not initialized")
 		return fmt.Errorf("template engine not initialized")
@@ -249,8 +272,11 @@ func runViewCheck(cmd *cobra.Command, args []string) error {
 				return nil
 			}
 
-			// Only process .html, .htm, or .tmpl files
-			if !strings.HasSuffix(path, ".html") && !strings.HasSuffix(path, ".htm") && !strings.HasSuffix(path, ".tmpl") {
+			// Process .blade.php, .blade.html, .blade, and .html files (same as BladeEngine)
+			if !strings.HasSuffix(path, ".blade.php") &&
+				!strings.HasSuffix(path, ".blade.html") &&
+				!strings.HasSuffix(path, ".blade") &&
+				!strings.HasSuffix(path, ".html") {
 				return nil
 			}
 
@@ -262,6 +288,10 @@ func runViewCheck(cmd *cobra.Command, args []string) error {
 
 			// Remove file extension for template name
 			name := strings.TrimSuffix(relPath, filepath.Ext(relPath))
+			// Remove .blade extension if present (same as BladeEngine)
+			if strings.HasSuffix(name, ".blade") {
+				name = strings.TrimSuffix(name, ".blade")
+			}
 
 			// Convert path separators to dots for template names
 			name = strings.ReplaceAll(name, string(filepath.Separator), ".")
@@ -286,8 +316,8 @@ func runViewCheck(cmd *cobra.Command, args []string) error {
 
 	errors := 0
 	for _, tmpl := range templatesToCheck {
-		// Try to get the template (this will compile it)
-		_, err := engine.GetTemplate(tmpl)
+		// Try to render the template (this will compile it)
+		_, err := engine.Render(tmpl, map[string]interface{}{})
 		if err != nil {
 			printError(fmt.Sprintf("Template '%s': %v", tmpl, err))
 			errors++

@@ -73,8 +73,8 @@ func Share(key string, value interface{}) {
 	}
 
 	engine := instance.(template.TemplateEngine)
-	if htmlEngine, ok := engine.(*template.HTMLEngine); ok {
-		htmlEngine.Share(key, value)
+	if bladeEngine, ok := engine.(*template.BladeEngine); ok {
+		bladeEngine.Share(key, value)
 	}
 }
 
@@ -86,8 +86,8 @@ func Composer(views []string, callback func(map[string]interface{}) map[string]i
 	}
 
 	engine := instance.(template.TemplateEngine)
-	if htmlEngine, ok := engine.(*template.HTMLEngine); ok {
-		htmlEngine.ComposerFunc(views, callback)
+	if bladeEngine, ok := engine.(*template.BladeEngine); ok {
+		bladeEngine.ComposerFunc(views, callback)
 	}
 }
 
@@ -99,8 +99,8 @@ func Creator(views []string, callback func(map[string]interface{}) map[string]in
 	}
 
 	engine := instance.(template.TemplateEngine)
-	if htmlEngine, ok := engine.(*template.HTMLEngine); ok {
-		htmlEngine.CreatorFunc(views, callback)
+	if bladeEngine, ok := engine.(*template.BladeEngine); ok {
+		bladeEngine.CreatorFunc(views, callback)
 	}
 }
 
@@ -157,7 +157,7 @@ func ShareMany(data map[string]interface{}) {
 	}
 
 	engine := instance.(template.TemplateEngine)
-	if htmlEngine, ok := engine.(*template.HTMLEngine); ok {
-		htmlEngine.ShareMany(data)
+	if bladeEngine, ok := engine.(*template.BladeEngine); ok {
+		bladeEngine.ShareMany(data)
 	}
 }

@@ -1,0 +1,29 @@
+@php
+    $classes = [
+        'alert',
+        'alert-' . ($type ?? 'primary'),
+        $dismissible ?? false ? 'alert-dismissible' : '',
+        $class ?? ''
+    ];
+@endphp
+
+<div class="{{ implode(' ', array_filter($classes)) }}" role="alert">
+    @if($dismissible ?? false)
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    @endif
+    
+    @if($icon ?? false)
+    <i class="bi bi-{{ $icon }} me-2"></i>
+    @endif
+    
+    @if($title ?? false)
+    <h4 class="alert-heading">{{ $title }}</h4>
+    @endif
+    
+    {{ $slot ?? $message ?? '' }}
+    
+    @if($footer ?? false)
+    <hr>
+    <p class="mb-0">{{ $footer }}</p>
+    @endif
+</div> 

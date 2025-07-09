@@ -1,566 +1,344 @@
-{{template "layouts/admin.html" .}}
+@extends("layouts.admin")
 
-{{define "content"}}
-<div class="p-6">
-    <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-3xl font-bold text-gray-900">Edit User</h1>
-                <p class="text-gray-600 mt-2">Update {{.user.Name}}'s information and permissions</p>
+@section("page_actions")
+<div class="btn-group" role="group">
+    <a href="/admin/users" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-2"></i>
+        Back to Users
+    </a>
+    <a href="/admin/users/{{.user.ID}}" class="btn btn-outline-info">
+        <i class="bi bi-eye me-2"></i>
+        View User
+    </a>
+    <button type="button" class="btn btn-outline-danger" onclick="deleteUser()">
+        <i class="bi bi-trash me-2"></i>
+        Delete User
+    </button>
+</div>
+@endsection
+
+@section("admin_content")
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-pencil me-2"></i>
+                    Edit User: {{.user.Name}}
+                </h5>
             </div>
-            <div class="flex items-center space-x-4">
-                <a href="/admin/users/{{.user.ID}}" 
-                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
-                    <i class="fas fa-eye mr-2"></i>
-                    View User
-                </a>
-                <a href="/admin/users" 
-                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
-                    <i class="fas fa-arrow-left mr-2"></i>
-                    Back to Users
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <!-- Edit User Form -->
-    <div class="max-w-4xl">
-            <form method="POST" action="/admin/users/{{.user.ID}}" class="space-y-8">
-        {{csrf_field}}
-        <input type="hidden" name="_method" value="PUT">
-            
-            <!-- Basic Information -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-semibold text-gray-900">Basic Information</h3>
-                    <div class="flex items-center space-x-2">
-                        {{if .user.EmailVerifiedAt}}
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                            <i class="fas fa-check-circle mr-1"></i>
-                            Email Verified
-                        </span>
-                        {{else}}
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                            <i class="fas fa-exclamation-circle mr-1"></i>
-                            Email Pending
-                        </span>
-                        {{end}}
-                        
-                        {{if .user.DeletedAt}}
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                            <i class="fas fa-times-circle mr-1"></i>
-                            Deleted
-                        </span>
-                        {{else}}
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                            <i class="fas fa-check-circle mr-1"></i>
-                            Active
-                        </span>
-                        {{end}}
-                    </div>
-                </div>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                        <label for="name" class="block text-sm font-medium text-gray-700 mb-2">
-                            Full Name <span class="text-red-500">*</span>
-                        </label>
-                        <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <i class="fas fa-user text-gray-400"></i>
-                            </div>
-                            <input type="text" id="name" name="name" required
-                                   class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                                   placeholder="Enter full name"
-                                   value="{{.user.Name}}">
-                        </div>
-                        {{if .errors.name}}
-                        <p class="mt-1 text-sm text-red-600">{{.errors.name}}</p>
-                        {{end}}
-                    </div>
-
-                    <div>
-                        <label for="email" class="block text-sm font-medium text-gray-700 mb-2">
-                            Email Address <span class="text-red-500">*</span>
-                        </label>
-                        <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <i class="fas fa-envelope text-gray-400"></i>
-                            </div>
-                            <input type="email" id="email" name="email" required
-                                   class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                                   placeholder="Enter email address"
-                                   value="{{.user.Email}}">
-                        </div>
-                        {{if .errors.email}}
-                        <p class="mt-1 text-sm text-red-600">{{.errors.email}}</p>
-                        {{end}}
-                    </div>
-
-                    <div class="md:col-span-2">
-                        <label for="avatar" class="block text-sm font-medium text-gray-700 mb-2">
-                            Avatar URL
-                        </label>
-                        <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <i class="fas fa-image text-gray-400"></i>
-                            </div>
-                            <input type="url" id="avatar" name="avatar"
-                                   class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                                   placeholder="Enter avatar URL"
-                                   value="{{.user.Avatar}}">
-                        </div>
-                        <p class="mt-1 text-xs text-gray-500">Optional: URL to user's profile picture</p>
-                    </div>
-                </div>
-
-                <!-- Account Actions -->
-                <div class="mt-6 pt-6 border-t border-gray-200">
-                    <h4 class="text-sm font-medium text-gray-900 mb-4">Account Actions</h4>
-                    <div class="flex flex-wrap gap-3">
-                        {{if not .user.EmailVerifiedAt}}
-                        <button type="button" onclick="verifyEmail('{{.user.ID}}')"
-                                class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 inline-flex items-center">
-                            <i class="fas fa-check mr-2"></i>
-                            Mark Email Verified
-                        </button>
-                        <button type="button" onclick="resendVerification('{{.user.ID}}')"
-                                class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 inline-flex items-center">
-                            <i class="fas fa-envelope mr-2"></i>
-                            Resend Verification
-                        </button>
-                        {{end}}
-                        
-                        <button type="button" onclick="resetPassword('{{.user.ID}}')"
-                                class="bg-yellow-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-yellow-700 inline-flex items-center">
-                            <i class="fas fa-key mr-2"></i>
-                            Reset Password
-                        </button>
-                        
-                        {{if .user.DeletedAt}}
-                        <button type="button" onclick="restoreUser('{{.user.ID}}')"
-                                class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 inline-flex items-center">
-                            <i class="fas fa-undo mr-2"></i>
-                            Restore User
-                        </button>
-                        {{else}}
-                        <button type="button" onclick="deleteUser('{{.user.ID}}', '{{.user.Name}}')"
-                                class="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700 inline-flex items-center">
-                            <i class="fas fa-trash mr-2"></i>
-                            Delete User
-                        </button>
-                        {{end}}
-                    </div>
-                </div>
-            </div>
-
-            <!-- Role Management -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-semibold text-gray-900">Role Management</h3>
-                    <span class="text-sm text-gray-500">{{len .userRoles}} roles assigned</span>
-                </div>
-
-                {{if .roles}}
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {{range .roles}}
-                    {{$isAssigned := false}}
-                    {{range $.userRoles}}
-                        {{if eq .ID $.ID}}
-                            {{$isAssigned = true}}
-                        {{end}}
-                    {{end}}
+            <div class="card-body">
+                <form action="/admin/users/{{.user.ID}}" method="POST" class="needs-validation" novalidate>
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    <input type="hidden" name="_method" value="PUT">
                     
-                    <label class="relative flex items-start p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer {{if $isAssigned}}bg-blue-50 border-blue-200{{end}}">
-                        <div class="flex items-center h-5">
-                            <input type="checkbox" name="roles[]" value="{{.ID}}" {{if $isAssigned}}checked{{end}}
-                                   class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                        </div>
-                        <div class="ml-3 flex-1">
-                            <div class="flex items-center">
-                                <i class="fas fa-shield-alt text-blue-600 mr-2"></i>
-                                <span class="text-sm font-medium text-gray-900">{{.Name}}</span>
+                    <!-- Basic Information -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="name" class="form-label">Full Name *</label>
+                            <input type="text" class="form-control" id="name" name="name" 
+                                   value="{{.old.name | default .user.Name}}" required>
+                            {{if .errors.name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.name}}{{.}}<br>
                             </div>
-                            {{if .Description}}
-                            <p class="text-xs text-gray-600 mt-1">{{.Description}}</p>
                             {{end}}
-                            <p class="text-xs text-gray-500 mt-1">{{.GuardName}} guard • {{len .Permissions}} permissions</p>
                         </div>
-                        {{if $isAssigned}}
-                        <div class="absolute top-2 right-2">
-                            <i class="fas fa-check-circle text-blue-600"></i>
-                        </div>
-                        {{end}}
-                    </label>
-                    {{end}}
-                </div>
-                {{else}}
-                <div class="text-center py-8">
-                    <i class="fas fa-shield-alt text-gray-400 text-3xl mb-3"></i>
-                    <h4 class="text-lg font-medium text-gray-900 mb-2">No Roles Available</h4>
-                    <p class="text-gray-600">Create roles first to assign them to users.</p>
-                    <a href="/admin/roles/create" 
-                       class="inline-flex items-center mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-                        <i class="fas fa-plus mr-2"></i>
-                        Create Role
-                    </a>
-                </div>
-                {{end}}
-            </div>
-
-            <!-- Tenant Management -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-semibold text-gray-900">Tenant Management</h3>
-                    <span class="text-sm text-gray-500">{{len .userTenants}} tenants assigned</span>
-                </div>
-
-                {{if .tenants}}
-                <div class="space-y-4">
-                    {{range .tenants}}
-                    {{$isAssigned := false}}
-                    {{range $.userTenants}}
-                        {{if eq .ID $.ID}}
-                            {{$isAssigned = true}}
-                        {{end}}
-                    {{end}}
-                    
-                    <label class="relative flex items-start p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer {{if $isAssigned}}bg-purple-50 border-purple-200{{end}}">
-                        <div class="flex items-center h-5">
-                            <input type="checkbox" name="tenants[]" value="{{.ID}}" {{if $isAssigned}}checked{{end}}
-                                   class="rounded border-gray-300 text-purple-600 focus:ring-purple-500">
-                        </div>
-                        <div class="ml-3 flex-1">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center">
-                                    <div class="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center mr-3">
-                                        <i class="fas fa-building text-purple-600"></i>
-                                    </div>
-                                    <div>
-                                        <span class="text-sm font-medium text-gray-900">{{.Name}}</span>
-                                        {{if .Domain}}
-                                        <p class="text-xs text-gray-600">{{.Domain}}</p>
-                                        {{end}}
-                                        {{if .Description}}
-                                        <p class="text-xs text-gray-500 mt-1">{{.Description}}</p>
-                                        {{end}}
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    {{if .IsActive}}
-                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                        Active
-                                    </span>
-                                    {{else}}
-                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                        Inactive
-                                    </span>
-                                    {{end}}
-                                </div>
-                            </div>
-                        </div>
-                        {{if $isAssigned}}
-                        <div class="absolute top-2 right-2">
-                            <i class="fas fa-check-circle text-purple-600"></i>
-                        </div>
-                        {{end}}
-                    </label>
-                    {{end}}
-                </div>
-                {{else}}
-                <div class="text-center py-8">
-                    <i class="fas fa-building text-gray-400 text-3xl mb-3"></i>
-                    <h4 class="text-lg font-medium text-gray-900 mb-2">No Tenants Available</h4>
-                    <p class="text-gray-600">Create tenants first to assign users to them.</p>
-                    <a href="/admin/tenants/create" 
-                       class="inline-flex items-center mt-4 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700">
-                        <i class="fas fa-plus mr-2"></i>
-                        Create Tenant
-                    </a>
-                </div>
-                {{end}}
-            </div>
-
-            <!-- User Metadata -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">User Information</h3>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <h4 class="text-sm font-medium text-gray-900 mb-2">Account Details</h4>
-                        <div class="space-y-2">
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">User ID</span>
-                                <span class="text-xs font-mono text-gray-900">{{.user.ID}}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Created</span>
-                                <span class="text-xs text-gray-900">{{.user.CreatedAt.Format "Jan 2, 2006"}}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Updated</span>
-                                <span class="text-xs text-gray-900">{{.user.UpdatedAt.Format "Jan 2, 2006"}}</span>
-                            </div>
-                            {{if .user.EmailVerifiedAt}}
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Email Verified</span>
-                                <span class="text-xs text-gray-900">{{.user.EmailVerifiedAt.Format "Jan 2, 2006"}}</span>
+                        <div class="col-md-6">
+                            <label for="email" class="form-label">Email Address *</label>
+                            <input type="email" class="form-control" id="email" name="email" 
+                                   value="{{.old.email | default .user.Email}}" required>
+                            {{if .errors.email}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.email}}{{.}}<br>{{end}}
                             </div>
                             {{end}}
                         </div>
                     </div>
-
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <h4 class="text-sm font-medium text-gray-900 mb-2">Permissions Summary</h4>
-                        <div class="space-y-2">
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Direct Roles</span>
-                                <span class="text-xs font-semibold text-blue-600">{{len .userRoles}}</span>
+                    
+                    <!-- Password Change -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="password" class="form-label">New Password</label>
+                            <input type="password" class="form-control" id="password" name="password">
+                            <div class="form-text">Leave blank to keep current password</div>
+                            {{if .errors.password}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.password}}{{.}}<br>{{end}}
                             </div>
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Total Permissions</span>
-                                <span class="text-xs font-semibold text-green-600">{{len .userPermissions}}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Tenant Access</span>
-                                <span class="text-xs font-semibold text-purple-600">{{len .userTenants}}</span>
-                            </div>
+                            {{end}}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="password_confirmation" class="form-label">Confirm New Password</label>
+                            <input type="password" class="form-control" id="password_confirmation" 
+                                   name="password_confirmation">
                         </div>
                     </div>
-
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <h4 class="text-sm font-medium text-gray-900 mb-2">Activity Summary</h4>
-                        <div class="space-y-2">
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Last Login</span>
-                                <span class="text-xs text-gray-900">Never</span>
+                    
+                    <!-- Roles -->
+                    <div class="mb-3">
+                        <label class="form-label">Roles</label>
+                        <div class="row">
+                            {{range .roles}}
+                            <div class="col-md-4 mb-2">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" 
+                                           id="role_{{.ID}}" name="roles" value="{{.ID}}"
+                                                                                                      >
+                                    <label class="form-check-label" for="role_{{.ID}}">
+                                        {{.Name}}
+                                        <small class="text-muted d-block">{{.Description}}</small>
+                                    </label>
+                                </div>
                             </div>
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Login Count</span>
-                                <span class="text-xs text-gray-900">0</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-xs text-gray-600">Failed Attempts</span>
-                                <span class="text-xs text-gray-900">0</span>
-                            </div>
+                            {{end}}
                         </div>
                     </div>
-                </div>
-            </div>
-
-            <!-- Submit Actions -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="flex items-center justify-between">
-                    <div class="text-sm text-gray-600">
-                        <i class="fas fa-info-circle mr-1"></i>
-                        Changes will be saved immediately
+                    
+                    <!-- Tenants -->
+                    <div class="mb-3">
+                        <label class="form-label">Tenants</label>
+                        <div class="row">
+                            {{range .tenants}}
+                            <div class="col-md-4 mb-2">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" 
+                                           id="tenant_{{.ID}}" name="tenants" value="{{.ID}}"
+                                           {{if $.user.Tenants}}checked{{end}}>
+                                    <label class="form-check-label" for="tenant_{{.ID}}">
+                                        {{.Name}}
+                                        <small class="text-muted d-block">{{.Domain}}</small>
+                                    </label>
+                                </div>
+                            </div>
+                            {{end}}
+                        </div>
                     </div>
-                    <div class="flex items-center space-x-3">
-                        <a href="/admin/users/{{.user.ID}}" 
-                           class="px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium">
+                    
+                    <!-- Account Status -->
+                    <div class="mb-3">
+                        <label class="form-label">Account Status</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="is_active" 
+                                   name="is_active" value="1" {{if .user.IsActive}}checked{{end}}>
+                            <label class="form-check-label" for="is_active">
+                                Account is active
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="email_verified" 
+                                   name="email_verified" value="1" {{if .user.EmailVerifiedAt}}checked{{end}}>
+                            <label class="form-check-label" for="email_verified">
+                                Email is verified
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <a href="/admin/users" class="btn btn-secondary">
+                            <i class="bi bi-x me-2"></i>
                             Cancel
                         </a>
-                        <button type="submit" 
-                                class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium inline-flex items-center">
-                            <i class="fas fa-save mr-2"></i>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check me-2"></i>
                             Update User
                         </button>
                     </div>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Action Modals -->
-<!-- Delete Confirmation Modal -->
-<div id="delete-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-        <div class="mt-3">
-            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
-                <i class="fas fa-exclamation-triangle text-red-600 text-xl"></i>
-            </div>
-            <h3 class="text-lg font-medium text-gray-900 text-center mb-2">Delete User</h3>
-            <p class="text-sm text-gray-500 text-center mb-6">
-                Are you sure you want to delete <span id="delete-user-name" class="font-medium"></span>? 
-                This action cannot be undone.
-            </p>
-            <div class="flex items-center justify-center space-x-3">
-                <button type="button" onclick="closeDeleteModal()" 
-                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
-                    Cancel
-                </button>
-                <form id="delete-form" method="POST" class="inline">
-                    {{csrf_field}}
-                    <input type="hidden" name="_method" value="DELETE">
-                    <button type="submit" 
-                            class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700">
-                        Delete User
-                    </button>
                 </form>
             </div>
         </div>
     </div>
-</div>
-
-<!-- Reset Password Modal -->
-<div id="reset-password-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-        <div class="mt-3">
-            <h3 class="text-lg font-medium text-gray-900 mb-4">Reset User Password</h3>
-            <form id="reset-password-form" method="POST">
-                {{csrf_field}}
-                <div class="mb-4">
-                    <label class="flex items-center mb-3">
-                        <input type="radio" name="reset_type" value="generate" checked
-                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                        <span class="ml-2 text-sm text-gray-700">Generate random password</span>
-                    </label>
-                    <label class="flex items-center mb-3">
-                        <input type="radio" name="reset_type" value="custom"
-                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                        <span class="ml-2 text-sm text-gray-700">Set custom password</span>
-                    </label>
+    
+    <div class="col-lg-4">
+        <!-- User Info Card -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">User Information</h6>
+            </div>
+            <div class="card-body">
+                <div class="text-center mb-3">
+                    <img src="{{.user.Avatar | default "/images/default-avatar.png"}}" 
+                         class="rounded-circle" width="80" height="80" alt="Avatar">
                 </div>
-                <div id="custom-password-field" class="mb-4 hidden">
-                    <label for="new_password" class="block text-sm font-medium text-gray-700 mb-2">New Password</label>
-                    <input type="password" id="new_password" name="new_password"
-                           class="block w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                           placeholder="Enter new password">
-                </div>
-                <div class="mb-4">
-                    <label class="flex items-center">
-                        <input type="checkbox" name="send_email" value="1" checked
-                               class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                        <span class="ml-2 text-sm text-gray-700">Send password reset email to user</span>
-                    </label>
-                </div>
-                <div class="flex items-center justify-end space-x-3">
-                    <button type="button" onclick="closeResetPasswordModal()" 
-                            class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
-                        Cancel
+                <table class="table table-sm">
+                    <tr>
+                        <td><strong>ID:</strong></td>
+                        <td><code>{{.user.ID}}</code></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Created:</strong></td>
+                        <td>{{.user.CreatedAt | date "2006-01-02 15:04"}}</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Updated:</strong></td>
+                        <td>{{.user.UpdatedAt | date "2006-01-02 15:04"}}</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Last Login:</strong></td>
+                        <td>
+                            {{if .user.LastLoginAt}}
+                            {{.user.LastLoginAt | date "2006-01-02 15:04"}}
+                            {{else}}
+                            <span class="text-muted">Never</span>
+                            {{end}}
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+        
+        <!-- Quick Actions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Quick Actions</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    {{if not .user.EmailVerifiedAt}}
+                    <button type="button" class="btn btn-outline-success btn-sm" onclick="resendVerification()">
+                        <i class="bi bi-envelope me-2"></i>
+                        Resend Verification
                     </button>
-                    <button type="submit" 
-                            class="px-4 py-2 text-sm font-medium text-white bg-yellow-600 rounded-lg hover:bg-yellow-700">
-                        Reset Password
+                    {{end}}
+                    
+                    <button type="button" class="btn btn-outline-warning btn-sm" onclick="resetPassword()">
+                        <i class="bi bi-key me-2"></i>
+                        Send Password Reset
+                    </button>
+                    
+                    <button type="button" class="btn btn-outline-info btn-sm" onclick="impersonateUser()">
+                        <i class="bi bi-person-badge me-2"></i>
+                        Impersonate User
+                    </button>
+                    
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="viewActivity()">
+                        <i class="bi bi-clock-history me-2"></i>
+                        View Activity Log
                     </button>
                 </div>
-            </form>
+            </div>
+        </div>
+        
+        <!-- Current Roles -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Current Roles</h6>
+            </div>
+            <div class="card-body">
+                {{if .user.Roles}}
+                {{range .user.Roles}}
+                <span class="badge bg-primary me-1 mb-1">{{.Name}}</span>
+                {{end}}
+                {{else}}
+                <span class="text-muted">No roles assigned</span>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- Current Tenants -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Current Tenants</h6>
+            </div>
+            <div class="card-body">
+                {{if .user.Tenants}}
+                {{range .user.Tenants}}
+                <span class="badge bg-info me-1 mb-1">{{.Name}}</span>
+                {{end}}
+                {{else}}
+                <span class="text-muted">No tenants assigned</span>
+                {{end}}
+            </div>
         </div>
     </div>
 </div>
 
+<!-- Delete User Form -->
+<form id="delete-form" method="POST" action="/admin/users/{{.user.ID}}" style="display: none;">
+    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    <input type="hidden" name="_method" value="DELETE">
+</form>
+@endsection
+
+@section("scripts")
 <script>
-function deleteUser(userId, userName) {
-    document.getElementById('delete-user-name').textContent = userName;
-    document.getElementById('delete-form').action = '/admin/users/' + userId;
-    document.getElementById('delete-modal').classList.remove('hidden');
-}
-
-function closeDeleteModal() {
-    document.getElementById('delete-modal').classList.add('hidden');
-}
-
-function resetPassword(userId) {
-    document.getElementById('reset-password-form').action = '/admin/users/' + userId + '/password';
-    document.getElementById('reset-password-modal').classList.remove('hidden');
-}
-
-function closeResetPasswordModal() {
-    document.getElementById('reset-password-modal').classList.add('hidden');
-}
-
-function verifyEmail(userId) {
-    if (confirm('Mark this user\'s email as verified?')) {
-        fetch('/admin/users/' + userId + '/verify-email', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        }).then(response => {
-            if (response.ok) {
-                location.reload();
-            } else {
-                alert('Failed to verify email');
+    function deleteUser() {
+        Swal.fire({
+            title: 'Delete User',
+            text: 'Are you sure you want to delete user "{{.user.Name}}"? This action cannot be undone.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, delete user',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                document.getElementById('delete-form').submit();
             }
         });
     }
-}
-
-function resendVerification(userId) {
-    if (confirm('Send verification email to this user?')) {
-        fetch('/admin/users/' + userId + '/resend-verification', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        }).then(response => {
-            if (response.ok) {
-                alert('Verification email sent successfully');
-            } else {
-                alert('Failed to send verification email');
+    
+    function resendVerification() {
+        $.post('/admin/users/{{.user.ID}}/resend-verification', {
+            _token: '{{.csrf_token}}'
+        }).done(function(response) {
+            Swal.fire('Success', 'Verification email sent successfully', 'success');
+        }).fail(function(xhr) {
+            Swal.fire('Error', 'Failed to send verification email', 'error');
+        });
+    }
+    
+    function resetPassword() {
+        Swal.fire({
+            title: 'Send Password Reset',
+            text: 'Send password reset email to {{.user.Email}}?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Send Email',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post('/admin/users/{{.user.ID}}/reset-password', {
+                    _token: '{{.csrf_token}}'
+                }).done(function(response) {
+                    Swal.fire('Success', 'Password reset email sent successfully', 'success');
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to send password reset email', 'error');
+                });
             }
         });
     }
-}
-
-function restoreUser(userId) {
-    if (confirm('Restore this user account?')) {
-        fetch('/admin/users/' + userId + '/restore', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        }).then(response => {
-            if (response.ok) {
-                location.reload();
-            } else {
-                alert('Failed to restore user');
+    
+    function impersonateUser() {
+        Swal.fire({
+            title: 'Impersonate User',
+            text: 'You will be logged in as {{.user.Name}}. Continue?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Impersonate',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                window.location.href = '/admin/users/{{.user.ID}}/impersonate';
             }
         });
     }
-}
-
-// Event listeners
-document.addEventListener('DOMContentLoaded', function() {
-    // Reset password modal radio buttons
-    const resetTypeRadios = document.querySelectorAll('input[name="reset_type"]');
-    const customPasswordField = document.getElementById('custom-password-field');
     
-    resetTypeRadios.forEach(radio => {
-        radio.addEventListener('change', function() {
-            if (this.value === 'custom') {
-                customPasswordField.classList.remove('hidden');
-                document.getElementById('new_password').required = true;
-            } else {
-                customPasswordField.classList.add('hidden');
-                document.getElementById('new_password').required = false;
-            }
-        });
-    });
+    function viewActivity() {
+        window.location.href = '/admin/activity?user_id={{.user.ID}}';
+    }
     
-    // Form change detection
-    const form = document.querySelector('form');
-    const originalData = new FormData(form);
-    let hasChanges = false;
-    
-    form.addEventListener('change', function() {
-        hasChanges = true;
-    });
-    
-    // Warn before leaving if there are unsaved changes
-    window.addEventListener('beforeunload', function(e) {
-        if (hasChanges) {
-            e.preventDefault();
-            e.returnValue = '';
+    // Password validation
+    $('#password, #password_confirmation').on('keyup', function() {
+        var password = $('#password').val();
+        var confirmation = $('#password_confirmation').val();
+        
+        if (password && confirmation && password !== confirmation) {
+            $('#password_confirmation')[0].setCustomValidity('Passwords do not match');
+        } else {
+            $('#password_confirmation')[0].setCustomValidity('');
         }
     });
-    
-    // Reset change detection on form submit
-    form.addEventListener('submit', function() {
-        hasChanges = false;
-    });
-});
 </script>
-{{end}} 
+@endsection

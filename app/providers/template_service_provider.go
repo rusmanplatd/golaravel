@@ -22,19 +22,16 @@ func NewTemplateServiceProvider() *TemplateServiceProvider {
 
 // Register registers template-related services
 func (p *TemplateServiceProvider) Register(app *framework.Application) error {
-	// Register template engine
+	// Register Blade template engine as the primary and only template engine
 	app.GetContainer().Singleton("template.engine", func() interface{} {
 		log := app.GetContainer().MustMake("logger").(logger.Logger)
 		viewsPath := filepath.Join("resources", "views")
 		debug := app.IsDebug()
 
-		engine := template.NewHTMLEngine(viewsPath, log, debug)
+		engine := template.NewBladeEngine(viewsPath, log, debug)
 
 		// Add basic template functions that don't require app dependencies
 		p.addBasicTemplateFunctions(engine)
-
-		// Set global engine
-		template.SetGlobalHTMLEngine(engine)
 
 		return engine
 	})
@@ -44,8 +41,8 @@ func (p *TemplateServiceProvider) Register(app *framework.Application) error {
 
 // Boot initializes template services
 func (p *TemplateServiceProvider) Boot(app *framework.Application) error {
-	// Get template engine
-	engine := app.GetContainer().MustMake("template.engine").(*template.HTMLEngine)
+	// Get Blade template engine
+	engine := app.GetContainer().MustMake("template.engine").(*template.BladeEngine)
 
 	// Add app-dependent template functions
 	p.addAppTemplateFunctions(app, engine)
@@ -58,9 +55,12 @@ func (p *TemplateServiceProvider) Boot(app *framework.Application) error {
 		log.Warn("Failed to load templates", logger.ErrorField(err))
 	}
 
+	// Set global Blade engine
+	template.SetGlobalBladeEngine(engine)
+
 	// Integrate with router
 	router := app.GetRouter()
-	htmlRenderer := template.NewHTMLRender(engine)
+	htmlRenderer := template.NewBladeRender(engine)
 	router.SetHTMLTemplate(htmlRenderer)
 
 	return nil

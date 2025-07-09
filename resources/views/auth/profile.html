@@ -1,174 +1,427 @@
-{{template "layouts.base" .}}
+@extends("layouts.base")
 
-{{define "content"}}
-<div class="max-w-4xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-    <!-- Header -->
-    <div class="mb-8">
-        <h1 class="text-3xl font-bold text-gray-900">Profile Settings</h1>
-        <p class="text-gray-600 mt-2">Manage your account information and preferences</p>
-    </div>
+@section("head")
+<style>
+    .profile-container {
+        max-width: 800px;
+        margin: 0 auto;
+    }
+    
+    .profile-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 2rem;
+        border-radius: 15px;
+        margin-bottom: 2rem;
+        text-align: center;
+    }
+    
+    .profile-avatar {
+        width: 100px;
+        height: 100px;
+        border-radius: 50%;
+        border: 4px solid white;
+        margin-bottom: 1rem;
+        object-fit: cover;
+    }
+    
+    .profile-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        padding: 2rem;
+        margin-bottom: 2rem;
+    }
+    
+    .profile-card h5 {
+        color: #333;
+        margin-bottom: 1.5rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 2px solid #f8f9fa;
+    }
+    
+    .form-floating {
+        margin-bottom: 1rem;
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border: none;
+        padding: 0.75rem 2rem;
+        border-radius: 25px;
+        font-weight: 500;
+        transition: all 0.3s ease;
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+    }
+    
+    .btn-outline-danger {
+        border-radius: 25px;
+        padding: 0.75rem 2rem;
+        font-weight: 500;
+    }
+    
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+        margin-bottom: 2rem;
+    }
+    
+    .stat-item {
+        background: white;
+        padding: 1.5rem;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        text-align: center;
+    }
+    
+    .stat-item i {
+        font-size: 2rem;
+        color: #667eea;
+        margin-bottom: 0.5rem;
+    }
+    
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 0.25rem;
+    }
+    
+    .stat-label {
+        color: #666;
+        font-size: 0.9rem;
+    }
+    
+    .activity-item {
+        display: flex;
+        align-items: center;
+        padding: 1rem;
+        border-bottom: 1px solid #f8f9fa;
+    }
+    
+    .activity-item:last-child {
+        border-bottom: none;
+    }
+    
+    .activity-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: #f8f9fa;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 1rem;
+        color: #667eea;
+    }
+    
+    .activity-content {
+        flex: 1;
+    }
+    
+    .activity-time {
+        color: #666;
+        font-size: 0.875rem;
+    }
+</style>
+@endsection
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <!-- Profile Card -->
-        <div class="lg:col-span-1">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="text-center">
-                    <div class="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mx-auto mb-4 flex items-center justify-center">
-                        <span class="text-white font-bold text-2xl">{{substr .profile.Name 0 1}}</span>
-                    </div>
-                    <h3 class="text-xl font-semibold text-gray-900">{{.profile.Name}}</h3>
-                    <p class="text-gray-600">{{.profile.Email}}</p>
-                    <div class="mt-4 flex flex-wrap gap-2 justify-center">
-                        {{range .profile.Roles}}
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                            {{.Name}}
-                        </span>
-                        {{end}}
-                    </div>
-                </div>
-                
-                <div class="mt-6 pt-6 border-t border-gray-200">
-                    <dl class="space-y-3">
-                        <div>
-                            <dt class="text-sm font-medium text-gray-500">Member since</dt>
-                            <dd class="text-sm text-gray-900">{{.profile.CreatedAt.Format "January 2, 2006"}}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-sm font-medium text-gray-500">Last updated</dt>
-                            <dd class="text-sm text-gray-900">{{.profile.UpdatedAt.Format "January 2, 2006"}}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-sm font-medium text-gray-500">Email verified</dt>
-                            <dd class="text-sm">
-                                {{if .profile.EmailVerifiedAt}}
-                                <span class="inline-flex items-center text-green-700">
-                                    <i class="fas fa-check-circle mr-1"></i>
-                                    Verified
-                                </span>
-                                {{else}}
-                                <span class="inline-flex items-center text-red-700">
-                                    <i class="fas fa-exclamation-circle mr-1"></i>
-                                    Not verified
-                                </span>
-                                {{end}}
-                            </dd>
-                        </div>
-                    </dl>
-                </div>
+@section("content")
+<div class="container">
+    <div class="profile-container">
+        <!-- Profile Header -->
+        <div class="profile-header">
+            <img src="{{.profile.Avatar | default "/images/default-avatar.png"}}" 
+                 alt="Profile Avatar" 
+                 class="profile-avatar">
+            <h2>{{.profile.Name}}</h2>
+            <p class="mb-0">{{.profile.Email}}</p>
+            <small class="opacity-75">Member since {{.profile.CreatedAt | date "January 2, 2006"}}</small>
+        </div>
+        
+        <!-- Profile Stats -->
+        <div class="stats-grid">
+            <div class="stat-item">
+                <i class="bi bi-calendar-check"></i>
+                <div class="stat-value">{{.profile.LoginCount | default 0}}</div>
+                <div class="stat-label">Total Logins</div>
+            </div>
+            <div class="stat-item">
+                <i class="bi bi-clock-history"></i>
+                                        <div class="stat-value">{{.profile.LastLoginAt.Format "2006-01-02 15:04:05"}}</div>
+                <div class="stat-label">Last Login</div>
+            </div>
+            <div class="stat-item">
+                <i class="bi bi-shield-check"></i>
+                <div class="stat-value">{{if .profile.EmailVerifiedAt}}Yes{{else}}No</div>
+                <div class="stat-label">Email Verified</div>
+            </div>
+            <div class="stat-item">
+                <i class="bi bi-people"></i>
+                <div class="stat-value">{{len .profile.Roles}}</div>
+                <div class="stat-label">Roles</div>
             </div>
         </div>
-
-        <!-- Profile Form -->
-        <div class="lg:col-span-2">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Personal Information</h3>
+        
+        <!-- Profile Information -->
+        <div class="profile-card">
+            <h5><i class="bi bi-person me-2"></i>Profile Information</h5>
+            <form action="/auth/profile" method="POST" class="needs-validation" novalidate>
+                <input type="hidden" name="_token" value="{{.csrf_token}}">
+                <input type="hidden" name="_method" value="PUT">
                 
-                <form method="POST" action="/auth/profile" class="space-y-6">
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label for="name" class="block text-sm font-medium text-gray-700 mb-2">
-                                Full Name
-                            </label>
-                            <input type="text" id="name" name="name" required
-                                   class="block w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                                   value="{{.profile.Name}}">
-                        </div>
-
-                        <div>
-                            <label for="email" class="block text-sm font-medium text-gray-700 mb-2">
-                                Email Address
-                            </label>
-                            <input type="email" id="email" name="email" required
-                                   class="block w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                                   value="{{.profile.Email}}">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="text" 
+                                   class="form-control" 
+                                   id="name" 
+                                   name="name" 
+                                   placeholder="Full Name" 
+                                   value="{{.profile.Name}}"
+                                   required>
+                            <label for="name">Full Name</label>
+                            {{if .errors.name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.name}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
                         </div>
                     </div>
-
-                    <div>
-                        <label for="phone" class="block text-sm font-medium text-gray-700 mb-2">
-                            Phone Number
-                        </label>
-                        <input type="tel" id="phone" name="phone"
-                               class="block w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                               value="{{.profile.Phone}}"
-                               placeholder="Enter your phone number">
-                    </div>
-
-                    <div>
-                        <label for="bio" class="block text-sm font-medium text-gray-700 mb-2">
-                            Bio
-                        </label>
-                        <textarea id="bio" name="bio" rows="4"
-                                  class="block w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                                  placeholder="Tell us about yourself">{{.profile.Bio}}</textarea>
-                    </div>
-
-                    <div class="flex justify-end space-x-4">
-                        <button type="button" 
-                                class="px-6 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                            Cancel
-                        </button>
-                        <button type="submit" 
-                                class="btn-primary px-6 py-2 text-white rounded-lg text-sm font-medium">
-                            <i class="fas fa-save mr-2"></i>
-                            Save Changes
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            <!-- Email Verification -->
-            {{if not .profile.EmailVerifiedAt}}
-            <div class="mt-6 bg-yellow-50 border border-yellow-200 rounded-xl p-6">
-                <div class="flex items-start">
-                    <div class="flex-shrink-0">
-                        <i class="fas fa-exclamation-triangle text-yellow-600"></i>
-                    </div>
-                    <div class="ml-3 flex-1">
-                        <h4 class="text-sm font-medium text-yellow-800">Email Verification Required</h4>
-                        <p class="mt-1 text-sm text-yellow-700">
-                            Please verify your email address to access all features.
-                        </p>
-                        <div class="mt-4">
-                            <form method="POST" action="/auth/resend-verification" class="inline">
-                                <input type="hidden" name="email" value="{{.profile.Email}}">
-                                <button type="submit" 
-                                        class="text-sm font-medium text-yellow-800 hover:text-yellow-900 underline">
-                                    Resend verification email
-                                </button>
-                            </form>
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="email" 
+                                   class="form-control" 
+                                   id="email" 
+                                   name="email" 
+                                   placeholder="Email" 
+                                   value="{{.profile.Email}}"
+                                   required>
+                            <label for="email">Email Address</label>
+                            {{if .errors.email}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.email}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
                         </div>
                     </div>
                 </div>
-            </div>
-            {{end}}
-
-            <!-- Quick Actions -->
-            <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <a href="/auth/change-password" 
-                   class="flex items-center justify-center px-4 py-3 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                    <i class="fas fa-key mr-2"></i>
+                
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="text" 
+                                   class="form-control" 
+                                   id="phone" 
+                                   name="phone" 
+                                   placeholder="Phone Number" 
+                                   value="{{.profile.Phone}}">
+                            <label for="phone">Phone Number</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="text" 
+                                   class="form-control" 
+                                   id="timezone" 
+                                   name="timezone" 
+                                   placeholder="Timezone" 
+                                   value="{{.profile.Timezone | default "UTC"}}">
+                            <label for="timezone">Timezone</label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-floating">
+                    <textarea class="form-control" 
+                              id="bio" 
+                              name="bio" 
+                              placeholder="Bio" 
+                              style="height: 100px">{{.profile.Bio}}</textarea>
+                    <label for="bio">Bio</label>
+                </div>
+                
+                <div class="d-flex justify-content-between">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-save me-2"></i>
+                        Update Profile
+                    </button>
+                    <a href="/dashboard" class="btn btn-outline-secondary">
+                        <i class="bi bi-arrow-left me-2"></i>
+                        Back to Dashboard
+                    </a>
+                </div>
+            </form>
+        </div>
+        
+        <!-- Change Password -->
+        <div class="profile-card">
+            <h5><i class="bi bi-shield-lock me-2"></i>Change Password</h5>
+            <form action="/auth/change-password" method="POST" class="needs-validation" novalidate>
+                <input type="hidden" name="_token" value="{{.csrf_token}}">
+                
+                <div class="form-floating">
+                    <input type="password" 
+                           class="form-control" 
+                           id="current_password" 
+                           name="current_password" 
+                           placeholder="Current Password" 
+                           required>
+                    <label for="current_password">Current Password</label>
+                    {{if .errors.current_password}}
+                    <div class="invalid-feedback d-block">
+                        {{range .errors.current_password}}{{.}}<br>{{end}}
+                    </div>
+                    {{end}}
+                </div>
+                
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="password" 
+                                   class="form-control" 
+                                   id="new_password" 
+                                   name="new_password" 
+                                   placeholder="New Password" 
+                                   required>
+                            <label for="new_password">New Password</label>
+                            {{if .errors.new_password}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.new_password}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="password" 
+                                   class="form-control" 
+                                   id="new_password_confirmation" 
+                                   name="new_password_confirmation" 
+                                   placeholder="Confirm New Password" 
+                                   required>
+                            <label for="new_password_confirmation">Confirm New Password</label>
+                        </div>
+                    </div>
+                </div>
+                
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-shield-check me-2"></i>
                     Change Password
-                </a>
-                <button onclick="confirmLogout()" 
-                        class="flex items-center justify-center px-4 py-3 border border-red-300 rounded-lg text-sm font-medium text-red-700 bg-white hover:bg-red-50 transition-colors">
-                    <i class="fas fa-sign-out-alt mr-2"></i>
-                    Logout
                 </button>
+            </form>
+        </div>
+        
+        <!-- Recent Activity -->
+        <div class="profile-card">
+            <h5><i class="bi bi-activity me-2"></i>Recent Activity</h5>
+            <div class="activity-list">
+                {{if .activity}}
+                {{range .activity}}
+                <div class="activity-item">
+                    <div class="activity-icon">
+                        <i class="bi bi-{{.Icon | default "activity"}}"></i>
+                    </div>
+                    <div class="activity-content">
+                        <div>{{.Description}}</div>
+                                                    <div class="activity-time">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</div>
+                    </div>
+                </div>
+                {{end}}
+                {{else}}
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-info-circle me-2"></i>
+                    No recent activity
+                </div>
+                {{end}}
             </div>
+        </div>
+        
+        <!-- Danger Zone -->
+        <div class="profile-card">
+            <h5 class="text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Danger Zone</h5>
+            <p class="text-muted">Once you delete your account, there is no going back. Please be certain.</p>
+            <button type="button" class="btn btn-outline-danger" onclick="confirmDeleteAccount()">
+                <i class="bi bi-trash me-2"></i>
+                Delete Account
+            </button>
         </div>
     </div>
 </div>
 
+<!-- Delete Account Modal -->
+<div class="modal fade" id="deleteAccountModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title text-danger">Delete Account</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete your account? This action cannot be undone.</p>
+                <p class="text-muted">All your data will be permanently deleted.</p>
+                <form id="deleteAccountForm" action="/auth/delete-account" method="POST">
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    <div class="form-floating">
+                        <input type="password" 
+                               class="form-control" 
+                               id="delete_password" 
+                               name="password" 
+                               placeholder="Password" 
+                               required>
+                        <label for="delete_password">Confirm with your password</label>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" onclick="deleteAccount()">Delete Account</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@section("scripts")
 <script>
-function confirmLogout() {
-    if (confirm('Are you sure you want to logout?')) {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = '/auth/logout';
-        document.body.appendChild(form);
-        form.submit();
+    function confirmDeleteAccount() {
+        $('#deleteAccountModal').modal('show');
     }
-}
+    
+    function deleteAccount() {
+        $('#deleteAccountForm').submit();
+    }
+    
+    $(document).ready(function() {
+        // Form validation
+        $('.needs-validation').on('submit', function(e) {
+            var form = this;
+            if (!form.checkValidity()) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            $(form).addClass('was-validated');
+        });
+        
+        // Password confirmation validation
+        $('#new_password_confirmation').on('input', function() {
+            var password = $('#new_password').val();
+            var confirmation = $(this).val();
+            
+            if (confirmation && password !== confirmation) {
+                $(this).addClass('is-invalid');
+                $(this).siblings('.invalid-feedback').remove();
+                $(this).after('<div class="invalid-feedback d-block">Passwords do not match</div>');
+            } else {
+                $(this).removeClass('is-invalid');
+                $(this).siblings('.invalid-feedback').remove();
+            }
+        });
+    });
 </script>
-{{end}} 
+@endsection

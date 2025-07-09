@@ -18,6 +18,22 @@ func AuthRoutes(router *gin.Engine,
 	// Initialize controller
 	authController := web.NewAuthController(authService, userService)
 
+	// DEBUG: Add simple test route without middleware
+	router.GET("/debug-auth", func(ctx *gin.Context) {
+		ctx.JSON(200, gin.H{"message": "Auth route without middleware works"})
+	})
+
+	// DEBUG: Add simple auth login route without middleware
+	router.GET("/debug-auth-login", func(ctx *gin.Context) {
+		ctx.JSON(200, gin.H{"message": "Auth controller method works", "route": "debug-auth-login"})
+	})
+
+	// DEBUG: Test actual controller method without template rendering
+	router.GET("/debug-auth-controller", func(ctx *gin.Context) {
+		// Test if we can call the controller method
+		ctx.JSON(200, gin.H{"message": "Testing controller access", "auth": authController != nil})
+	})
+
 	// Configure web session middleware
 	sessionConfig := &middleware.WebSessionConfig{
 		Name:      "golaravel_web_session",
@@ -131,9 +147,10 @@ func AuthRoutes(router *gin.Engine,
 
 	// Debug route to test template rendering
 	router.GET("/test-template", func(ctx *gin.Context) {
-		ctx.HTML(200, "auth.login", gin.H{
-			"title":      "Test Template",
-			"csrf_token": "test-token",
+		ctx.HTML(200, "simple-test", gin.H{
+			"title":       "Template Inheritance Test",
+			"appName":     "GoLaravel",
+			"currentTime": "2025-07-09 21:04:00",
 		})
 	})
 

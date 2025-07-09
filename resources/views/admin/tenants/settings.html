@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tenant Settings - GoLaravel Admin</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <nav class="col-md-2 d-none d-md-block bg-light sidebar">
+                <div class="sidebar-sticky">
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/dashboard">
+                                <i class="fas fa-tachometer-alt me-2"></i>
+                                Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/users">
+                                <i class="fas fa-users me-2"></i>
+                                Users
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/roles">
+                                <i class="fas fa-user-tag me-2"></i>
+                                Roles
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/permissions">
+                                <i class="fas fa-key me-2"></i>
+                                Permissions
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" href="/admin/tenants">
+                                <i class="fas fa-building me-2"></i>
+                                Tenants
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <!-- Main content -->
+            <main class="col-md-10 ms-sm-auto px-4">
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">
+                        <i class="fas fa-cog me-2"></i>
+                        {{ .tenant.Name }} Settings
+                    </h1>
+                    <div class="btn-toolbar mb-2 mb-md-0">
+                        <a href="/admin/tenants/{{ .tenant.ID }}" class="btn btn-sm btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>
+                            Back to Tenant
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Flash Messages -->
+                {{ if .flash_success }}
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <i class="fas fa-check-circle me-2"></i>
+                    {{ .flash_success }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {{ end }}
+
+                {{ if .flash_error }}
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="fas fa-exclamation-circle me-2"></i>
+                    {{ .flash_error }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {{ end }}
+
+                <div class="row">
+                    <div class="col-md-8">
+                        <!-- General Settings -->
+                        <div class="card mb-4">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-cogs me-2"></i>
+                                    General Settings
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <form id="generalSettingsForm" method="POST" action="/admin/tenants/{{ .tenant.ID }}/settings">
+                                    <input type="hidden" name="_token" value="{{ .csrf_token }}">
+                                    <input type="hidden" name="section" value="general">
+
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="mb-3">
+                                                <label for="max_users" class="form-label">
+                                                    <i class="fas fa-users me-1"></i>
+                                                    Maximum Users
+                                                </label>
+                                                <input type="number" class="form-control" id="max_users" name="max_users" 
+                                                       value="{{ .tenant.Settings.MaxUsers }}" min="1" placeholder="Unlimited">
+                                                <div class="form-text">Leave empty for unlimited users</div>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <div class="mb-3">
+                                                <label for="storage_limit" class="form-label">
+                                                    <i class="fas fa-hdd me-1"></i>
+                                                    Storage Limit (GB)
+                                                </label>
+                                                <input type="number" class="form-control" id="storage_limit" name="storage_limit" 
+                                                       value="{{ .tenant.Settings.StorageLimit }}" min="1" placeholder="Unlimited">
+                                                <div class="form-text">Leave empty for unlimited storage</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" id="allow_registration" 
+                                                       name="allow_registration" {{ if .tenant.Settings.AllowRegistration }}checked{{ end }}>
+                                                <label class="form-check-label" for="allow_registration">
+                                                    Allow User Registration
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" id="require_email_verification" 
+                                                       name="require_email_verification" {{ if .tenant.Settings.RequireEmailVerification }}checked{{ end }}>
+                                                <label class="form-check-label" for="require_email_verification">
+                                                    Require Email Verification
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex justify-content-end">
+                                        <button type="submit" class="btn btn-primary">
+                                            <i class="fas fa-save me-1"></i>
+                                            Save General Settings
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- Security Settings -->
+                        <div class="card mb-4">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-shield-alt me-2"></i>
+                                    Security Settings
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <form id="securitySettingsForm" method="POST" action="/admin/tenants/{{ .tenant.ID }}/settings">
+                                    <input type="hidden" name="_token" value="{{ .csrf_token }}">
+                                    <input type="hidden" name="section" value="security">
+
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" id="enable_2fa" 
+                                                       name="enable_2fa" {{ if .tenant.Settings.Enable2FA }}checked{{ end }}>
+                                                <label class="form-check-label" for="enable_2fa">
+                                                    Enable Two-Factor Authentication
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" id="force_password_change" 
+                                                       name="force_password_change" {{ if .tenant.Settings.ForcePasswordChange }}checked{{ end }}>
+                                                <label class="form-check-label" for="force_password_change">
+                                                    Force Password Change on Login
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="mb-3">
+                                                <label for="session_timeout" class="form-label">
+                                                    <i class="fas fa-clock me-1"></i>
+                                                    Session Timeout (minutes)
+                                                </label>
+                                                <input type="number" class="form-control" id="session_timeout" name="session_timeout" 
+                                                       value="{{ .tenant.Settings.SessionTimeout }}" min="5" max="1440">
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <div class="mb-3">
+                                                <label for="max_login_attempts" class="form-label">
+                                                    <i class="fas fa-exclamation-triangle me-1"></i>
+                                                    Max Login Attempts
+                                                </label>
+                                                <input type="number" class="form-control" id="max_login_attempts" name="max_login_attempts" 
+                                                       value="{{ .tenant.Settings.MaxLoginAttempts }}" min="1" max="10">
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex justify-content-end">
+                                        <button type="submit" class="btn btn-primary">
+                                            <i class="fas fa-save me-1"></i>
+                                            Save Security Settings
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- Notification Settings -->
+                        <div class="card mb-4">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-bell me-2"></i>
+                                    Notification Settings
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <form id="notificationSettingsForm" method="POST" action="/admin/tenants/{{ .tenant.ID }}/settings">
+                                    <input type="hidden" name="_token" value="{{ .csrf_token }}">
+                                    <input type="hidden" name="section" value="notifications">
+
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" id="email_notifications" 
+                                                       name="email_notifications" {{ if .tenant.Settings.EmailNotifications }}checked{{ end }}>
+                                                <label class="form-check-label" for="email_notifications">
+                                                    Email Notifications
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" id="push_notifications" 
+                                                       name="push_notifications" {{ if .tenant.Settings.PushNotifications }}checked{{ end }}>
+                                                <label class="form-check-label" for="push_notifications">
+                                                    Push Notifications
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="notification_email" class="form-label">
+                                            <i class="fas fa-envelope me-1"></i>
+                                            Notification Email
+                                        </label>
+                                        <input type="email" class="form-control" id="notification_email" name="notification_email" 
+                                               value="{{ .tenant.Settings.NotificationEmail }}" placeholder="admin@example.com">
+                                        <div class="form-text">Email address for system notifications</div>
+                                    </div>
+
+                                    <div class="d-flex justify-content-end">
+                                        <button type="submit" class="btn btn-primary">
+                                            <i class="fas fa-save me-1"></i>
+                                            Save Notification Settings
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <!-- Tenant Information -->
+                        <div class="card mb-4">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-building me-2"></i>
+                                    Tenant Information
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <p><strong>Name:</strong> {{ .tenant.Name }}</p>
+                                <p><strong>Slug:</strong> {{ .tenant.Slug }}</p>
+                                <p><strong>Domain:</strong> {{ .tenant.Domain }}</p>
+                                <p><strong>Status:</strong> 
+                                    {{ if .tenant.IsActive }}
+                                        <span class="badge bg-success">Active</span>
+                                    {{ else }}
+                                        <span class="badge bg-danger">Inactive</span>
+                                    {{ end }}
+                                </p>
+                                <p><strong>Created:</strong> {{ .tenant.CreatedAt.Format "2006-01-02" }}</p>
+                                <p><strong>Users:</strong> {{ .tenant.UserCount }}</p>
+                            </div>
+                        </div>
+
+                        <!-- Quick Actions -->
+                        <div class="card mb-4">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-bolt me-2"></i>
+                                    Quick Actions
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="d-grid gap-2">
+                                    <button class="btn btn-outline-primary" onclick="resetSettings()">
+                                        <i class="fas fa-undo me-1"></i>
+                                        Reset to Defaults
+                                    </button>
+                                    <button class="btn btn-outline-info" onclick="exportSettings()">
+                                        <i class="fas fa-download me-1"></i>
+                                        Export Settings
+                                    </button>
+                                    <button class="btn btn-outline-warning" onclick="importSettings()">
+                                        <i class="fas fa-upload me-1"></i>
+                                        Import Settings
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Usage Statistics -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-chart-pie me-2"></i>
+                                    Usage Statistics
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between">
+                                        <span>Users</span>
+                                        <span>{{ .stats.current_users }} / {{ if .tenant.Settings.MaxUsers }}{{ .tenant.Settings.MaxUsers }}{{ else }}∞{{ end }}</span>
+                                    </div>
+                                    <div class="progress">
+                                        <div class="progress-bar" role="progressbar" style="width: {{ .stats.users_percentage }}%"></div>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between">
+                                        <span>Storage</span>
+                                        <span>{{ .stats.storage_used }}GB / {{ if .tenant.Settings.StorageLimit }}{{ .tenant.Settings.StorageLimit }}GB{{ else }}∞{{ end }}</span>
+                                    </div>
+                                    <div class="progress">
+                                        <div class="progress-bar" role="progressbar" style="width: {{ .stats.storage_percentage }}%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        $(document).ready(function() {
+            // Form submission handlers
+            $('form').on('submit', function(e) {
+                e.preventDefault();
+                
+                const form = $(this);
+                const submitBtn = form.find('button[type="submit"]');
+                const originalText = submitBtn.html();
+                
+                submitBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Saving...');
+                
+                // Submit form
+                this.submit();
+            });
+        });
+
+        function resetSettings() {
+            Swal.fire({
+                title: 'Reset Settings?',
+                text: "This will reset all tenant settings to their default values!",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#3085d6',
+                cancelButtonColor: '#d33',
+                confirmButtonText: 'Yes, reset them!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch(`/admin/tenants/{{ .tenant.ID }}/settings/reset`, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-Token': '{{ .csrf_token }}'
+                        }
+                    })
+                    .then(response => {
+                        if (response.ok) {
+                            Swal.fire('Reset!', 'Settings have been reset to defaults.', 'success');
+                            location.reload();
+                        } else {
+                            Swal.fire('Error!', 'Failed to reset settings.', 'error');
+                        }
+                    });
+                }
+            });
+        }
+
+        function exportSettings() {
+            window.location.href = `/admin/tenants/{{ .tenant.ID }}/settings/export`;
+        }
+
+        function importSettings() {
+            Swal.fire({
+                title: 'Import Settings',
+                html: '<input type="file" id="settingsFile" accept=".json" class="form-control">',
+                showCancelButton: true,
+                confirmButtonText: 'Import',
+                preConfirm: () => {
+                    const file = document.getElementById('settingsFile').files[0];
+                    if (!file) {
+                        Swal.showValidationMessage('Please select a file');
+                        return false;
+                    }
+                    
+                    const formData = new FormData();
+                    formData.append('settings_file', file);
+                    formData.append('_token', '{{ .csrf_token }}');
+                    
+                    return fetch(`/admin/tenants/{{ .tenant.ID }}/settings/import`, {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('Failed to import settings');
+                        }
+                        return response.json();
+                    })
+                    .catch(error => {
+                        Swal.showValidationMessage(`Import failed: ${error}`);
+                    });
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Swal.fire('Imported!', 'Settings have been imported successfully.', 'success');
+                    location.reload();
+                }
+            });
+        }
+    </script>
+</body>
+</html> 

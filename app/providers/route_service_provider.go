@@ -12,6 +12,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
 	"github.com/rusman-plat-d/golaravel/internal/storage"
 	"github.com/rusman-plat-d/golaravel/routes/api"
+	"github.com/rusman-plat-d/golaravel/routes/web"
 )
 
 // RouteServiceProvider handles route registration
@@ -90,6 +91,16 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 		app.GetLogger().Error("Failed to get database service", logger.ErrorField(err))
 		return err
 	}
+
+	// Register web routes
+	app.GetLogger().Info("Registering web authentication routes...")
+	web.AuthRoutes(ginEngine, authService, userService, oauthService)
+
+	app.GetLogger().Info("Registering web admin routes...")
+	web.AdminRoutes(ginEngine, userService, rolePermissionService, tenantService, oauthService)
+
+	app.GetLogger().Info("Registering web CSRF routes...")
+	web.CSRFRoutes(ginEngine)
 
 	// Register API routes
 	app.GetLogger().Info("Registering API v1 routes...")

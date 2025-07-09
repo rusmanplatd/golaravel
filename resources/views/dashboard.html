@@ -1,241 +1,425 @@
-{{template "layouts/base.html" .}}
+@extends("layouts.base")
 
-{{define "content"}}
-<div class="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-    <!-- Welcome Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-3xl font-bold text-gray-900">
-                    Welcome back, {{.user.Name}}!
-                </h1>
-                <p class="text-gray-600 mt-2">Here's what's happening with your account today.</p>
+@section("head")
+<style>
+    .dashboard-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 2rem;
+        border-radius: 15px;
+        margin-bottom: 2rem;
+    }
+    
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 1.5rem;
+        margin-bottom: 2rem;
+    }
+    
+    .stat-card {
+        background: white;
+        padding: 2rem;
+        border-radius: 15px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        transition: transform 0.3s ease;
+    }
+    
+    .stat-card:hover {
+        transform: translateY(-5px);
+    }
+    
+    .stat-card.primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+    
+    .stat-card.success {
+        background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        color: white;
+    }
+    
+    .stat-card.warning {
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        color: white;
+    }
+    
+    .stat-card.info {
+        background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+        color: white;
+    }
+    
+    .stat-icon {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+        opacity: 0.8;
+    }
+    
+    .stat-value {
+        font-size: 2.5rem;
+        font-weight: 700;
+        margin-bottom: 0.5rem;
+    }
+    
+    .stat-label {
+        font-size: 1.1rem;
+        opacity: 0.9;
+    }
+    
+    .dashboard-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        padding: 2rem;
+        margin-bottom: 2rem;
+    }
+    
+    .dashboard-card h5 {
+        color: #333;
+        margin-bottom: 1.5rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 2px solid #f8f9fa;
+    }
+    
+    .quick-actions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+    }
+    
+    .quick-action {
+        background: #f8f9fa;
+        padding: 1.5rem;
+        border-radius: 10px;
+        text-align: center;
+        text-decoration: none;
+        color: #333;
+        transition: all 0.3s ease;
+    }
+    
+    .quick-action:hover {
+        background: #e9ecef;
+        color: #007bff;
+        transform: translateY(-2px);
+    }
+    
+    .quick-action i {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+        color: #667eea;
+    }
+    
+    .recent-activity {
+        max-height: 400px;
+        overflow-y: auto;
+    }
+    
+    .activity-item {
+        display: flex;
+        align-items: center;
+        padding: 1rem;
+        border-bottom: 1px solid #f8f9fa;
+    }
+    
+    .activity-item:last-child {
+        border-bottom: none;
+    }
+    
+    .activity-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: #f8f9fa;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 1rem;
+        color: #667eea;
+    }
+    
+    .activity-content {
+        flex: 1;
+    }
+    
+    .activity-time {
+        color: #666;
+        font-size: 0.875rem;
+    }
+    
+    .notification-item {
+        background: #f8f9fa;
+        padding: 1rem;
+        border-radius: 8px;
+        margin-bottom: 0.5rem;
+        border-left: 4px solid #667eea;
+    }
+    
+    .notification-item.warning {
+        border-left-color: #ffc107;
+    }
+    
+    .notification-item.danger {
+        border-left-color: #dc3545;
+    }
+    
+    .notification-item.success {
+        border-left-color: #28a745;
+    }
+    
+    .chart-container {
+        position: relative;
+        height: 300px;
+        margin-bottom: 1rem;
+    }
+</style>
+
+
+@section("content")
+<div class="container">
+    <!-- Dashboard Header -->
+    <div class="dashboard-header">
+        <div class="row align-items-center">
+            <div class="col-md-8">
+                <h1 class="mb-2">Welcome back, {{.user.Name}}!</h1>
+                <p class="mb-0 opacity-75">Here's what's happening with your account today.</p>
             </div>
-            <div class="flex items-center space-x-4">
-                {{if .user.HasRole "admin"}}
-                <a href="/admin" 
-                   class="btn-primary text-white px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center">
-                    <i class="fas fa-cog mr-2"></i>
-                    Admin Panel
-                </a>
-                {{end}}
-                <a href="/auth/profile" 
-                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
-                    <i class="fas fa-user mr-2"></i>
-                    Profile
-                </a>
+            <div class="col-md-4 text-md-end">
+                <div class="text-white-50">
+                    <i class="bi bi-calendar me-2"></i>
+                    {{.now.Format "Monday, January 2, 2006"}}
+                </div>
             </div>
         </div>
     </div>
-
-    <!-- Quick Stats -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-user text-blue-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Profile</p>
-                    <p class="text-2xl font-bold text-gray-900">{{if .user.EmailVerifiedAt}}Verified{{else}}Pending{{end}}</p>
-                </div>
+    
+    <!-- Statistics Cards -->
+    <div class="stats-grid">
+        <div class="stat-card primary">
+            <div class="stat-icon">
+                <i class="bi bi-people"></i>
             </div>
+            <div class="stat-value">{{.stats.total_users | default 0}}</div>
+            <div class="stat-label">Total Users</div>
         </div>
-
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-shield-alt text-green-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Roles</p>
-                    <p class="text-2xl font-bold text-gray-900">{{len .user.Roles}}</p>
-                </div>
+        
+        <div class="stat-card success">
+            <div class="stat-icon">
+                <i class="bi bi-graph-up"></i>
             </div>
+            <div class="stat-value">{{.stats.active_sessions | default 0}}</div>
+            <div class="stat-label">Active Sessions</div>
         </div>
-
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-calendar text-purple-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Member Since</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.user.CreatedAt.Format "Jan 2006"}}</p>
-                </div>
+        
+        <div class="stat-card warning">
+            <div class="stat-icon">
+                <i class="bi bi-bell"></i>
             </div>
+            <div class="stat-value">{{.stats.notifications | default 0}}</div>
+            <div class="stat-label">Notifications</div>
         </div>
-
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-clock text-orange-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Last Login</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.user.UpdatedAt.Format "Jan 2"}}</p>
-                </div>
+        
+        <div class="stat-card info">
+            <div class="stat-icon">
+                <i class="bi bi-activity"></i>
             </div>
+            <div class="stat-value">{{.stats.activities | default 0}}</div>
+            <div class="stat-label">Recent Activities</div>
         </div>
     </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <!-- Recent Activity -->
-        <div class="lg:col-span-2">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-semibold text-gray-900">Recent Activity</h3>
-                    <a href="/activity" class="text-sm text-blue-600 hover:text-blue-500 font-medium">
-                        View All
+    
+    <div class="row">
+        <!-- Quick Actions -->
+        <div class="col-md-6">
+            <div class="dashboard-card">
+                <h5><i class="bi bi-lightning me-2"></i>Quick Actions</h5>
+                <div class="quick-actions">
+                    <a href="/auth/profile" class="quick-action">
+                        <i class="bi bi-person"></i>
+                        <div>Edit Profile</div>
                     </a>
+                    <a href="/auth/change-password" class="quick-action">
+                        <i class="bi bi-shield-lock"></i>
+                        <div>Change Password</div>
+                    </a>
+                    <a href="/account/apps" class="quick-action">
+                        <i class="bi bi-app"></i>
+                        <div>Manage Apps</div>
+                    </a>
+                    {{if .user.Roles}}
+                    <a href="/admin/dashboard" class="quick-action">
+                        <i class="bi bi-gear"></i>
+                        <div>Admin Panel</div>
+                    </a>
+                    
                 </div>
-
-                {{if .recent_activity}}
-                <div class="space-y-4">
-                    {{range .recent_activity}}
-                    <div class="flex items-start space-x-3 p-3 hover:bg-gray-50 rounded-lg transition-colors">
-                        <div class="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0">
-                            <i class="fas fa-{{.Icon}} text-gray-600 text-sm"></i>
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="text-sm text-gray-900">{{.Description}}</p>
-                            <p class="text-xs text-gray-500 mt-1">{{.CreatedAt.Format "Jan 2, 2006 at 3:04 PM"}}</p>
-                        </div>
-                    </div>
-                    {{end}}
-                </div>
-                {{else}}
-                <div class="text-center py-8">
-                    <i class="fas fa-history text-gray-400 text-3xl mb-3"></i>
-                    <p class="text-gray-600">No recent activity</p>
-                    <p class="text-sm text-gray-500 mt-1">Your activity will appear here</p>
-                </div>
-                {{end}}
             </div>
         </div>
-
-        <!-- Account Overview -->
-        <div class="lg:col-span-1">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-4">Account Overview</h3>
-                
-                <div class="space-y-4">
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm text-gray-600">Email Verification</span>
-                        {{if .user.EmailVerifiedAt}}
-                        <span class="inline-flex items-center text-green-700">
-                            <i class="fas fa-check-circle mr-1"></i>
-                            <span class="text-xs font-medium">Verified</span>
-                        </span>
-                        {{else}}
-                        <span class="inline-flex items-center text-red-700">
-                            <i class="fas fa-exclamation-circle mr-1"></i>
-                            <span class="text-xs font-medium">Pending</span>
-                        </span>
-                        {{end}}
-                    </div>
-
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm text-gray-600">Two-Factor Auth</span>
-                        <span class="inline-flex items-center text-gray-500">
-                            <i class="fas fa-times-circle mr-1"></i>
-                            <span class="text-xs font-medium">Disabled</span>
-                        </span>
-                    </div>
-
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm text-gray-600">Account Status</span>
-                        <span class="inline-flex items-center text-green-700">
-                            <i class="fas fa-check-circle mr-1"></i>
-                            <span class="text-xs font-medium">Active</span>
-                        </span>
-                    </div>
-                </div>
-
-                {{if not .user.EmailVerifiedAt}}
-                <div class="mt-6 pt-4 border-t border-gray-200">
-                    <form method="POST" action="/auth/resend-verification">
-                        <input type="hidden" name="email" value="{{.user.Email}}">
-                        <button type="submit" 
-                                class="w-full text-center py-2 px-4 border border-yellow-300 rounded-lg text-sm font-medium text-yellow-700 bg-yellow-50 hover:bg-yellow-100 transition-colors">
-                            <i class="fas fa-envelope mr-2"></i>
-                            Verify Email
-                        </button>
-                    </form>
-                </div>
-                {{end}}
-            </div>
-
-            <!-- User Roles -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-4">Your Roles</h3>
-                
-                {{if .user.Roles}}
-                <div class="space-y-2">
-                    {{range .user.Roles}}
-                    <div class="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
-                        <div class="flex items-center">
-                            <div class="w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center">
-                                <i class="fas fa-shield-alt text-blue-600 text-xs"></i>
-                            </div>
-                            <span class="ml-2 text-sm font-medium text-gray-900">{{.Name}}</span>
+        
+        <!-- Recent Activity -->
+        <div class="col-md-6">
+            <div class="dashboard-card">
+                <h5><i class="bi bi-activity me-2"></i>Recent Activity</h5>
+                <div class="recent-activity">
+                    {{if .recent_activity}}
+                    {{range .recent_activity}}
+                    <div class="activity-item">
+                        <div class="activity-icon">
+                            <i class="bi bi-{{.Icon | default "activity"}}"></i>
                         </div>
-                        <span class="text-xs text-gray-500">{{.GuardName}}</span>
+                        <div class="activity-content">
+                            <div>{{.Description}}</div>
+                            <div class="activity-time">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</div>
+                        </div>
+                    </div>
+                    {{end}}
+                    {{else}}
+                    <div class="text-center text-muted py-4">
+                        <i class="bi bi-info-circle me-2"></i>
+                        No recent activity
                     </div>
                     {{end}}
                 </div>
-                {{else}}
-                <div class="text-center py-4">
-                    <i class="fas fa-user-shield text-gray-400 text-2xl mb-2"></i>
-                    <p class="text-sm text-gray-600">No roles assigned</p>
-                </div>
-                {{end}}
             </div>
         </div>
     </div>
-
-    <!-- Quick Actions -->
-    <div class="mt-8 bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl p-6">
-        <h3 class="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <a href="/auth/profile" 
-               class="flex flex-col items-center p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow">
-                <i class="fas fa-user text-blue-600 text-xl mb-2"></i>
-                <span class="text-sm font-medium text-gray-900">Edit Profile</span>
-            </a>
-            
-            <a href="/auth/change-password" 
-               class="flex flex-col items-center p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow">
-                <i class="fas fa-key text-green-600 text-xl mb-2"></i>
-                <span class="text-sm font-medium text-gray-900">Change Password</span>
-            </a>
-            
-            {{if .user.HasRole "admin"}}
-            <a href="/admin/users" 
-               class="flex flex-col items-center p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow">
-                <i class="fas fa-users text-purple-600 text-xl mb-2"></i>
-                <span class="text-sm font-medium text-gray-900">Manage Users</span>
-            </a>
-            
-            <a href="/admin/activity" 
-               class="flex flex-col items-center p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow">
-                <i class="fas fa-chart-line text-orange-600 text-xl mb-2"></i>
-                <span class="text-sm font-medium text-gray-900">View Reports</span>
-            </a>
-            {{else}}
-            <a href="/support" 
-               class="flex flex-col items-center p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow">
-                <i class="fas fa-question-circle text-purple-600 text-xl mb-2"></i>
-                <span class="text-sm font-medium text-gray-900">Get Help</span>
-            </a>
-            
-            <a href="/settings" 
-               class="flex flex-col items-center p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow">
-                <i class="fas fa-cog text-orange-600 text-xl mb-2"></i>
-                <span class="text-sm font-medium text-gray-900">Settings</span>
-            </a>
-            {{end}}
+    
+    <div class="row">
+        <!-- Notifications -->
+        <div class="col-md-6">
+            <div class="dashboard-card">
+                <h5><i class="bi bi-bell me-2"></i>Notifications</h5>
+                {{if .notifications}}
+                {{range .notifications}}
+                <div class="notification-item {{.Type | default "info"}}">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <strong>{{.Title}}</strong>
+                            <p class="mb-0 text-muted">{{.Message}}</p>
+                        </div>
+                                                    <small class="text-muted">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</small>
+                    </div>
+                </div>
+                {{end}}
+                {{else}}
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-bell-slash me-2"></i>
+                    No notifications
+                </div>
+                {{end}}
+            </div>
+        </div>
+        
+        <!-- System Status -->
+        <div class="col-md-6">
+            <div class="dashboard-card">
+                <h5><i class="bi bi-server me-2"></i>System Status</h5>
+                <div class="status-grid">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span>Database</span>
+                        <span class="badge bg-success">
+                            <i class="bi bi-check-circle me-1"></i>
+                            Online
+                        </span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span>Cache</span>
+                        <span class="badge bg-success">
+                            <i class="bi bi-check-circle me-1"></i>
+                            Online
+                        </span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span>Queue</span>
+                        <span class="badge bg-success">
+                            <i class="bi bi-check-circle me-1"></i>
+                            Online
+                        </span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span>Storage</span>
+                        <span class="badge bg-warning">
+                            <i class="bi bi-exclamation-triangle me-1"></i>
+                            75% Full
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Chart Section -->
+    <div class="row">
+        <div class="col-12">
+            <div class="dashboard-card">
+                <h5><i class="bi bi-graph-up me-2"></i>Activity Overview</h5>
+                <div class="chart-container">
+                    <canvas id="activityChart"></canvas>
+                </div>
+            </div>
         </div>
     </div>
 </div>
-{{end}} 
+@endsection
+
+@section("scripts")
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    $(document).ready(function() {
+        // Initialize activity chart
+        var ctx = document.getElementById('activityChart').getContext('2d');
+        var activityChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                datasets: [{
+                    label: 'User Activity',
+                    data: [12, 19, 3, 5, 2, 3, 7],
+                    borderColor: '#667eea',
+                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: {
+                            color: 'rgba(0, 0, 0, 0.1)'
+                        }
+                    },
+                    x: {
+                        grid: {
+                            color: 'rgba(0, 0, 0, 0.1)'
+                        }
+                    }
+                }
+            }
+        });
+        
+        // Auto-refresh dashboard data every 30 seconds
+        setInterval(function() {
+            // You can implement AJAX refresh here
+            // refreshDashboardData();
+        }, 30000);
+        
+        // Mark notifications as read when clicked
+        $('.notification-item').on('click', function() {
+            var notificationId = $(this).data('id');
+            if (notificationId) {
+                $.post('/notifications/' + notificationId + '/read', {
+                    _token: $('meta[name="csrf-token"]').attr('content')
+                });
+            }
+        });
+    });
+</script>
+@endsection

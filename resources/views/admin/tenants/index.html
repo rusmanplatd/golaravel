@@ -1,324 +1,437 @@
-{{template "layouts/admin" .}}
+@extends("layouts.admin")
 
-{{define "title"}}Tenants{{end}}
+@section("page_actions")
+<div class="btn-group" role="group">
+    <a href="/admin/tenants/create" class="btn btn-primary">
+        <i class="bi bi-plus me-2"></i>
+        Add Tenant
+    </a>
+    <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">
+        <i class="bi bi-three-dots"></i>
+    </button>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item" href="/admin/tenants/export">
+            <i class="bi bi-download me-2"></i>Export Tenants
+        </a></li>
+        <li><a class="dropdown-item" href="/admin/tenants/import">
+            <i class="bi bi-upload me-2"></i>Import Tenants
+        </a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item text-danger bulk-delete" href="#">
+            <i class="bi bi-trash me-2"></i>Delete Selected
+        </a></li>
+    </ul>
+</div>
+@endsection
 
-{{define "content"}}
-<div class="container-fluid">
-    <!-- Page Header -->
-    <div class="d-sm-flex align-items-center justify-content-between mb-4">
-        <h1 class="h3 mb-0 text-gray-800">Tenants</h1>
-        <a href="/admin/tenants/create" class="btn btn-primary btn-sm">
-            <i class="fas fa-plus"></i> Create Tenant
-        </a>
-    </div>
-
-    <!-- Flash Messages -->
-    {{if .flash_error}}
-        {{range .flash_error}}
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{.}}
-            <button type="button" class="close" data-dismiss="alert">
-                <span>&times;</span>
-            </button>
-        </div>
-        {{end}}
-    {{end}}
-
-    {{if .flash_success}}
-        {{range .flash_success}}
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{.}}
-            <button type="button" class="close" data-dismiss="alert">
-                <span>&times;</span>
-            </button>
-        </div>
-        {{end}}
-    {{end}}
-
-    <!-- Statistics Cards -->
-    <div class="row mb-4">
-        <div class="col-xl-3 col-md-6 mb-4">
-            <div class="card border-left-primary shadow h-100 py-2">
-                <div class="card-body">
-                    <div class="row no-gutters align-items-center">
-                        <div class="col mr-2">
-                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
-                                Total Tenants
-                            </div>
-                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{.stats.total_tenants}}</div>
-                        </div>
-                        <div class="col-auto">
-                            <i class="fas fa-building fa-2x text-gray-300"></i>
-                        </div>
-                    </div>
+@section("admin_content")
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stats-card">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-building"></i>
                 </div>
-            </div>
-        </div>
-
-        <div class="col-xl-3 col-md-6 mb-4">
-            <div class="card border-left-success shadow h-100 py-2">
-                <div class="card-body">
-                    <div class="row no-gutters align-items-center">
-                        <div class="col mr-2">
-                            <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
-                                Active Tenants
-                            </div>
-                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{.stats.active_tenants}}</div>
-                        </div>
-                        <div class="col-auto">
-                            <i class="fas fa-check-circle fa-2x text-gray-300"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-xl-3 col-md-6 mb-4">
-            <div class="card border-left-info shadow h-100 py-2">
-                <div class="card-body">
-                    <div class="row no-gutters align-items-center">
-                        <div class="col mr-2">
-                            <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
-                                Total Users
-                            </div>
-                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{.stats.total_users}}</div>
-                        </div>
-                        <div class="col-auto">
-                            <i class="fas fa-users fa-2x text-gray-300"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-xl-3 col-md-6 mb-4">
-            <div class="card border-left-warning shadow h-100 py-2">
-                <div class="card-body">
-                    <div class="row no-gutters align-items-center">
-                        <div class="col mr-2">
-                            <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
-                                With Domains
-                            </div>
-                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{.stats.tenants_with_domains}}</div>
-                        </div>
-                        <div class="col-auto">
-                            <i class="fas fa-globe fa-2x text-gray-300"></i>
-                        </div>
-                    </div>
+                <div>
+                    <div class="stats-value">{{.stats.total_tenants}}</div>
+                    <div class="stats-label">Total Tenants</div>
                 </div>
             </div>
         </div>
     </div>
-
-    <!-- Filters -->
-    <div class="card shadow mb-4">
-        <div class="card-header py-3">
-            <h6 class="m-0 font-weight-bold text-primary">Filters</h6>
+    <div class="col-md-3">
+        <div class="stats-card success">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-check-circle"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{.stats.active_tenants}}</div>
+                    <div class="stats-label">Active Tenants</div>
+                </div>
+            </div>
         </div>
-        <div class="card-body">
-            <form method="GET" action="/admin/tenants">
-                <div class="row">
-                    <div class="col-md-4">
-                        <div class="form-group">
-                            <label for="search">Search</label>
-                            <input type="text" class="form-control" id="search" name="search" 
-                                   value="{{.search}}" placeholder="Search tenants...">
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card warning">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-people"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{.stats.total_users}}</div>
+                    <div class="stats-label">Total Users</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card info">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-calendar-plus"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{.stats.new_tenants_month}}</div>
+                    <div class="stats-label">New This Month</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" action="/admin/tenants" class="row g-3">
+            <div class="col-md-4">
+                <label for="search" class="form-label">Search</label>
+                <input type="text" class="form-control" id="search" name="search" 
+                       value="{{.filters.search}}" placeholder="Name, domain, description...">
+            </div>
+            <div class="col-md-2">
+                <label for="status" class="form-label">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">All</option>
+                    <option value="active" {{if eq .filters.status "active"}}selected>Active</option>
+                    <option value="inactive" {{if eq .filters.status "inactive"}}selected{{end}}>Inactive</option>
+                    <option value="suspended" {{if eq .filters.status "suspended"}}selected{{end}}>Suspended</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="plan" class="form-label">Plan</label>
+                <select class="form-select" id="plan" name="plan">
+                    <option value="">All Plans</option>
+                    <option value="free" {{if eq .filters.plan "free"}}selected{{end}}>Free</option>
+                    <option value="basic" {{if eq .filters.plan "basic"}}selected{{end}}>Basic</option>
+                    <option value="premium" {{if eq .filters.plan "premium"}}selected{{end}}>Premium</option>
+                    <option value="enterprise" {{if eq .filters.plan "enterprise"}}selected{{end}}>Enterprise</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="sort" class="form-label">Sort By</label>
+                <select class="form-select" id="sort" name="sort">
+                    <option value="name" {{if eq .filters.sort "name"}}selected{{end}}>Name</option>
+                    <option value="created_at" {{if eq .filters.sort "created_at"}}selected{{end}}>Created</option>
+                    <option value="users_count" {{if eq .filters.sort "users_count"}}selected{{end}}>Users Count</option>
+                    <option value="last_activity" {{if eq .filters.sort "last_activity"}}selected{{end}}>Last Activity</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">&nbsp;</label>
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-search"></i>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Bulk Actions -->
+<div class="bulk-actions d-none mb-3">
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle me-2"></i>
+        <span class="bulk-count">0</span> tenants selected
+        <button type="button" class="btn btn-sm btn-outline-danger ms-3 bulk-delete">
+            <i class="bi bi-trash me-1"></i>Delete Selected
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-warning ms-2 bulk-suspend">
+            <i class="bi bi-pause me-1"></i>Suspend Selected
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" onclick="$('.item-checkbox').prop('checked', false); updateBulkActions();">
+            <i class="bi bi-x me-1"></i>Clear Selection
+        </button>
+    </div>
+</div>
+
+<!-- Tenants Grid -->
+<div class="row">
+    {{range .tenants}}
+    <div class="col-lg-4 col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center">
+                    <input type="checkbox" class="form-check-input me-2 item-checkbox" value="{{.ID}}">
+                    <div>
+                        <h6 class="card-title mb-0">{{.Name}}</h6>
+                        <small class="text-muted">{{.Domain}}</small>
+                    </div>
+                </div>
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-three-dots"></i>
+                    </button>
+                    <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" href="/admin/tenants/{{.ID}}">
+                            <i class="bi bi-eye me-2"></i>View
+                        </a></li>
+                        <li><a class="dropdown-item" href="/admin/tenants/{{.ID}}/edit">
+                            <i class="bi bi-pencil me-2"></i>Edit
+                        </a></li>
+                        <li><a class="dropdown-item" href="/admin/tenants/{{.ID}}/impersonate">
+                            <i class="bi bi-person-badge me-2"></i>Impersonate
+                        </a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item text-danger" href="#" onclick="deleteTenant('{{.ID}}', '{{.Name}}')">
+                            <i class="bi bi-trash me-2"></i>Delete
+                        </a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    {{if eq .Status "active"}}
+                    <span class="badge bg-success">Active</span>
+                    {{else if eq .Status "inactive"}}
+                    <span class="badge bg-secondary">Inactive</span>
+                    {{else if eq .Status "suspended"}}
+                    <span class="badge bg-warning">Suspended</span>
+                    {{else}}
+                    <span class="badge bg-info">{{.Status | title}}</span>
+                    
+                    
+                    {{if .Plan}}
+                    <span class="badge bg-primary ms-1">{{.Plan | title}}</span>
+                    {{end}}
+                </div>
+                
+                <p class="text-muted mb-3">{{.Description | default "No description"}}</p>
+                
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <div class="text-center">
+                            <div class="h5 mb-0">{{.UsersCount | default 0}}</div>
+                            <small class="text-muted">Users</small>
                         </div>
                     </div>
-                    <div class="col-md-3">
-                        <div class="form-group">
-                            <label for="status">Status</label>
-                            <select class="form-control" id="status" name="status">
-                                <option value="">All Statuses</option>
-                                <option value="active" {{if eq .status "active"}}selected{{end}}>Active</option>
-                                <option value="inactive" {{if eq .status "inactive"}}selected{{end}}>Inactive</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="form-group">
-                            <label>&nbsp;</label>
-                            <div>
-                                <button type="submit" class="btn btn-primary">
-                                    <i class="fas fa-search"></i> Filter
-                                </button>
-                                <a href="/admin/tenants" class="btn btn-secondary">
-                                    <i class="fas fa-times"></i> Clear
-                                </a>
-                            </div>
+                    <div class="col-6">
+                        <div class="text-center">
+                            <div class="h5 mb-0">{{.StorageUsed | default 0}}MB</div>
+                            <small class="text-muted">Storage</small>
                         </div>
                     </div>
                 </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Tenants Table -->
-    <div class="card shadow mb-4">
-        <div class="card-header py-3 d-flex justify-content-between align-items-center">
-            <h6 class="m-0 font-weight-bold text-primary">Tenants List</h6>
-            <div class="dropdown">
-                <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" 
-                        data-toggle="dropdown">
-                    <i class="fas fa-download"></i> Export
-                </button>
-                <div class="dropdown-menu">
-                    <a class="dropdown-item" href="/admin/tenants/export?format=csv">
-                        <i class="fas fa-file-csv"></i> Export as CSV
+                
+                <div class="mb-3">
+                    <small class="text-muted">Last Activity:</small>
+                    <br>
+                    {{if .LastActivityAt}}
+                                            <span>{{.LastActivityAt.Format "2006-01-02 15:04:05"}}</span>
+                    {{else}}
+                    <span class="text-muted">Never</span>
+                    {{end}}
+                </div>
+                
+                <div class="text-muted">
+                                            <small>Created: {{.CreatedAt.Format "2006-01-02 15:04:05"}}</small>
+                </div>
+            </div>
+            <div class="card-footer">
+                <div class="btn-group w-100" role="group">
+                    <a href="/admin/tenants/{{.ID}}" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-eye me-1"></i>View
                     </a>
-                    <a class="dropdown-item" href="/admin/tenants/export?format=excel">
-                        <i class="fas fa-file-excel"></i> Export as Excel
+                    <a href="/admin/tenants/{{.ID}}/edit" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-pencil me-1"></i>Edit
                     </a>
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteTenant('{{.ID}}', '{{.Name}}')">
+                        <i class="bi bi-trash me-1"></i>Delete
+                    </button>
                 </div>
             </div>
         </div>
-        <div class="card-body">
-            {{if .tenants}}
-            <div class="table-responsive">
-                <table class="table table-bordered" width="100%" cellspacing="0">
-                    <thead>
-                        <tr>
-                            <th>Name</th>
-                            <th>Slug</th>
-                            <th>Domain</th>
-                            <th>Status</th>
-                            <th>Users</th>
-                            <th>Created</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {{range .tenants}}
-                        <tr>
-                            <td>
-                                <div class="d-flex align-items-center">
-                                    {{if .Logo}}
-                                        <img src="{{.Logo}}" class="rounded me-2" width="32" height="32">
-                                    {{else}}
-                                        <div class="bg-primary rounded d-flex align-items-center justify-content-center me-2" 
-                                             style="width: 32px; height: 32px; color: white;">
-                                            {{substr .Name 0 1}}
-                                        </div>
-                                    {{end}}
-                                    <div class="ms-2">
-                                        <div class="fw-bold">{{.Name}}</div>
-                                        {{if .Description}}
-                                            <small class="text-muted">{{.Description}}</small>
-                                        {{end}}
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                {{if .Slug}}
-                                    <code>{{.Slug}}</code>
-                                {{else}}
-                                    <span class="text-muted">-</span>
-                                {{end}}
-                            </td>
-                            <td>
-                                {{if .Domain}}
-                                    <a href="https://{{.Domain}}" target="_blank" class="text-decoration-none">
-                                        {{.Domain}} <i class="fas fa-external-link-alt fa-xs"></i>
-                                    </a>
-                                {{else}}
-                                    <span class="text-muted">No domain</span>
-                                {{end}}
-                            </td>
-                            <td>
-                                {{if .IsActive}}
-                                    <span class="badge badge-success">Active</span>
-                                {{else}}
-                                    <span class="badge badge-secondary">Inactive</span>
-                                {{end}}
-                            </td>
-                            <td>
-                                <a href="/admin/tenants/{{.ID}}/users" class="text-decoration-none">
-                                    <i class="fas fa-users"></i> View Users
-                                </a>
-                            </td>
-                            <td>{{.CreatedAt.Format "Jan 2, 2006"}}</td>
-                            <td>
-                                <div class="btn-group" role="group">
-                                    <a href="/admin/tenants/{{.ID}}" class="btn btn-sm btn-outline-primary" title="View">
-                                        <i class="fas fa-eye"></i>
-                                    </a>
-                                    <a href="/admin/tenants/{{.ID}}/edit" class="btn btn-sm btn-outline-secondary" title="Edit">
-                                        <i class="fas fa-edit"></i>
-                                    </a>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" 
-                                            title="Delete" onclick="deleteTenant('{{.ID}}', '{{.Name}}')">
-                                        <i class="fas fa-trash"></i>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                        {{end}}
-                    </tbody>
-                </table>
-            </div>
-            {{else}}
-            <div class="text-center py-5">
-                <i class="fas fa-building fa-3x text-gray-300 mb-3"></i>
-                <h5 class="text-gray-600">No tenants found</h5>
-                <p class="text-muted">Get started by creating your first tenant.</p>
+    </div>
+    {{else}}
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body text-center py-5">
+                <i class="bi bi-building text-muted" style="font-size: 3rem;"></i>
+                <h5 class="mt-3">No tenants found</h5>
+                <p class="text-muted">Create your first tenant to get started</p>
                 <a href="/admin/tenants/create" class="btn btn-primary">
-                    <i class="fas fa-plus"></i> Create Tenant
+                    <i class="bi bi-plus me-2"></i>Create Tenant
                 </a>
             </div>
-            {{end}}
         </div>
     </div>
+    
 </div>
 
-<!-- Delete Tenant Modal -->
-<div class="modal fade" id="deleteTenantModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Delete Tenant</h5>
-                <button type="button" class="close" data-dismiss="modal">
-                    <span>&times;</span>
-                </button>
-            </div>
-            <div class="modal-body">
-                <p>Are you sure you want to delete the tenant <strong id="tenantName"></strong>?</p>
-                <p class="text-danger">
-                    <i class="fas fa-exclamation-triangle"></i>
-                    This action cannot be undone. All data associated with this tenant will be permanently deleted.
-                </p>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                <form method="POST" id="deleteTenantForm" class="d-inline">
-                    <input type="hidden" name="_method" value="DELETE">
-                    {{csrf_field}}
-                    <button type="submit" class="btn btn-danger">
-                        <i class="fas fa-trash"></i> Delete Tenant
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
+<!-- Pagination -->
+{{if .pagination}}
+<nav aria-label="Tenants pagination" class="mt-4">
+    <ul class="pagination justify-content-center">
+        {{if .pagination.HasPrev}}
+        <li class="page-item">
+            <a class="page-link" href="?page={{.pagination.PrevPage}}{{if .filters.search}}&search={{.filters.search}}{{end}}{{if .filters.status}}&status={{.filters.status}}{{end}}{{if .filters.plan}}&plan={{.filters.plan}}{{end}}{{if .filters.sort}}&sort={{.filters.sort}}{{end}}">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+        </li>
+        {{end}}
+        
+        {{range .pagination.Pages}}
+        <li class="page-item {{if .Current}}active{{end}}">
+            <a class="page-link" href="?page={{.Number}}{{if $.filters.search}}&search={{$.filters.search}}{{end}}{{if $.filters.status}}&status={{$.filters.status}}{{end}}{{if $.filters.plan}}&plan={{$.filters.plan}}{{end}}{{if $.filters.sort}}&sort={{$.filters.sort}}{{end}}">
+                {{.Number}}
+            </a>
+        </li>
+        {{end}}
+        
+        {{if .pagination.HasNext}}
+        <li class="page-item">
+            <a class="page-link" href="?page={{.pagination.NextPage}}{{if .filters.search}}&search={{.filters.search}}{{end}}{{if .filters.status}}&status={{.filters.status}}{{end}}{{if .filters.plan}}&plan={{.filters.plan}}{{end}}{{if .filters.sort}}&sort={{.filters.sort}}{{end}}">
+                <i class="bi bi-chevron-right"></i>
+            </a>
+        </li>
+        {{end}}
+    </ul>
+</nav>
+{{end}}
 
-<script>
-function deleteTenant(tenantId, tenantName) {
-    confirmDelete(`Are you sure you want to delete the tenant "${tenantName}"? This action cannot be undone.`).then((result) => {
-        if (result.isConfirmed) {
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = '/admin/tenants/' + tenantId;
-            
-            const methodInput = document.createElement('input');
-            methodInput.type = 'hidden';
-            methodInput.name = '_method';
-            methodInput.value = 'DELETE';
-            form.appendChild(methodInput);
-            
-            document.body.appendChild(form);
-            form.submit();
-        }
-    });
+<!-- Bulk Delete Form -->
+<form id="bulk-delete-form" method="POST" action="/admin/tenants/bulk-delete" style="display: none;">
+    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    <input type="hidden" name="ids" value="">
+</form>
+
+<!-- Delete Tenant Form -->
+<form id="delete-form" method="POST" action="" style="display: none;">
+    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    <input type="hidden" name="_method" value="DELETE">
+</form>
+@endsection
+
+@section("styles")
+<style>
+.stats-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
 }
+
+.stats-card.success {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+}
+
+.stats-card.warning {
+    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+}
+
+.stats-card.info {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+}
+
+.stats-icon {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 15px;
+    font-size: 1.5rem;
+}
+
+.stats-value {
+    font-size: 2rem;
+    font-weight: bold;
+    line-height: 1;
+}
+
+.stats-label {
+    font-size: 0.9rem;
+    opacity: 0.9;
+}
+
+.card-header .card-title {
+    font-weight: 600;
+}
+
+.tenant-card {
+    transition: transform 0.2s;
+}
+
+.tenant-card:hover {
+    transform: translateY(-2px);
+}
+</style>
+@endsection
+
+@section("scripts")
+<script>
+    $(document).ready(function() {
+        // Auto-submit filters on change
+        $('#status, #plan, #sort').on('change', function() {
+            $(this).closest('form').submit();
+        });
+        
+        // Enhanced search with debounce
+        let searchTimeout;
+        $('#search').on('input', function() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                $(this).closest('form').submit();
+            }, 500);
+        });
+        
+        // Bulk suspend action
+        $('.bulk-suspend').on('click', function() {
+            const selectedIds = $('.item-checkbox:checked').map(function() {
+                return $(this).val();
+            }).get();
+            
+            if (selectedIds.length === 0) {
+                Swal.fire('Warning', 'Please select tenants to suspend', 'warning');
+                return;
+            }
+            
+            Swal.fire({
+                title: 'Suspend Tenants',
+                text: `Are you sure you want to suspend ${selectedIds.length} tenant(s)?`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, suspend',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    $.post('/admin/tenants/bulk-suspend', {
+                        _token: $('meta[name="csrf-token"]').attr('content'),
+                        ids: selectedIds
+                    }).done(function(response) {
+                        Swal.fire('Success', 'Tenants suspended successfully', 'success').then(() => {
+                            location.reload();
+                        });
+                    }).fail(function(xhr) {
+                        Swal.fire('Error', 'Failed to suspend tenants', 'error');
+                    });
+                }
+            });
+        });
+    });
+    
+    function deleteTenant(tenantId, tenantName) {
+        Swal.fire({
+            title: 'Delete Tenant',
+            text: `Are you sure you want to delete tenant "${tenantName}"? This action cannot be undone.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, delete tenant',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                const form = document.getElementById('delete-form');
+                form.action = `/admin/tenants/${tenantId}`;
+                form.submit();
+            }
+        });
+    }
 </script>
-{{end}} 
+@endsection

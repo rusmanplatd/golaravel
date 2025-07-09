@@ -1,197 +1,341 @@
-{{template "layouts/admin" .}}
+@extends("layouts.admin")
 
-{{define "title"}}Create Permission{{end}}
+@section("page_actions")
+<a href="/admin/permissions" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-2"></i>
+    Back to Permissions
+</a>
+@endsection
 
-{{define "content"}}
-<div class="container-fluid">
-    <!-- Page Header -->
-    <div class="d-sm-flex align-items-center justify-content-between mb-4">
-        <h1 class="h3 mb-0 text-dark">Create Permission</h1>
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="/admin/dashboard">Dashboard</a></li>
-                <li class="breadcrumb-item"><a href="/admin/permissions">Permissions</a></li>
-                <li class="breadcrumb-item active">Create</li>
-            </ol>
-        </nav>
-    </div>
-
-    <!-- Flash Messages -->
-    {{if .flash_error}}
-        {{range .flash_error}}
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{.}}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-        {{end}}
-    {{end}}
-
-    {{if .flash_success}}
-        {{range .flash_success}}
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{.}}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-        {{end}}
-    {{end}}
-
-    <!-- Create Permission Form -->
-    <div class="row">
-        <div class="col-lg-8">
-            <div class="card shadow mb-4">
-                <div class="card-header py-3">
-                    <h6 class="m-0 fw-bold text-primary">Permission Information</h6>
-                </div>
-                <div class="card-body">
-                    <form method="POST" action="/admin/permissions" class="needs-validation" novalidate>
-                        {{csrf_field}}
-
-                        <div class="mb-3">
-                            <label for="name" class="form-label">Permission Name <span class="text-danger">*</span></label>
-                            <input type="text" 
-                                   class="form-control {{if .validation_errors.name}}is-invalid{{end}}" 
-                                   id="name" 
-                                   name="name" 
-                                   value="{{.old_input.name}}" 
-                                   placeholder="e.g., user.create, post.edit, admin.access"
-                                   required>
-                            {{if .validation_errors.name}}
-                                <div class="invalid-feedback">
-                                    {{index .validation_errors.name 0}}
-                                </div>
-                            {{end}}
-                            <div class="form-text text-muted">
-                                Use a descriptive name with dots for organization (e.g., user.create, post.edit)
+@section("admin_content")
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-key me-2"></i>
+                    Create New Permission
+                </h5>
+            </div>
+            <div class="card-body">
+                <form action="/admin/permissions" method="POST" class="needs-validation" novalidate>
+                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    
+                    <!-- Basic Information -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="name" class="form-label">Permission Name *</label>
+                            <input type="text" class="form-control" id="name" name="name" 
+                                   value="{{.old.name}}" required>
+                            <div class="form-text">Use lowercase with dots (e.g., users.create)</div>
+                            {{if .errors.name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.name}}{{.}}<br>
                             </div>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="description" class="form-label">Description</label>
-                            <textarea class="form-control {{if .validation_errors.description}}is-invalid{{end}}" 
-                                      id="description" 
-                                      name="description" 
-                                      rows="3"
-                                      placeholder="Describe what this permission allows users to do">{{.old_input.description}}</textarea>
-                            {{if .validation_errors.description}}
-                                <div class="invalid-feedback">
-                                    {{index .validation_errors.description 0}}
-                                </div>
                             {{end}}
                         </div>
-
-                        <div class="mb-3">
-                            <label for="guard_name" class="form-label">Guard Name</label>
-                            <select class="form-select" id="guard_name" name="guard_name">
-                                <option value="web" {{if eq .old_input.guard_name "web"}}selected{{end}}>Web</option>
-                                <option value="api" {{if eq .old_input.guard_name "api"}}selected{{end}}>API</option>
+                        <div class="col-md-6">
+                            <label for="guard_name" class="form-label">Guard Name *</label>
+                            <select class="form-select" id="guard_name" name="guard_name" required>
+                                <option value="">Select Guard</option>
+                                <option value="web" {{if eq .old.guard_name "web"}}selected{{end}}>Web</option>
+                                <option value="api" {{if eq .old.guard_name "api"}}selected{{end}}>API</option>
                             </select>
-                            <div class="form-text text-muted">
-                                Select the guard where this permission will be used
+                            {{if .errors.guard_name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.guard_name}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
+                        </div>
+                    </div>
+                    
+                    <!-- Group and Description -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="group" class="form-label">Group</label>
+                            <input type="text" class="form-control" id="group" name="group" 
+                                   value="{{.old.group}}" list="group-suggestions">
+                            <datalist id="group-suggestions">
+                                {{range .existing_groups}}
+                                <option value="{{.}}">
+                                {{end}}
+                            </datalist>
+                            <div class="form-text">Group permissions logically (e.g., users, posts, settings)</div>
+                            {{if .errors.group}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.group}}{{.}}<br>
+                            </div>
+                            {{end}}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="display_name" class="form-label">Display Name</label>
+                            <input type="text" class="form-control" id="display_name" name="display_name" 
+                                   value="{{.old.display_name}}" placeholder="Human readable name">
+                            <div class="form-text">Optional human-readable name</div>
+                            {{if .errors.display_name}}
+                            <div class="invalid-feedback d-block">
+                                {{range .errors.display_name}}{{.}}<br>{{end}}
+                            </div>
+                            {{end}}
+                        </div>
+                    </div>
+                    
+                    <!-- Description -->
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="3" 
+                                  placeholder="Describe what this permission allows...">{{.old.description}}</textarea>
+                        {{if .errors.description}}
+                        <div class="invalid-feedback d-block">
+                            {{range .errors.description}}{{.}}<br>{{end}}
+                        </div>
+                        {{end}}
+                    </div>
+                    
+                    <!-- Assign to Roles -->
+                    <div class="mb-4">
+                        <label class="form-label">Assign to Roles</label>
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span>Select Roles</span>
+                                    <div class="btn-group btn-group-sm" role="group">
+                                        <button type="button" class="btn btn-outline-primary" onclick="selectAllRoles()">
+                                            Select All
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="deselectAllRoles()">
+                                            Deselect All
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                {{if .roles}}
+                                <div class="row">
+                                    {{range .roles}}
+                                    <div class="col-md-4 mb-2">
+                                        <div class="form-check">
+                                            <input class="form-check-input role-checkbox" type="checkbox" 
+                                                   id="role_{{.ID}}" name="roles" value="{{.ID}}"
+                                                                                                              >
+                                            <label class="form-check-label" for="role_{{.ID}}">
+                                                {{.Name}}
+                                                <small class="text-muted d-block">{{.Description}}</small>
+                                                <span class="badge bg-secondary">{{.GuardName}}</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    {{end}}
+                                </div>
+                                {{else}}
+                                <div class="alert alert-info">
+                                    <i class="bi bi-info-circle me-2"></i>
+                                    No roles available. Create roles first to assign permissions.
+                                </div>
+                                {{end}}
                             </div>
                         </div>
-
-                        <div class="mb-3">
-                            <button type="submit" class="btn btn-primary">
-                                <i class="fas fa-save"></i> Create Permission
-                            </button>
-                            <a href="/admin/permissions" class="btn btn-secondary">
-                                <i class="fas fa-times"></i> Cancel
-                            </a>
+                        {{if .errors.roles}}
+                        <div class="invalid-feedback d-block">
+                            {{range .errors.roles}}{{.}}<br>{{end}}
                         </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-lg-4">
-            <!-- Permission Guidelines -->
-            <div class="card shadow mb-4">
-                <div class="card-header py-3">
-                    <h6 class="m-0 fw-bold text-primary">Permission Guidelines</h6>
-                </div>
-                <div class="card-body">
-                    <h6>Naming Conventions:</h6>
-                    <ul class="small">
-                        <li><strong>Resource.Action</strong> - user.create, post.edit</li>
-                        <li><strong>Module.Action</strong> - admin.access, billing.view</li>
-                        <li><strong>Feature.Action</strong> - export.data, import.users</li>
-                    </ul>
-
-                    <h6 class="mt-3">Common Actions:</h6>
-                    <ul class="small">
-                        <li><code>view</code> - Read/view resources</li>
-                        <li><code>create</code> - Create new resources</li>
-                        <li><code>edit</code> - Modify existing resources</li>
-                        <li><code>delete</code> - Remove resources</li>
-                        <li><code>manage</code> - Full access to resources</li>
-                    </ul>
-
-                    <h6 class="mt-3">Examples:</h6>
-                    <ul class="small">
-                        <li><code>user.view</code> - View user profiles</li>
-                        <li><code>user.create</code> - Create new users</li>
-                        <li><code>admin.access</code> - Access admin panel</li>
-                        <li><code>billing.manage</code> - Manage billing</li>
-                        <li><code>report.export</code> - Export reports</li>
-                    </ul>
-                </div>
-            </div>
-
-            <!-- Permission Templates -->
-            <div class="card shadow mb-4">
-                <div class="card-header py-3">
-                    <h6 class="m-0 fw-bold text-primary">Quick Templates</h6>
-                </div>
-                <div class="card-body">
-                    <div class="list-group list-group-flush">
-                        <button type="button" class="list-group-item list-group-item-action p-2" 
-                                onclick="fillTemplate('user.view', 'View user profiles and information')">
-                            <strong>user.view</strong>
-                            <br><small class="text-muted">View user profiles</small>
-                        </button>
-                        <button type="button" class="list-group-item list-group-item-action p-2" 
-                                onclick="fillTemplate('user.create', 'Create new user accounts')">
-                            <strong>user.create</strong>
-                            <br><small class="text-muted">Create users</small>
-                        </button>
-                        <button type="button" class="list-group-item list-group-item-action p-2" 
-                                onclick="fillTemplate('admin.access', 'Access the admin dashboard and management tools')">
-                            <strong>admin.access</strong>
-                            <br><small class="text-muted">Admin access</small>
-                        </button>
-                        <button type="button" class="list-group-item list-group-item-action p-2" 
-                                onclick="fillTemplate('report.export', 'Export reports and data')">
-                            <strong>report.export</strong>
-                            <br><small class="text-muted">Export reports</small>
+                        {{end}}
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <a href="/admin/permissions" class="btn btn-secondary">
+                            <i class="bi bi-x me-2"></i>
+                            Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check me-2"></i>
+                            Create Permission
                         </button>
                     </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Permission Preview -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Permission Preview</h6>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong>Name:</strong>
+                    <span id="preview-name" class="text-muted">Enter permission name</span>
                 </div>
+                <div class="mb-3">
+                    <strong>Guard:</strong>
+                    <span id="preview-guard" class="text-muted">Select guard</span>
+                </div>
+                <div class="mb-3">
+                    <strong>Group:</strong>
+                    <span id="preview-group" class="text-muted">Enter group</span>
+                </div>
+                <div class="mb-3">
+                    <strong>Display Name:</strong>
+                    <span id="preview-display-name" class="text-muted">Enter display name</span>
+                </div>
+                <div class="mb-3">
+                    <strong>Description:</strong>
+                    <span id="preview-description" class="text-muted">Enter description</span>
+                </div>
+                <div class="mb-3">
+                    <strong>Assigned Roles:</strong>
+                    <div id="preview-roles" class="text-muted">No roles selected</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Permission Naming Guide -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Naming Guide</h6>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong>Resource-based:</strong>
+                    <ul class="list-unstyled">
+                        <li><code>users.create</code></li>
+                        <li><code>users.read</code></li>
+                        <li><code>users.update</code></li>
+                        <li><code>users.delete</code></li>
+                    </ul>
+                </div>
+                <div class="mb-3">
+                    <strong>Action-based:</strong>
+                    <ul class="list-unstyled">
+                        <li><code>admin.access</code></li>
+                        <li><code>settings.manage</code></li>
+                        <li><code>reports.view</code></li>
+                    </ul>
+                </div>
+                <div class="mb-3">
+                    <strong>Feature-based:</strong>
+                    <ul class="list-unstyled">
+                        <li><code>billing.manage</code></li>
+                        <li><code>analytics.view</code></li>
+                        <li><code>notifications.send</code></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Common Groups -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Common Groups</h6>
+            </div>
+            <div class="card-body">
+                {{if .existing_groups}}
+                {{range .existing_groups}}
+                <span class="badge bg-info me-1 mb-1">{{.}}</span>
+                {{end}}
+                {{else}}
+                <p class="text-muted">No existing groups</p>
+                {{end}}
             </div>
         </div>
     </div>
 </div>
+@endsection
 
+@section("scripts")
 <script>
-function fillTemplate(name, description) {
-    document.getElementById('name').value = name;
-    document.getElementById('description').value = description;
-}
-
-// Bootstrap 5 form validation
-(function() {
-    'use strict';
-    window.addEventListener('load', function() {
-        var forms = document.getElementsByClassName('needs-validation');
-        var validation = Array.prototype.filter.call(forms, function(form) {
-            form.addEventListener('submit', function(event) {
-                if (form.checkValidity() === false) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                }
-                form.classList.add('was-validated');
-            }, false);
+    $(document).ready(function() {
+        // Real-time preview updates
+        $('#name').on('input', function() {
+            $('#preview-name').text($(this).val() || 'Enter permission name');
         });
-    }, false);
-})();
+        
+        $('#guard_name').on('change', function() {
+            $('#preview-guard').text($(this).val() || 'Select guard');
+        });
+        
+        $('#group').on('input', function() {
+            $('#preview-group').text($(this).val() || 'Enter group');
+        });
+        
+        $('#display_name').on('input', function() {
+            $('#preview-display-name').text($(this).val() || 'Enter display name');
+        });
+        
+        $('#description').on('input', function() {
+            $('#preview-description').text($(this).val() || 'Enter description');
+        });
+        
+        // Role selection updates
+        $('.role-checkbox').on('change', function() {
+            updateRolePreview();
+        });
+        
+        // Auto-generate display name from permission name
+        $('#name').on('input', function() {
+            const name = $(this).val();
+            if (name && !$('#display_name').val()) {
+                const displayName = name.replace(/\./g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+                $('#display_name').val(displayName);
+                $('#preview-display-name').text(displayName);
+            }
+        });
+        
+        // Auto-suggest group from permission name
+        $('#name').on('input', function() {
+            const name = $(this).val();
+            if (name && !$('#group').val()) {
+                const parts = name.split('.');
+                if (parts.length > 1) {
+                    $('#group').val(parts[0]);
+                    $('#preview-group').text(parts[0]);
+                }
+            }
+        });
+    });
+    
+    function selectAllRoles() {
+        $('.role-checkbox').prop('checked', true);
+        updateRolePreview();
+    }
+    
+    function deselectAllRoles() {
+        $('.role-checkbox').prop('checked', false);
+        updateRolePreview();
+    }
+    
+    function updateRolePreview() {
+        const selectedRoles = [];
+        $('.role-checkbox:checked').each(function() {
+            selectedRoles.push($(this).next('label').text().trim());
+        });
+        
+        if (selectedRoles.length > 0) {
+            $('#preview-roles').html(
+                selectedRoles.map(r => `<span class="badge bg-primary me-1 mb-1">${r}</span>`).join('')
+            );
+        } else {
+            $('#preview-roles').html('<span class="text-muted">No roles selected</span>');
+        }
+    }
+    
+    // Form validation
+    (function() {
+        'use strict';
+        window.addEventListener('load', function() {
+            var forms = document.getElementsByClassName('needs-validation');
+            var validation = Array.prototype.filter.call(forms, function(form) {
+                form.addEventListener('submit', function(event) {
+                    if (form.checkValidity() === false) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }
+                    form.classList.add('was-validated');
+                }, false);
+            });
+        }, false);
+    })();
 </script>
-{{end}} 
+@endsection

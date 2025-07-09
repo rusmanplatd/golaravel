@@ -1,0 +1,419 @@
+@extends('layouts.base')
+
+@section('head')
+<style>
+    .auth-container {
+        min-height: calc(100vh - 200px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .auth-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        padding: 2rem;
+        width: 100%;
+        max-width: 450px;
+    }
+    
+    .auth-header {
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+    
+    .auth-header h1 {
+        color: #333;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+    }
+    
+    .auth-header p {
+        color: #666;
+        margin-bottom: 0;
+    }
+    
+    .form-floating {
+        margin-bottom: 1rem;
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border: none;
+        padding: 0.75rem 2rem;
+        border-radius: 25px;
+        font-weight: 500;
+        transition: all 0.3s ease;
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+    }
+    
+    .password-strength {
+        margin-top: 0.5rem;
+        font-size: 0.875rem;
+    }
+    
+    .password-strength-bar {
+        height: 4px;
+        background: #e0e0e0;
+        border-radius: 2px;
+        overflow: hidden;
+        margin-bottom: 0.5rem;
+    }
+    
+    .password-strength-fill {
+        height: 100%;
+        transition: all 0.3s ease;
+        border-radius: 2px;
+    }
+    
+    .strength-weak { background: #dc3545; width: 25%; }
+    .strength-fair { background: #fd7e14; width: 50%; }
+    .strength-good { background: #ffc107; width: 75%; }
+    .strength-strong { background: #28a745; width: 100%; }
+    
+    .password-requirements {
+        font-size: 0.8rem;
+        color: #666;
+        margin-top: 0.5rem;
+    }
+    
+    .password-requirements ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+    }
+    
+    .password-requirements li {
+        padding: 0.2rem 0;
+        position: relative;
+        padding-left: 1.5rem;
+    }
+    
+    .password-requirements li::before {
+        content: '\f658';
+        font-family: 'Bootstrap Icons';
+        position: absolute;
+        left: 0;
+        color: #dc3545;
+    }
+    
+    .password-requirements li.valid::before {
+        content: '\f633';
+        color: #28a745;
+    }
+    
+    .divider {
+        text-align: center;
+        margin: 1.5rem 0;
+        position: relative;
+    }
+    
+    .divider::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: #e0e0e0;
+    }
+    
+    .divider span {
+        background: white;
+        padding: 0 1rem;
+        color: #666;
+        font-size: 0.9rem;
+    }
+    
+    .social-login {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+    }
+    
+    .btn-social {
+        flex: 1;
+        padding: 0.75rem;
+        border-radius: 8px;
+        border: 1px solid #e0e0e0;
+        background: white;
+        color: #333;
+        transition: all 0.3s ease;
+    }
+    
+    .btn-social:hover {
+        background: #f8f9fa;
+        border-color: #007bff;
+        color: #007bff;
+    }
+    
+    .auth-links {
+        text-align: center;
+        margin-top: 1.5rem;
+    }
+    
+    .auth-links a {
+        color: #007bff;
+        text-decoration: none;
+        font-size: 0.9rem;
+    }
+    
+    .auth-links a:hover {
+        text-decoration: underline;
+    }
+</style>
+@endsection
+
+@section('content')
+<div class="container">
+    <div class="auth-container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <h1><i class="bi bi-person-plus text-primary me-2"></i>Register</h1>
+                <p>Create your account to get started.</p>
+            </div>
+            
+            <form action="/auth/register" method="POST" class="needs-validation" novalidate>
+                @csrf
+                
+                <div class="form-floating">
+                    <input type="text" 
+                           class="form-control @error('name') is-invalid @enderror" 
+                           id="name" 
+                           name="name" 
+                           placeholder="Full Name" 
+                           value="{{ old('name') }}"
+                           required>
+                    <label for="name">Full Name</label>
+                    @error('name')
+                    <div class="invalid-feedback">
+                        {{ $message }}
+                    </div>
+                    @enderror
+                </div>
+                
+                <div class="form-floating">
+                    <input type="email" 
+                           class="form-control @error('email') is-invalid @enderror" 
+                           id="email" 
+                           name="email" 
+                           placeholder="name@example.com" 
+                           value="{{ old('email') }}"
+                           required>
+                    <label for="email">Email address</label>
+                    @error('email')
+                    <div class="invalid-feedback">
+                        {{ $message }}
+                    </div>
+                    @enderror
+                </div>
+                
+                <div class="form-floating">
+                    <input type="password" 
+                           class="form-control @error('password') is-invalid @enderror" 
+                           id="password" 
+                           name="password" 
+                           placeholder="Password"
+                           required>
+                    <label for="password">Password</label>
+                    @error('password')
+                    <div class="invalid-feedback">
+                        {{ $message }}
+                    </div>
+                    @enderror
+                    
+                    <div class="password-strength" id="passwordStrength" style="display: none;">
+                        <div class="password-strength-bar">
+                            <div class="password-strength-fill" id="strengthFill"></div>
+                        </div>
+                        <span id="strengthText">Password strength: </span>
+                    </div>
+                    
+                    <div class="password-requirements" id="passwordRequirements" style="display: none;">
+                        <ul>
+                            <li id="req-length">At least 8 characters</li>
+                            <li id="req-uppercase">One uppercase letter</li>
+                            <li id="req-lowercase">One lowercase letter</li>
+                            <li id="req-number">One number</li>
+                            <li id="req-special">One special character</li>
+                        </ul>
+                    </div>
+                </div>
+                
+                <div class="form-floating">
+                    <input type="password" 
+                           class="form-control @error('password_confirmation') is-invalid @enderror" 
+                           id="password_confirmation" 
+                           name="password_confirmation" 
+                           placeholder="Confirm Password"
+                           required>
+                    <label for="password_confirmation">Confirm Password</label>
+                    @error('password_confirmation')
+                    <div class="invalid-feedback">
+                        {{ $message }}
+                    </div>
+                    @enderror
+                </div>
+                
+                <div class="form-check mb-3">
+                    <input class="form-check-input @error('terms') is-invalid @enderror" 
+                           type="checkbox" 
+                           id="terms" 
+                           name="terms" 
+                           value="1"
+                           required>
+                    <label class="form-check-label" for="terms">
+                        I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>
+                    </label>
+                    @error('terms')
+                    <div class="invalid-feedback">
+                        {{ $message }}
+                    </div>
+                    @enderror
+                </div>
+                
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary btn-lg">
+                        <i class="bi bi-person-plus me-2"></i>
+                        Create Account
+                    </button>
+                </div>
+            </form>
+            
+            <div class="divider">
+                <span>or</span>
+            </div>
+            
+            <div class="social-login">
+                <button type="button" class="btn btn-social" onclick="registerWithGoogle()">
+                    <i class="bi bi-google me-1"></i>
+                    Google
+                </button>
+                <button type="button" class="btn btn-social" onclick="registerWithGitHub()">
+                    <i class="bi bi-github me-1"></i>
+                    GitHub
+                </button>
+            </div>
+            
+            <div class="auth-links">
+                <div>
+                    Already have an account? <a href="/auth/login">Sign in</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@section('scripts')
+<script>
+    function registerWithGoogle() {
+        window.location.href = '/auth/google';
+    }
+    
+    function registerWithGitHub() {
+        window.location.href = '/auth/github';
+    }
+    
+    // Password strength checker
+    const passwordInput = document.getElementById('password');
+    const strengthDiv = document.getElementById('passwordStrength');
+    const strengthFill = document.getElementById('strengthFill');
+    const strengthText = document.getElementById('strengthText');
+    const requirementsDiv = document.getElementById('passwordRequirements');
+    
+    passwordInput.addEventListener('input', function() {
+        const password = this.value;
+        
+        if (password.length > 0) {
+            strengthDiv.style.display = 'block';
+            requirementsDiv.style.display = 'block';
+            
+            // Check requirements
+            const requirements = {
+                length: password.length >= 8,
+                uppercase: /[A-Z]/.test(password),
+                lowercase: /[a-z]/.test(password),
+                number: /[0-9]/.test(password),
+                special: /[!@#$%^&*(),.?":{}|<>]/.test(password)
+            };
+            
+            // Update requirement indicators
+            Object.keys(requirements).forEach(req => {
+                const element = document.getElementById('req-' + req);
+                if (requirements[req]) {
+                    element.classList.add('valid');
+                } else {
+                    element.classList.remove('valid');
+                }
+            });
+            
+            // Calculate strength
+            const score = Object.values(requirements).filter(Boolean).length;
+            let strengthClass = '';
+            let strengthLabel = '';
+            
+            switch (score) {
+                case 0:
+                case 1:
+                    strengthClass = 'strength-weak';
+                    strengthLabel = 'Weak';
+                    break;
+                case 2:
+                case 3:
+                    strengthClass = 'strength-fair';
+                    strengthLabel = 'Fair';
+                    break;
+                case 4:
+                    strengthClass = 'strength-good';
+                    strengthLabel = 'Good';
+                    break;
+                case 5:
+                    strengthClass = 'strength-strong';
+                    strengthLabel = 'Strong';
+                    break;
+            }
+            
+            strengthFill.className = 'password-strength-fill ' + strengthClass;
+            strengthText.textContent = 'Password strength: ' + strengthLabel;
+        } else {
+            strengthDiv.style.display = 'none';
+            requirementsDiv.style.display = 'none';
+        }
+    });
+    
+    // Form validation
+    (function() {
+        'use strict';
+        window.addEventListener('load', function() {
+            var forms = document.getElementsByClassName('needs-validation');
+            var validation = Array.prototype.filter.call(forms, function(form) {
+                form.addEventListener('submit', function(event) {
+                    if (form.checkValidity() === false) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }
+                    form.classList.add('was-validated');
+                }, false);
+            });
+        }, false);
+    })();
+    
+    // Password confirmation validation
+    document.getElementById('password_confirmation').addEventListener('input', function() {
+        const password = document.getElementById('password').value;
+        const confirmation = this.value;
+        
+        if (confirmation && password !== confirmation) {
+            this.setCustomValidity('Passwords do not match');
+        } else {
+            this.setCustomValidity('');
+        }
+    });
+</script>
+@endsection 

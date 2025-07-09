@@ -91,127 +91,10 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 		c.JSON(200, gin.H{"message": "Auth routes are working"})
 	}).Name("test.auth")
 
-	// Register auth routes using router methods (middleware passed as variadic parameters)
-	r.GET("/auth/login", func(c *gin.Context) {
-		c.HTML(200, "auth.login", gin.H{
-			"title":      "Login",
-			"csrf_token": p.generateCSRFToken(c),
-		})
-	}, webMiddleware...).Name("auth.login")
+	// NOTE: Auth and admin routes are now registered in RouteServiceProvider
+	// to avoid conflicts and use proper controllers
 
-	r.GET("/auth/register", func(c *gin.Context) {
-		c.HTML(200, "auth.register", gin.H{
-			"title":      "Register",
-			"csrf_token": p.generateCSRFToken(c),
-		})
-	}, webMiddleware...).Name("auth.register")
-
-	r.GET("/auth/forgot-password", func(c *gin.Context) {
-		c.HTML(200, "auth.forgot-password", gin.H{
-			"title":      "Forgot Password",
-			"csrf_token": p.generateCSRFToken(c),
-		})
-	}, webMiddleware...).Name("auth.forgot-password")
-
-	// POST routes for form submissions (with CSRF protection)
-	postMiddleware := append(webMiddleware, middleware.CSRFMiddleware())
-
-	r.POST("/auth/login", func(c *gin.Context) {
-		// Get form data
-		email := c.PostForm("email")
-		password := c.PostForm("password")
-		remember := c.PostForm("remember") == "1"
-
-		// Validate input
-		if email == "" || password == "" {
-			c.HTML(400, "auth.login", gin.H{
-				"title":      "Login",
-				"csrf_token": p.generateCSRFToken(c),
-				"error":      "Email and password are required",
-				"old":        gin.H{"email": email},
-			})
-			return
-		}
-
-		// Create login request
-		loginReq := requests.NewLoginRequest()
-		loginReq.Email = email
-		loginReq.Password = password
-
-		// Attempt authentication
-		loginResponse, err := authService.Login(loginReq)
-		if err != nil {
-			c.HTML(400, "auth.login", gin.H{
-				"title":      "Login",
-				"csrf_token": p.generateCSRFToken(c),
-				"error":      "Invalid email or password",
-				"old":        gin.H{"email": email},
-			})
-			return
-		}
-
-		// For web authentication, we'll use simple session storage
-		// TODO: Integrate with proper session middleware
-		maxAge := 86400 // 1 day default
-		if remember {
-			maxAge = 86400 * 30 // 30 days if remember me is checked
-		}
-		c.SetCookie("access_token", loginResponse.Auth.AccessToken, maxAge, "/", "", false, true)
-		c.SetCookie("user_id", loginResponse.Auth.User.ID, maxAge, "/", "", false, true)
-
-		// Set user in context for other middleware
-		c.Set("user", loginResponse.Auth.User)
-
-		// Redirect to intended page or dashboard
-		redirectTo := c.Query("redirect")
-		if redirectTo == "" {
-			redirectTo = "/admin"
-		}
-		c.Redirect(302, redirectTo)
-	}, postMiddleware...).Name("auth.login.post")
-
-	r.POST("/auth/register", func(c *gin.Context) {
-		// TODO: Implement registration logic
-		c.JSON(200, gin.H{"message": "Register POST handler - to be implemented"})
-	}, postMiddleware...).Name("auth.register.post")
-
-	r.POST("/auth/forgot-password", func(c *gin.Context) {
-		// TODO: Implement forgot password logic
-		c.JSON(200, gin.H{"message": "Forgot password POST handler - to be implemented"})
-	}, postMiddleware...).Name("auth.forgot-password.post")
-
-	// Register admin routes with authentication middleware
-	adminMiddleware := append(webMiddleware, middleware.WebAuthenticationMiddleware())
-
-	r.GET("/admin", func(c *gin.Context) {
-		c.HTML(200, "admin.dashboard", gin.H{
-			"title": "Admin Dashboard",
-			"stats": gin.H{
-				"total_users":      0,
-				"total_roles":      0,
-				"total_tenants":    0,
-				"total_activities": 0,
-			},
-		})
-	}, adminMiddleware...).Name("admin.dashboard")
-
-	r.GET("/admin/users", func(c *gin.Context) {
-		c.HTML(200, "admin.users.index", gin.H{
-			"title": "Users",
-		})
-	}, adminMiddleware...).Name("admin.users.index")
-
-	r.GET("/admin/roles", func(c *gin.Context) {
-		c.HTML(200, "admin.roles.index", gin.H{
-			"title": "Roles",
-		})
-	}, adminMiddleware...).Name("admin.roles.index")
-
-	r.GET("/admin/permissions", func(c *gin.Context) {
-		c.HTML(200, "admin.permissions.index", gin.H{
-			"title": "Permissions",
-		})
-	}, adminMiddleware...).Name("admin.permissions.index")
+	// Keep only test routes that don't conflict with main routes
 
 	// Register simple auth routes without complex middleware for testing
 	r.GET("/auth/login-simple", func(c *gin.Context) {
@@ -268,6 +151,13 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 			"roles":         user.Roles,
 		})
 	}).Name("test.user")
+
+	// Add debug template route
+	r.GET("/test-template-debug", func(c *gin.Context) {
+		c.HTML(200, "simple-test", gin.H{
+			"title": "Debug Template Test",
+		})
+	}).Name("test.template.debug")
 
 	// Add test login route without CSRF protection
 	r.POST("/test-login", func(c *gin.Context) {
@@ -578,7 +468,7 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 		// Add debug route to list all templates
 		r.GET("/debug/templates", func(c *gin.Context) {
 			// Get template engine
-			engine := app.MustMake("template.engine").(*template.HTMLEngine)
+			engine := app.MustMake("template.engine").(*template.BladeEngine)
 
 			// This is a simple way to check what templates are available
 			testTemplates := []string{
@@ -603,6 +493,104 @@ func (p *WebServiceProvider) registerWebRoutes(r *router.Router, app *framework.
 				"message":   "Template availability check",
 			})
 		}).Name("debug.templates")
+
+		// Debug template engine status
+		r.GET("/debug/template-engine", func(c *gin.Context) {
+			templateEngine := app.GetContainer().MustMake("template.engine").(*template.BladeEngine)
+
+			c.JSON(200, gin.H{
+				"debug":            true,
+				"has_auth_login":   templateEngine.HasTemplate("auth.login"),
+				"has_layouts_base": templateEngine.HasTemplate("layouts.base"),
+				"template_engine":  "Inheritance",
+			})
+		}).Name("debug.template.engine")
+
+		// Debug template processing details
+		r.GET("/debug/template-processing", func(c *gin.Context) {
+			templateEngine := app.GetContainer().MustMake("template.engine").(*template.BladeEngine)
+
+			// Try to get template info for auth.login
+			response := gin.H{
+				"debug": true,
+			}
+
+			// Test parsing a simple template
+			testContent := `@extends("layouts.base")
+@section("content")
+<h1>Test Content</h1>
+@endsection`
+
+			err := templateEngine.AddTemplate("test.debug", testContent)
+			if err != nil {
+				response["add_template_error"] = err.Error()
+			} else {
+				response["add_template_success"] = true
+			}
+
+			// Try to render the test template
+			result, err := templateEngine.Render("test.debug", map[string]interface{}{
+				"title": "Debug Test",
+			})
+			if err != nil {
+				response["render_error"] = err.Error()
+				response["render_error_full"] = fmt.Sprintf("%+v", err)
+			} else {
+				response["render_success"] = true
+				response["render_length"] = len(result)
+				// Show first 500 chars of result
+				if len(result) > 500 {
+					response["render_preview"] = result[:500] + "..."
+				} else {
+					response["render_preview"] = result
+				}
+			}
+
+			c.JSON(200, response)
+		}).Name("debug.template.processing")
+
+		// Debug template inheritance chain building
+		r.GET("/debug/template-chain", func(c *gin.Context) {
+			templateEngine := app.GetContainer().MustMake("template.engine").(*template.BladeEngine)
+
+			response := gin.H{
+				"debug": true,
+			}
+
+			// Test with a simpler template to debug the inheritance chain
+			simpleTestContent := `@extends("layouts.base")
+@section("content")
+<h1>Simple Test</h1>
+@endsection`
+
+			err := templateEngine.AddTemplate("simple.test", simpleTestContent)
+			if err != nil {
+				response["add_error"] = err.Error()
+				c.JSON(500, response)
+				return
+			}
+
+			// Try to get the inheritance chain details
+			// We'll need to add a method to expose this, but for now let's try rendering
+			result, err := templateEngine.Render("simple.test", map[string]interface{}{
+				"title":   "Simple Test",
+				"appName": "GoLaravel Debug",
+			})
+
+			if err != nil {
+				response["render_error"] = err.Error()
+			} else {
+				response["render_success"] = true
+				response["result_length"] = len(result)
+				if len(result) < 2000 {
+					response["result"] = result
+				} else {
+					response["result_preview"] = result[:1000] + "\n... [truncated] ..."
+				}
+			}
+
+			c.JSON(200, response)
+		}).Name("debug.template.chain")
 	}
 }
 

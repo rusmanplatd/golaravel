@@ -1,422 +1,418 @@
-{{template "layouts/admin.html" .}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ .title }} - GoLaravel Admin</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <nav class="col-md-2 d-none d-md-block bg-light sidebar">
+                <div class="sidebar-sticky">
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/dashboard">
+                                <i class="fas fa-tachometer-alt me-2"></i>
+                                Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/users">
+                                <i class="fas fa-users me-2"></i>
+                                Users
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/roles">
+                                <i class="fas fa-user-tag me-2"></i>
+                                Roles
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/admin/permissions">
+                                <i class="fas fa-key me-2"></i>
+                                Permissions
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" href="/admin/tenants">
+                                <i class="fas fa-building me-2"></i>
+                                Tenants
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
 
-{{define "content"}}
-<div class="p-6">
-    <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-3xl font-bold text-gray-900">{{.tenant.Name}}</h1>
-                <p class="text-gray-600 mt-2">{{.tenant.Description}}</p>
-                <div class="flex items-center mt-2 space-x-4">
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                        {{if eq .tenant.Status "active"}}bg-green-100 text-green-800{{else if eq .tenant.Status "suspended"}}bg-yellow-100 text-yellow-800{{else}}bg-red-100 text-red-800{{end}}">
-                        {{.tenant.Status | title}}
-                    </span>
-                    {{if .tenant.Domain}}
-                    <span class="text-sm text-gray-600">
-                        <i class="fas fa-globe mr-1"></i>
-                        {{.tenant.Domain}}
-                    </span>
-                    {{end}}
-                </div>
-            </div>
-            <div class="flex items-center space-x-4">
-                <a href="/admin/tenants/{{.tenant.ID}}/edit" 
-                   class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 inline-flex items-center">
-                    <i class="fas fa-edit mr-2"></i>
-                    Edit Tenant
-                </a>
-                <a href="/admin/tenants" 
-                   class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 inline-flex items-center">
-                    <i class="fas fa-arrow-left mr-2"></i>
-                    Back to Tenants
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <!-- Stats Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-users text-blue-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Users</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.stats.total_users}}</p>
-                    <p class="text-xs text-gray-500">
-                        Limit: {{.tenant.MaxUsers}}
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-hdd text-green-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Storage</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.stats.storage_used_gb}}GB</p>
-                    <p class="text-xs text-gray-500">
-                        Limit: {{.tenant.MaxStorage}}GB
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-code text-purple-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">API Calls</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.stats.api_calls_today}}</p>
-                    <p class="text-xs text-gray-500">
-                        Limit: {{.tenant.MaxAPICalls}}/day
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center">
-                <div class="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
-                    <i class="fas fa-chart-line text-orange-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <p class="text-sm font-medium text-gray-600">Activities</p>
-                    <p class="text-2xl font-bold text-gray-900">{{.stats.activities_today}}</p>
-                    <p class="text-xs text-green-600">
-                        +{{.stats.activities_week}} this week
-                    </p>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Main Content Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <!-- Left Column -->
-        <div class="lg:col-span-2 space-y-8">
-            <!-- Basic Information -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Basic Information</h3>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Tenant ID</label>
-                        <div class="text-sm text-gray-900 font-mono">{{.tenant.ID}}</div>
-                    </div>
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Slug</label>
-                        <div class="text-sm text-gray-900">{{.tenant.Slug}}</div>
-                    </div>
-                    
-                    {{if .tenant.Domain}}
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Domain</label>
-                        <div class="text-sm text-gray-900">
-                            <a href="https://{{.tenant.Domain}}" target="_blank" class="text-blue-600 hover:text-blue-800">
-                                {{.tenant.Domain}}
-                                <i class="fas fa-external-link-alt ml-1"></i>
+            <!-- Main content -->
+            <main class="col-md-10 ms-sm-auto px-4">
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">
+                        <i class="fas fa-building me-2"></i>
+                        Tenant Details
+                    </h1>
+                    <div class="btn-toolbar mb-2 mb-md-0">
+                        <div class="btn-group me-2">
+                            <a href="/admin/tenants/{{ .tenant.ID }}/edit" class="btn btn-sm btn-outline-secondary">
+                                <i class="fas fa-edit me-1"></i>
+                                Edit
+                            </a>
+                            <a href="/admin/tenants/{{ .tenant.ID }}/users" class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-users me-1"></i>
+                                Users
+                            </a>
+                            <a href="/admin/tenants/{{ .tenant.ID }}/settings" class="btn btn-sm btn-outline-info">
+                                <i class="fas fa-cog me-1"></i>
+                                Settings
                             </a>
                         </div>
-                    </div>
-                    {{end}}
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Timezone</label>
-                        <div class="text-sm text-gray-900">{{.tenant.Timezone}}</div>
-                    </div>
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Language</label>
-                        <div class="text-sm text-gray-900">{{.tenant.Language}}</div>
-                    </div>
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Created</label>
-                        <div class="text-sm text-gray-900">{{.tenant.CreatedAt.Format "January 2, 2006"}}</div>
-                        <div class="text-xs text-gray-600">by {{.tenant.CreatedByUser.Name}}</div>
+                        <a href="/admin/tenants" class="btn btn-sm btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>
+                            Back to Tenants
+                        </a>
                     </div>
                 </div>
-            </div>
 
-            <!-- Features -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Enabled Features</h3>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div class="flex items-center p-3 {{if .tenant.HasFeature "users"}}bg-green-50 border-green-200{{else}}bg-gray-50 border-gray-200{{end}} border rounded-lg">
-                        <div class="w-8 h-8 {{if .tenant.HasFeature "users"}}bg-green-100{{else}}bg-gray-100{{end}} rounded-lg flex items-center justify-center mr-3">
-                            <i class="fas fa-users {{if .tenant.HasFeature "users"}}text-green-600{{else}}text-gray-400{{end}}"></i>
+                <!-- Flash Messages -->
+                {{ if .flash_success }}
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <i class="fas fa-check-circle me-2"></i>
+                    {{ .flash_success }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {{ end }}
+
+                {{ if .flash_error }}
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="fas fa-exclamation-circle me-2"></i>
+                    {{ .flash_error }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {{ end }}
+
+                <div class="row">
+                    <!-- Tenant Information -->
+                    <div class="col-md-8">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    Tenant Information
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <p><strong>Name:</strong> {{ .tenant.Name }}</p>
+                                        <p><strong>Slug:</strong> {{ .tenant.Slug }}</p>
+                                        <p><strong>Domain:</strong> {{ .tenant.Domain }}</p>
+                                        <p><strong>Status:</strong> 
+                                            {{ if .tenant.IsActive }}
+                                                <span class="badge bg-success">Active</span>
+                                            {{ else }}
+                                                <span class="badge bg-danger">Inactive</span>
+                                            {{ end }}
+                                        </p>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <p><strong>Created:</strong> {{ .tenant.CreatedAt.Format "2006-01-02 15:04:05" }}</p>
+                                        <p><strong>Updated:</strong> {{ .tenant.UpdatedAt.Format "2006-01-02 15:04:05" }}</p>
+                                        <p><strong>ID:</strong> <code>{{ .tenant.ID }}</code></p>
+                                    </div>
+                                </div>
+                                
+                                {{ if .tenant.Description }}
+                                <div class="mt-3">
+                                    <strong>Description:</strong>
+                                    <p class="text-muted">{{ .tenant.Description }}</p>
+                                </div>
+                                {{ end }}
+                            </div>
                         </div>
-                        <div>
-                            <div class="text-sm font-medium {{if .tenant.HasFeature "users"}}text-green-900{{else}}text-gray-500{{end}}">User Management</div>
-                            <div class="text-xs {{if .tenant.HasFeature "users"}}text-green-600{{else}}text-gray-400{{end}}">
-                                {{if .tenant.HasFeature "users"}}Enabled{{else}}Disabled{{end}}
+
+                        <!-- Tenant Users -->
+                        <div class="card mt-4">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-users me-2"></i>
+                                    Tenant Users
+                                </h5>
+                                <a href="/admin/tenants/{{ .tenant.ID }}/users/add" class="btn btn-sm btn-primary">
+                                    <i class="fas fa-plus me-1"></i>
+                                    Add User
+                                </a>
+                            </div>
+                            <div class="card-body">
+                                {{ if .users }}
+                                <div class="table-responsive">
+                                    <table class="table table-striped">
+                                        <thead>
+                                            <tr>
+                                                <th>Name</th>
+                                                <th>Email</th>
+                                                <th>Role</th>
+                                                <th>Status</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {{ range .users }}
+                                            <tr>
+                                                <td>{{ .Name }}</td>
+                                                <td>{{ .Email }}</td>
+                                                <td>
+                                                    {{ if .TenantRole }}
+                                                        <span class="badge bg-primary">{{ .TenantRole }}</span>
+                                                    {{ else }}
+                                                        <span class="badge bg-secondary">Member</span>
+                                                    {{ end }}
+                                                </td>
+                                                <td>
+                                                    {{ if .IsActive }}
+                                                        <span class="badge bg-success">Active</span>
+                                                    {{ else }}
+                                                        <span class="badge bg-danger">Inactive</span>
+                                                    {{ end }}
+                                                </td>
+                                                <td>
+                                                    <div class="btn-group btn-group-sm">
+                                                        <a href="/admin/users/{{ .ID }}" class="btn btn-outline-primary">
+                                                            <i class="fas fa-eye"></i>
+                                                        </a>
+                                                        <button class="btn btn-outline-warning" onclick="updateUserRole('{{ .ID }}')">
+                                                            <i class="fas fa-user-tag"></i>
+                                                        </button>
+                                                        <button class="btn btn-outline-danger" onclick="removeUser('{{ .ID }}')">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                            {{ end }}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {{ else }}
+                                <p class="text-muted text-center">No users found for this tenant.</p>
+                                {{ end }}
                             </div>
                         </div>
                     </div>
-                    
-                    <div class="flex items-center p-3 {{if .tenant.HasFeature "api"}}bg-green-50 border-green-200{{else}}bg-gray-50 border-gray-200{{end}} border rounded-lg">
-                        <div class="w-8 h-8 {{if .tenant.HasFeature "api"}}bg-green-100{{else}}bg-gray-100{{end}} rounded-lg flex items-center justify-center mr-3">
-                            <i class="fas fa-code {{if .tenant.HasFeature "api"}}text-green-600{{else}}text-gray-400{{end}}"></i>
+
+                    <!-- Sidebar -->
+                    <div class="col-md-4">
+                        <!-- Statistics -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-chart-bar me-2"></i>
+                                    Statistics
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row text-center">
+                                    <div class="col-6">
+                                        <div class="border-end">
+                                            <h4 class="text-primary">{{ .stats.total_users }}</h4>
+                                            <small class="text-muted">Total Users</small>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <h4 class="text-success">{{ .stats.active_users }}</h4>
+                                        <small class="text-muted">Active Users</small>
+                                    </div>
+                                </div>
+                                <hr>
+                                <div class="row text-center">
+                                    <div class="col-6">
+                                        <div class="border-end">
+                                            <h4 class="text-info">{{ .stats.total_resources }}</h4>
+                                            <small class="text-muted">Resources</small>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <h4 class="text-warning">{{ .stats.storage_used }}</h4>
+                                        <small class="text-muted">Storage Used</small>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <div>
-                            <div class="text-sm font-medium {{if .tenant.HasFeature "api"}}text-green-900{{else}}text-gray-500{{end}}">API Access</div>
-                            <div class="text-xs {{if .tenant.HasFeature "api"}}text-green-600{{else}}text-gray-400{{end}}">
-                                {{if .tenant.HasFeature "api"}}Enabled{{else}}Disabled{{end}}
+
+                        <!-- Quick Actions -->
+                        <div class="card mt-4">
+                            <div class="card-header">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-bolt me-2"></i>
+                                    Quick Actions
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="d-grid gap-2">
+                                    <a href="/admin/tenants/{{ .tenant.ID }}/edit" class="btn btn-outline-primary">
+                                        <i class="fas fa-edit me-2"></i>
+                                        Edit Tenant
+                                    </a>
+                                    <a href="/admin/tenants/{{ .tenant.ID }}/users" class="btn btn-outline-info">
+                                        <i class="fas fa-users me-2"></i>
+                                        Manage Users
+                                    </a>
+                                    <a href="/admin/tenants/{{ .tenant.ID }}/settings" class="btn btn-outline-secondary">
+                                        <i class="fas fa-cog me-2"></i>
+                                        Settings
+                                    </a>
+                                    <button class="btn btn-outline-warning" onclick="toggleTenantStatus('{{ .tenant.ID }}')">
+                                        <i class="fas fa-power-off me-2"></i>
+                                        {{ if .tenant.IsActive }}Deactivate{{ else }}Activate{{ end }}
+                                    </button>
+                                    <button class="btn btn-outline-danger" onclick="deleteTenant('{{ .tenant.ID }}')">
+                                        <i class="fas fa-trash me-2"></i>
+                                        Delete Tenant
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
-                    
-                    <div class="flex items-center p-3 {{if .tenant.HasFeature "storage"}}bg-green-50 border-green-200{{else}}bg-gray-50 border-gray-200{{end}} border rounded-lg">
-                        <div class="w-8 h-8 {{if .tenant.HasFeature "storage"}}bg-green-100{{else}}bg-gray-100{{end}} rounded-lg flex items-center justify-center mr-3">
-                            <i class="fas fa-hdd {{if .tenant.HasFeature "storage"}}text-green-600{{else}}text-gray-400{{end}}"></i>
-                        </div>
-                        <div>
-                            <div class="text-sm font-medium {{if .tenant.HasFeature "storage"}}text-green-900{{else}}text-gray-500{{end}}">File Storage</div>
-                            <div class="text-xs {{if .tenant.HasFeature "storage"}}text-green-600{{else}}text-gray-400{{end}}">
-                                {{if .tenant.HasFeature "storage"}}Enabled{{else}}Disabled{{end}}
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="flex items-center p-3 {{if .tenant.HasFeature "notifications"}}bg-green-50 border-green-200{{else}}bg-gray-50 border-gray-200{{end}} border rounded-lg">
-                        <div class="w-8 h-8 {{if .tenant.HasFeature "notifications"}}bg-green-100{{else}}bg-gray-100{{end}} rounded-lg flex items-center justify-center mr-3">
-                            <i class="fas fa-bell {{if .tenant.HasFeature "notifications"}}text-green-600{{else}}text-gray-400{{end}}"></i>
-                        </div>
-                        <div>
-                            <div class="text-sm font-medium {{if .tenant.HasFeature "notifications"}}text-green-900{{else}}text-gray-500{{end}}">Notifications</div>
-                            <div class="text-xs {{if .tenant.HasFeature "notifications"}}text-green-600{{else}}text-gray-400{{end}}">
-                                {{if .tenant.HasFeature "notifications"}}Enabled{{else}}Disabled{{end}}
-                            </div>
-                        </div>
-                    </div>
                 </div>
-            </div>
-
-            <!-- Recent Activity -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-lg font-semibold text-gray-900">Recent Activity</h3>
-                    <a href="/admin/activity?tenant_id={{.tenant.ID}}" 
-                       class="text-blue-600 hover:text-blue-800 text-sm font-medium">
-                        View All
-                        <i class="fas fa-arrow-right ml-1"></i>
-                    </a>
-                </div>
-                
-                {{if .recent_activities}}
-                <div class="space-y-4">
-                    {{range .recent_activities}}
-                    <div class="flex items-start space-x-3">
-                        <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                            <i class="fas fa-{{.Icon}} text-blue-600 text-sm"></i>
-                        </div>
-                        <div class="flex-1">
-                            <div class="text-sm text-gray-900">{{.Description}}</div>
-                            <div class="text-xs text-gray-600">
-                                {{.CreatedAt.Format "January 2, 2006 at 3:04 PM"}}
-                                {{if .CauserUser}}by {{.CauserUser.Name}}{{end}}
-                            </div>
-                        </div>
-                    </div>
-                    {{end}}
-                </div>
-                {{else}}
-                <div class="text-center py-8">
-                    <div class="w-16 h-16 mx-auto bg-gray-100 rounded-full flex items-center justify-center mb-4">
-                        <i class="fas fa-history text-gray-400 text-xl"></i>
-                    </div>
-                    <p class="text-gray-600">No recent activity</p>
-                </div>
-                {{end}}
-            </div>
-        </div>
-
-        <!-- Right Column -->
-        <div class="space-y-8">
-            <!-- Quick Actions -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Quick Actions</h3>
-                
-                <div class="space-y-3">
-                    <a href="/admin/tenants/{{.tenant.ID}}/users" 
-                       class="w-full flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
-                        <div class="flex items-center">
-                            <i class="fas fa-users text-blue-600 mr-3"></i>
-                            <span class="text-sm font-medium text-gray-900">Manage Users</span>
-                        </div>
-                        <i class="fas fa-chevron-right text-gray-400"></i>
-                    </a>
-                    
-                    <a href="/admin/tenants/{{.tenant.ID}}/settings" 
-                       class="w-full flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
-                        <div class="flex items-center">
-                            <i class="fas fa-cog text-green-600 mr-3"></i>
-                            <span class="text-sm font-medium text-gray-900">Settings</span>
-                        </div>
-                        <i class="fas fa-chevron-right text-gray-400"></i>
-                    </a>
-                    
-                    <a href="/admin/tenants/{{.tenant.ID}}/files" 
-                       class="w-full flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
-                        <div class="flex items-center">
-                            <i class="fas fa-folder text-purple-600 mr-3"></i>
-                            <span class="text-sm font-medium text-gray-900">File Storage</span>
-                        </div>
-                        <i class="fas fa-chevron-right text-gray-400"></i>
-                    </a>
-                    
-                    <button onclick="exportTenantData()" 
-                            class="w-full flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">
-                        <div class="flex items-center">
-                            <i class="fas fa-download text-orange-600 mr-3"></i>
-                            <span class="text-sm font-medium text-gray-900">Export Data</span>
-                        </div>
-                        <i class="fas fa-chevron-right text-gray-400"></i>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Resource Usage -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Resource Usage</h3>
-                
-                <div class="space-y-4">
-                    <!-- Users Progress -->
-                    <div>
-                        <div class="flex justify-between text-sm mb-1">
-                            <span class="text-gray-600">Users</span>
-                            <span class="text-gray-900">{{.stats.total_users}}/{{.tenant.MaxUsers}}</span>
-                        </div>
-                        <div class="w-full bg-gray-200 rounded-full h-2">
-                            <div class="bg-blue-600 h-2 rounded-full" style="width: {{.stats.users_percentage}}%"></div>
-                        </div>
-                    </div>
-                    
-                    <!-- Storage Progress -->
-                    <div>
-                        <div class="flex justify-between text-sm mb-1">
-                            <span class="text-gray-600">Storage</span>
-                            <span class="text-gray-900">{{.stats.storage_used_gb}}GB/{{.tenant.MaxStorage}}GB</span>
-                        </div>
-                        <div class="w-full bg-gray-200 rounded-full h-2">
-                            <div class="bg-green-600 h-2 rounded-full" style="width: {{.stats.storage_percentage}}%"></div>
-                        </div>
-                    </div>
-                    
-                    <!-- API Calls Progress -->
-                    <div>
-                        <div class="flex justify-between text-sm mb-1">
-                            <span class="text-gray-600">API Calls (Today)</span>
-                            <span class="text-gray-900">{{.stats.api_calls_today}}/{{.tenant.MaxAPICalls}}</span>
-                        </div>
-                        <div class="w-full bg-gray-200 rounded-full h-2">
-                            <div class="bg-purple-600 h-2 rounded-full" style="width: {{.stats.api_calls_percentage}}%"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Custom Settings -->
-            {{if .tenant.CustomSettings}}
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-6">Custom Settings</h3>
-                
-                <div class="bg-gray-50 rounded-lg p-4">
-                    <pre class="text-sm text-gray-900 font-mono whitespace-pre-wrap">{{.tenant.CustomSettingsJSON}}</pre>
-                </div>
-            </div>
-            {{end}}
-
-            <!-- Danger Zone -->
-            <div class="bg-white rounded-xl shadow-sm border border-red-200 p-6">
-                <h3 class="text-lg font-semibold text-red-900 mb-6">Danger Zone</h3>
-                
-                <div class="space-y-3">
-                    {{if eq .tenant.Status "active"}}
-                    <button onclick="suspendTenant()" 
-                            class="w-full bg-yellow-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-yellow-700">
-                        <i class="fas fa-pause mr-2"></i>
-                        Suspend Tenant
-                    </button>
-                    {{else if eq .tenant.Status "suspended"}}
-                    <button onclick="unsuspendTenant()" 
-                            class="w-full bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700">
-                        <i class="fas fa-play mr-2"></i>
-                        Unsuspend Tenant
-                    </button>
-                    {{end}}
-                    
-                    <button onclick="deleteTenant()" 
-                            class="w-full bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700">
-                        <i class="fas fa-trash mr-2"></i>
-                        Delete Tenant
-                    </button>
-                </div>
-            </div>
+            </main>
         </div>
     </div>
-</div>
 
-<script>
-function suspendTenant() {
-    if (confirm('Are you sure you want to suspend this tenant? This will disable access for all tenant users.')) {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = '/admin/tenants/{{.tenant.ID}}/suspend';
-        document.body.appendChild(form);
-        form.submit();
-    }
-}
-
-function unsuspendTenant() {
-    confirmAction('Are you sure you want to unsuspend this tenant?').then((result) => {
-        if (result.isConfirmed) {
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = '/admin/tenants/{{.tenant.ID}}/unsuspend';
-            document.body.appendChild(form);
-            form.submit();
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        function updateUserRole(userId) {
+            Swal.fire({
+                title: 'Update User Role',
+                input: 'select',
+                inputOptions: {
+                    'admin': 'Admin',
+                    'manager': 'Manager',
+                    'member': 'Member'
+                },
+                inputPlaceholder: 'Select a role',
+                showCancelButton: true,
+                confirmButtonText: 'Update',
+                preConfirm: (role) => {
+                    return fetch(`/admin/tenants/{{ .tenant.ID }}/users/${userId}/role`, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-Token': '{{ .csrf_token }}'
+                        },
+                        body: JSON.stringify({ role: role })
+                    })
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('Failed to update role');
+                        }
+                        return response.json();
+                    })
+                    .catch(error => {
+                        Swal.showValidationMessage(`Request failed: ${error}`);
+                    });
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Swal.fire('Updated!', 'User role has been updated.', 'success');
+                    location.reload();
+                }
+            });
         }
-    });
-}
 
-function deleteTenant() {
-    const tenantName = '{{.tenant.Name}}';
-    confirmDelete(`Are you sure you want to delete the tenant "${tenantName}"? This action cannot be undone and will remove all tenant data.`).then((result) => {
-        if (result.isConfirmed) {
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = '/admin/tenants/{{.tenant.ID}}';
+        function removeUser(userId) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: "This will remove the user from this tenant!",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Yes, remove user!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch(`/admin/tenants/{{ .tenant.ID }}/users/${userId}`, {
+                        method: 'DELETE',
+                        headers: {
+                            'X-CSRF-Token': '{{ .csrf_token }}'
+                        }
+                    })
+                    .then(response => {
+                        if (response.ok) {
+                            Swal.fire('Removed!', 'User has been removed from tenant.', 'success');
+                            location.reload();
+                        } else {
+                            Swal.fire('Error!', 'Failed to remove user.', 'error');
+                        }
+                    });
+                }
+            });
+        }
+
+        function toggleTenantStatus(tenantId) {
+            const action = {{ if .tenant.IsActive }}'deactivate'{{ else }}'activate'{{ end }};
             
-            const methodInput = document.createElement('input');
-            methodInput.type = 'hidden';
-            methodInput.name = '_method';
-            methodInput.value = 'DELETE';
-            form.appendChild(methodInput);
-            
-            document.body.appendChild(form);
-            form.submit();
+            Swal.fire({
+                title: `Are you sure you want to ${action} this tenant?`,
+                text: `This will ${action} the tenant and affect all its users!`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#3085d6',
+                cancelButtonColor: '#d33',
+                confirmButtonText: `Yes, ${action} it!`
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch(`/admin/tenants/${tenantId}/toggle-status`, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-Token': '{{ .csrf_token }}'
+                        }
+                    })
+                    .then(response => {
+                        if (response.ok) {
+                            Swal.fire('Success!', `Tenant has been ${action}d.`, 'success');
+                            location.reload();
+                        } else {
+                            Swal.fire('Error!', `Failed to ${action} tenant.`, 'error');
+                        }
+                    });
+                }
+            });
         }
-    });
-}
 
-function exportTenantData() {
-    confirmAction('Export all tenant data? This may take a few minutes for large tenants.').then((result) => {
-        if (result.isConfirmed) {
-            window.location.href = '/admin/tenants/{{.tenant.ID}}/export';
+        function deleteTenant(tenantId) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: "This will permanently delete the tenant and all its data!",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Yes, delete it!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch(`/admin/tenants/${tenantId}`, {
+                        method: 'DELETE',
+                        headers: {
+                            'X-CSRF-Token': '{{ .csrf_token }}'
+                        }
+                    })
+                    .then(response => {
+                        if (response.ok) {
+                            Swal.fire('Deleted!', 'Tenant has been deleted.', 'success');
+                            window.location.href = '/admin/tenants';
+                        } else {
+                            Swal.fire('Error!', 'Failed to delete tenant.', 'error');
+                        }
+                    });
+                }
+            });
         }
-    });
-}
-</script>
-{{end}} 
+    </script>
+</body>
+</html> 

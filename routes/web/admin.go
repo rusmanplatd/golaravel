@@ -60,12 +60,12 @@ func AdminRoutes(router *gin.Engine,
 
 	// Dashboard
 	admin.GET("/", func(c *gin.Context) {
-		c.HTML(200, "admin/dashboard", gin.H{
+		c.HTML(200, "dashboard.html", gin.H{
 			"title": "Admin Dashboard",
 		})
 	})
 	admin.GET("/dashboard", func(c *gin.Context) {
-		c.HTML(200, "admin/dashboard", gin.H{
+		c.HTML(200, "dashboard.html", gin.H{
 			"title": "Admin Dashboard",
 		})
 	})

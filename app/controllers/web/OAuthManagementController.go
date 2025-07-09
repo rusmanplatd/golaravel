@@ -57,7 +57,7 @@ func (c *OAuthManagementController) Index(ctx *gin.Context) {
 	// Get all user's OAuth tokens grouped by client
 	tokens, err := c.oauthService.GetUserTokens(userModel.ID)
 	if err != nil {
-		ctx.HTML(http.StatusInternalServerError, "error.html", gin.H{
+		ctx.HTML(http.StatusInternalServerError, "error", gin.H{
 			"error": "Failed to load OAuth authorizations",
 		})
 		return
@@ -139,7 +139,7 @@ func (c *OAuthManagementController) Index(ctx *gin.Context) {
 		authorizations = append(authorizations, authorization)
 	}
 
-	ctx.HTML(http.StatusOK, "oauth/manage.html", gin.H{
+	ctx.HTML(http.StatusOK, "oauth.tokens", gin.H{
 		"user":           userModel,
 		"authorizations": authorizations,
 		"title":          "Manage App Permissions",
@@ -166,7 +166,7 @@ func (c *OAuthManagementController) Show(ctx *gin.Context) {
 	// Get client information
 	client, err := c.oauthService.GetClient(clientID)
 	if err != nil {
-		ctx.HTML(http.StatusNotFound, "error.html", gin.H{
+		ctx.HTML(http.StatusNotFound, "error", gin.H{
 			"error": "App not found",
 		})
 		return
@@ -175,14 +175,14 @@ func (c *OAuthManagementController) Show(ctx *gin.Context) {
 	// Get user's tokens for this client
 	tokens, err := c.oauthService.GetUserTokensForClient(userModel.ID, clientID)
 	if err != nil {
-		ctx.HTML(http.StatusInternalServerError, "error.html", gin.H{
+		ctx.HTML(http.StatusInternalServerError, "error", gin.H{
 			"error": "Failed to load app authorization details",
 		})
 		return
 	}
 
 	if len(tokens) == 0 {
-		ctx.HTML(http.StatusNotFound, "error.html", gin.H{
+		ctx.HTML(http.StatusNotFound, "error", gin.H{
 			"error": "No authorization found for this app",
 		})
 		return
@@ -251,7 +251,7 @@ func (c *OAuthManagementController) Show(ctx *gin.Context) {
 		TotalTokens:  len(tokens),
 	}
 
-	ctx.HTML(http.StatusOK, "oauth/app-detail.html", gin.H{
+	ctx.HTML(http.StatusOK, "oauth.app-detail", gin.H{
 		"user":          userModel,
 		"authorization": authorization,
 		"title":         "App Permissions - " + client.Name,
