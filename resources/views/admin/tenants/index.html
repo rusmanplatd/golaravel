@@ -303,9 +303,22 @@
 
 <script>
 function deleteTenant(tenantId, tenantName) {
-    document.getElementById('tenantName').textContent = tenantName;
-    document.getElementById('deleteTenantForm').action = '/admin/tenants/' + tenantId;
-    $('#deleteTenantModal').modal('show');
+    confirmDelete(`Are you sure you want to delete the tenant "${tenantName}"? This action cannot be undone.`).then((result) => {
+        if (result.isConfirmed) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/admin/tenants/' + tenantId;
+            
+            const methodInput = document.createElement('input');
+            methodInput.type = 'hidden';
+            methodInput.name = '_method';
+            methodInput.value = 'DELETE';
+            form.appendChild(methodInput);
+            
+            document.body.appendChild(form);
+            form.submit();
+        }
+    });
 }
 </script>
 {{end}} 

@@ -1,5 +1,5 @@
 // GoLaravel Admin JavaScript
-// Main admin interface functionality
+// Main admin interface functionality with Bootstrap 5 and SweetAlert2
 
 (function() {
     'use strict';
@@ -16,13 +16,35 @@
             this.initConfirmations();
             this.initTooltips();
             this.initNotifications();
+            this.initBootstrap();
+        },
+
+        // Initialize Bootstrap 5 components
+        initBootstrap: function() {
+            // Initialize tooltips
+            const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+            const tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+                return new bootstrap.Tooltip(tooltipTriggerEl);
+            });
+
+            // Initialize popovers
+            const popoverTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="popover"]'));
+            const popoverList = popoverTriggerList.map(function (popoverTriggerEl) {
+                return new bootstrap.Popover(popoverTriggerEl);
+            });
+
+            // Initialize toasts
+            const toastElList = [].slice.call(document.querySelectorAll('.toast'));
+            const toastList = toastElList.map(function (toastEl) {
+                return new bootstrap.Toast(toastEl);
+            });
         },
 
         // Sidebar functionality
         initSidebar: function() {
-            const sidebarToggle = document.querySelector('.sidebar-toggle');
-            const sidebar = document.querySelector('.sidebar');
-            const mainContent = document.querySelector('.main-content');
+            const sidebarToggle = document.querySelector('#sidebarToggle');
+            const sidebar = document.querySelector('#sidebar');
+            const mainContent = document.querySelector('#mainContent');
 
             if (sidebarToggle && sidebar && mainContent) {
                 sidebarToggle.addEventListener('click', function() {
@@ -50,7 +72,7 @@
 
             // Active navigation highlighting
             const currentPath = window.location.pathname;
-            const navLinks = document.querySelectorAll('.sidebar-nav-link');
+            const navLinks = document.querySelectorAll('.sidebar-link');
             
             navLinks.forEach(link => {
                 if (link.getAttribute('href') === currentPath) {
@@ -59,90 +81,35 @@
             });
         },
 
-        // Dropdown functionality
+        // Dropdown functionality (Bootstrap 5 handles most of this)
         initDropdowns: function() {
+            // Custom dropdown event handlers if needed
             const dropdowns = document.querySelectorAll('.dropdown');
             
             dropdowns.forEach(dropdown => {
-                const trigger = dropdown.querySelector('[data-toggle="dropdown"]');
-                const menu = dropdown.querySelector('.dropdown-menu');
-                
-                if (trigger && menu) {
-                    trigger.addEventListener('click', function(e) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        
-                        // Close other dropdowns
-                        dropdowns.forEach(d => {
-                            if (d !== dropdown) {
-                                d.classList.remove('active');
-                            }
-                        });
-                        
-                        dropdown.classList.toggle('active');
-                    });
-                }
-            });
-
-            // Close dropdowns when clicking outside
-            document.addEventListener('click', function() {
-                dropdowns.forEach(dropdown => {
-                    dropdown.classList.remove('active');
+                dropdown.addEventListener('shown.bs.dropdown', function() {
+                    // Focus first input in dropdown if any
+                    const firstInput = dropdown.querySelector('input, select, textarea');
+                    if (firstInput) {
+                        firstInput.focus();
+                    }
                 });
             });
         },
 
-        // Modal functionality
+        // Modal functionality (Bootstrap 5 handles most of this)
         initModals: function() {
-            const modalTriggers = document.querySelectorAll('[data-toggle="modal"]');
             const modals = document.querySelectorAll('.modal');
             
-            modalTriggers.forEach(trigger => {
-                trigger.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const targetModal = document.querySelector(trigger.getAttribute('data-target'));
-                    if (targetModal) {
-                        Admin.showModal(targetModal);
-                    }
-                });
-            });
-
             modals.forEach(modal => {
-                const closeButtons = modal.querySelectorAll('.modal-close, [data-dismiss="modal"]');
-                
-                closeButtons.forEach(closeBtn => {
-                    closeBtn.addEventListener('click', function() {
-                        Admin.hideModal(modal);
-                    });
-                });
-
-                // Close modal when clicking backdrop
-                modal.addEventListener('click', function(e) {
-                    if (e.target === modal) {
-                        Admin.hideModal(modal);
+                modal.addEventListener('shown.bs.modal', function() {
+                    // Focus first input in modal
+                    const firstInput = modal.querySelector('input, select, textarea');
+                    if (firstInput) {
+                        firstInput.focus();
                     }
                 });
             });
-
-            // Close modal with Escape key
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape') {
-                    const activeModal = document.querySelector('.modal.active');
-                    if (activeModal) {
-                        Admin.hideModal(activeModal);
-                    }
-                }
-            });
-        },
-
-        showModal: function(modal) {
-            modal.classList.add('active');
-            document.body.style.overflow = 'hidden';
-        },
-
-        hideModal: function(modal) {
-            modal.classList.remove('active');
-            document.body.style.overflow = '';
         },
 
         // Table functionality
@@ -201,7 +168,6 @@
                     const url = new URL(window.location);
                     url.searchParams.set('sort', sortField);
                     url.searchParams.set('order', newOrder);
-                    
                     window.location.href = url.toString();
                 });
             });
@@ -209,285 +175,219 @@
 
         updateBulkActions: function() {
             const checkedBoxes = document.querySelectorAll('table tbody input[type="checkbox"]:checked');
-            const bulkActions = document.querySelectorAll('.bulk-actions');
+            const bulkActions = document.querySelector('.bulk-actions');
             
-            bulkActions.forEach(bulkAction => {
+            if (bulkActions) {
                 if (checkedBoxes.length > 0) {
-                    bulkAction.style.display = 'block';
-                    const count = bulkAction.querySelector('.selected-count');
-                    if (count) {
-                        count.textContent = checkedBoxes.length;
+                    bulkActions.classList.remove('d-none');
+                    const counter = bulkActions.querySelector('.selected-count');
+                    if (counter) {
+                        counter.textContent = checkedBoxes.length;
                     }
                 } else {
-                    bulkAction.style.display = 'none';
+                    bulkActions.classList.add('d-none');
                 }
-            });
+            }
         },
 
         // Form functionality
         initForms: function() {
-            // Auto-submit forms with data-auto-submit
-            const autoSubmitForms = document.querySelectorAll('form[data-auto-submit]');
+            // Bootstrap 5 form validation
+            const forms = document.querySelectorAll('.needs-validation');
             
-            autoSubmitForms.forEach(form => {
+            forms.forEach(form => {
+                form.addEventListener('submit', function(event) {
+                    if (!form.checkValidity()) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }
+                    form.classList.add('was-validated');
+                }, false);
+            });
+
+            // Auto-save functionality
+            const autoSaveForms = document.querySelectorAll('[data-auto-save]');
+            
+            autoSaveForms.forEach(form => {
                 const inputs = form.querySelectorAll('input, select, textarea');
                 
                 inputs.forEach(input => {
-                    input.addEventListener('change', function() {
-                        form.submit();
-                    });
+                    input.addEventListener('change', Admin.debounce(function() {
+                        Admin.autoSave(form);
+                    }, 1000));
                 });
             });
 
-            // Form validation
-            const forms = document.querySelectorAll('form[data-validate]');
+            // Dynamic form fields
+            const addFieldButtons = document.querySelectorAll('[data-add-field]');
             
-            forms.forEach(form => {
-                form.addEventListener('submit', function(e) {
-                    if (!Admin.validateForm(form)) {
-                        e.preventDefault();
-                    }
-                });
-            });
-
-            // Character counters
-            const textareas = document.querySelectorAll('textarea[data-max-length]');
-            
-            textareas.forEach(textarea => {
-                const maxLength = parseInt(textarea.getAttribute('data-max-length'));
-                const counter = document.createElement('div');
-                counter.className = 'character-counter';
-                counter.style.textAlign = 'right';
-                counter.style.fontSize = '0.75rem';
-                counter.style.color = '#6b7280';
-                counter.style.marginTop = '0.25rem';
-                
-                textarea.parentNode.appendChild(counter);
-                
-                const updateCounter = () => {
-                    const remaining = maxLength - textarea.value.length;
-                    counter.textContent = `${remaining} characters remaining`;
+            addFieldButtons.forEach(button => {
+                button.addEventListener('click', function() {
+                    const template = document.querySelector(button.dataset.template);
+                    const container = document.querySelector(button.dataset.container);
                     
-                    if (remaining < 0) {
-                        counter.style.color = '#ef4444';
-                    } else if (remaining < maxLength * 0.1) {
-                        counter.style.color = '#f59e0b';
-                    } else {
-                        counter.style.color = '#6b7280';
+                    if (template && container) {
+                        const newField = template.cloneNode(true);
+                        newField.classList.remove('d-none');
+                        container.appendChild(newField);
                     }
-                };
-                
-                textarea.addEventListener('input', updateCounter);
-                updateCounter();
+                });
             });
         },
 
-        validateForm: function(form) {
-            let isValid = true;
-            const requiredFields = form.querySelectorAll('[required]');
+        autoSave: function(form) {
+            const formData = new FormData(form);
+            const url = form.getAttribute('data-auto-save');
             
-            requiredFields.forEach(field => {
-                if (!field.value.trim()) {
-                    field.classList.add('is-invalid');
-                    isValid = false;
-                } else {
-                    field.classList.remove('is-invalid');
+            fetch(url, {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
                 }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showSuccess('Changes saved automatically');
+                } else {
+                    showError('Auto-save failed');
+                }
+            })
+            .catch(error => {
+                console.error('Auto-save error:', error);
             });
-            
-            return isValid;
         },
 
         // Flash messages
         initFlashMessages: function() {
-            const flashMessages = document.querySelectorAll('.flash-message');
-            
-            flashMessages.forEach(message => {
-                // Auto-hide after 5 seconds
-                setTimeout(() => {
-                    Admin.hideFlashMessage(message);
-                }, 5000);
-                
-                // Close button
-                const closeBtn = message.querySelector('.close');
-                if (closeBtn) {
-                    closeBtn.addEventListener('click', () => {
-                        Admin.hideFlashMessage(message);
-                    });
-                }
-            });
-        },
-
-        hideFlashMessage: function(message) {
-            message.style.transform = 'translateX(100%)';
-            message.style.opacity = '0';
-            
-            setTimeout(() => {
-                message.remove();
-            }, 300);
-        },
-
-        showFlashMessage: function(type, text) {
-            const message = document.createElement('div');
-            message.className = `flash-message alert alert-${type}`;
-            message.innerHTML = `
-                <i class="fas fa-${this.getIconForType(type)}"></i>
-                ${text}
-                <button type="button" class="close" style="margin-left: auto; background: none; border: none; font-size: 1.25rem; cursor: pointer;">&times;</button>
-            `;
-            
-            document.body.appendChild(message);
-            
-            // Trigger animation
-            setTimeout(() => {
-                message.style.transform = 'translateX(0)';
-                message.style.opacity = '1';
-            }, 10);
-            
-            // Auto-hide
-            setTimeout(() => {
-                this.hideFlashMessage(message);
+            // Auto-hide flash messages after 5 seconds
+            setTimeout(function() {
+                const flashMessages = document.querySelectorAll('.alert:not(.alert-permanent)');
+                flashMessages.forEach(function(message) {
+                    const alert = new bootstrap.Alert(message);
+                    alert.close();
+                });
             }, 5000);
-            
-            // Close button
-            const closeBtn = message.querySelector('.close');
-            closeBtn.addEventListener('click', () => {
-                this.hideFlashMessage(message);
-            });
         },
 
-        getIconForType: function(type) {
-            const icons = {
-                success: 'check-circle',
-                warning: 'exclamation-triangle',
-                danger: 'exclamation-circle',
-                info: 'info-circle'
-            };
-            return icons[type] || 'info-circle';
-        },
-
-        // Confirmation dialogs
+        // Confirmation dialogs with SweetAlert2
         initConfirmations: function() {
-            const confirmButtons = document.querySelectorAll('[data-confirm]');
+            // Delete confirmations
+            const deleteButtons = document.querySelectorAll('[data-confirm-delete]');
             
-            confirmButtons.forEach(button => {
+            deleteButtons.forEach(button => {
                 button.addEventListener('click', function(e) {
-                    const message = button.getAttribute('data-confirm');
-                    if (!confirm(message)) {
-                        e.preventDefault();
-                    }
+                    e.preventDefault();
+                    
+                    const message = button.dataset.confirmDelete || 'Are you sure you want to delete this item?';
+                    
+                    confirmDelete(message).then((result) => {
+                        if (result.isConfirmed) {
+                            if (button.tagName === 'A') {
+                                window.location.href = button.href;
+                            } else if (button.form) {
+                                button.form.submit();
+                            }
+                        }
+                    });
+                });
+            });
+
+            // Action confirmations
+            const actionButtons = document.querySelectorAll('[data-confirm-action]');
+            
+            actionButtons.forEach(button => {
+                button.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    
+                    const message = button.dataset.confirmAction || 'Are you sure you want to perform this action?';
+                    
+                    confirmAction(message).then((result) => {
+                        if (result.isConfirmed) {
+                            if (button.tagName === 'A') {
+                                window.location.href = button.href;
+                            } else if (button.form) {
+                                button.form.submit();
+                            }
+                        }
+                    });
                 });
             });
         },
 
-        // Tooltips
+        // Tooltip functionality
         initTooltips: function() {
-            const tooltips = document.querySelectorAll('[data-tooltip]');
-            
-            tooltips.forEach(element => {
-                element.addEventListener('mouseenter', function() {
-                    Admin.showTooltip(element);
-                });
-                
-                element.addEventListener('mouseleave', function() {
-                    Admin.hideTooltip(element);
-                });
-            });
-        },
-
-        showTooltip: function(element) {
-            const text = element.getAttribute('data-tooltip');
-            const tooltip = document.createElement('div');
-            tooltip.className = 'tooltip';
-            tooltip.textContent = text;
-            tooltip.style.cssText = `
-                position: absolute;
-                background: #1f2937;
-                color: white;
-                padding: 0.5rem 0.75rem;
-                border-radius: 0.375rem;
-                font-size: 0.75rem;
-                z-index: 9999;
-                pointer-events: none;
-                opacity: 0;
-                transition: opacity 0.2s ease;
-            `;
-            
-            document.body.appendChild(tooltip);
-            
-            const rect = element.getBoundingClientRect();
-            tooltip.style.left = rect.left + (rect.width / 2) - (tooltip.offsetWidth / 2) + 'px';
-            tooltip.style.top = rect.top - tooltip.offsetHeight - 8 + 'px';
-            
-            setTimeout(() => {
-                tooltip.style.opacity = '1';
-            }, 10);
-            
-            element._tooltip = tooltip;
-        },
-
-        hideTooltip: function(element) {
-            if (element._tooltip) {
-                element._tooltip.remove();
-                delete element._tooltip;
-            }
+            // Handled in initBootstrap
         },
 
         // Notifications
         initNotifications: function() {
-            const notificationBtn = document.querySelector('.notification-btn');
-            
-            if (notificationBtn) {
-                notificationBtn.addEventListener('click', function() {
-                    // Toggle notification dropdown or redirect to notifications page
-                    console.log('Notification button clicked');
-                });
+            // Real-time notifications (if WebSocket is available)
+            if (window.WebSocket) {
+                this.initWebSocketNotifications();
             }
+
+            // Notification counter
+            const notificationBadge = document.querySelector('.notification-badge');
+            if (notificationBadge) {
+                this.updateNotificationCount();
+            }
+        },
+
+        initWebSocketNotifications: function() {
+            // WebSocket connection for real-time notifications
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/notifications`;
             
-            // Update notification count
+            try {
+                const ws = new WebSocket(wsUrl);
+                
+                ws.onmessage = function(event) {
+                    const notification = JSON.parse(event.data);
+                    Admin.showNotification(notification);
+                };
+                
+                ws.onerror = function(error) {
+                    console.error('WebSocket error:', error);
+                };
+            } catch (error) {
+                console.error('WebSocket connection failed:', error);
+            }
+        },
+
+        showNotification: function(notification) {
+            showInfo(notification.message, notification.title);
             this.updateNotificationCount();
         },
 
         updateNotificationCount: function() {
-            // This would typically fetch from an API
-            // For demo purposes, we'll simulate it
-            const badge = document.querySelector('.notification-badge');
-            if (badge) {
-                // Simulate API call
-                setTimeout(() => {
-                    const count = Math.floor(Math.random() * 10);
-                    if (count > 0) {
-                        badge.textContent = count;
-                        badge.style.display = 'block';
-                    } else {
-                        badge.style.display = 'none';
+            fetch('/admin/notifications/count')
+                .then(response => response.json())
+                .then(data => {
+                    const badge = document.querySelector('.notification-badge');
+                    if (badge) {
+                        badge.textContent = data.count;
+                        badge.style.display = data.count > 0 ? 'inline' : 'none';
                     }
-                }, 1000);
-            }
+                })
+                .catch(error => {
+                    console.error('Failed to update notification count:', error);
+                });
         },
 
         // Utility functions
-        formatNumber: function(num) {
-            return num.toLocaleString();
-        },
-
-        formatDate: function(date) {
-            return new Date(date).toLocaleDateString();
-        },
-
-        formatDateTime: function(date) {
-            return new Date(date).toLocaleString();
-        },
-
-        debounce: function(func, wait) {
+        debounce: function(func, wait, immediate) {
             let timeout;
             return function executedFunction(...args) {
                 const later = () => {
-                    clearTimeout(timeout);
-                    func(...args);
+                    timeout = null;
+                    if (!immediate) func(...args);
                 };
+                const callNow = immediate && !timeout;
                 clearTimeout(timeout);
                 timeout = setTimeout(later, wait);
+                if (callNow) func(...args);
             };
         },
 
@@ -500,93 +400,76 @@
                     'X-Requested-With': 'XMLHttpRequest'
                 }
             };
-            
+
             const config = Object.assign({}, defaults, options);
-            
-            // Add CSRF token if available
-            const csrfToken = document.querySelector('meta[name="csrf-token"]');
-            if (csrfToken) {
-                config.headers['X-CSRF-TOKEN'] = csrfToken.getAttribute('content');
-            }
-            
+
             return fetch(config.url, config)
                 .then(response => {
                     if (!response.ok) {
-                        throw new Error('Network response was not ok');
+                        throw new Error(`HTTP error! status: ${response.status}`);
                     }
                     return response.json();
                 })
                 .catch(error => {
-                    console.error('Ajax error:', error);
-                    Admin.showFlashMessage('danger', 'An error occurred. Please try again.');
+                    console.error('AJAX Error:', error);
+                    showError('An error occurred while processing your request.');
                     throw error;
                 });
         },
 
-        // Data table helpers
-        reloadTable: function(tableId) {
-            // Reload table data via AJAX
-            const table = document.getElementById(tableId);
-            if (table) {
-                // Add loading state
-                table.style.opacity = '0.5';
-                
-                // Simulate reload
-                setTimeout(() => {
-                    table.style.opacity = '1';
-                    Admin.showFlashMessage('success', 'Table updated successfully');
-                }, 1000);
-            }
-        },
-
-        // Search functionality
-        initSearch: function() {
-            const searchInputs = document.querySelectorAll('[data-search]');
+        // Quick actions
+        quickAction: function(action, id, callback) {
+            const url = `/admin/quick-action/${action}/${id}`;
             
-            searchInputs.forEach(input => {
-                const debouncedSearch = this.debounce(() => {
-                    this.performSearch(input.value, input.getAttribute('data-search'));
-                }, 300);
-                
-                input.addEventListener('input', debouncedSearch);
+            this.ajax({
+                url: url,
+                method: 'POST'
+            })
+            .then(data => {
+                if (data.success) {
+                    showSuccess(data.message);
+                    if (callback) callback(data);
+                } else {
+                    showError(data.message);
+                }
+            })
+            .catch(error => {
+                showError('Action failed. Please try again.');
             });
         },
 
-        performSearch: function(query, target) {
-            if (query.length < 2) return;
+        // Bulk actions
+        bulkAction: function(action, ids) {
+            const url = '/admin/bulk-action';
             
-            // Perform search via AJAX
             this.ajax({
-                url: `/admin/${target}/search?q=${encodeURIComponent(query)}`,
-                method: 'GET'
+                url: url,
+                method: 'POST',
+                body: JSON.stringify({
+                    action: action,
+                    ids: ids
+                })
             })
             .then(data => {
-                // Update search results
-                console.log('Search results:', data);
+                if (data.success) {
+                    showSuccess(data.message);
+                    location.reload();
+                } else {
+                    showError(data.message);
+                }
+            })
+            .catch(error => {
+                showError('Bulk action failed. Please try again.');
             });
         }
     };
 
-    // Initialize when DOM is ready
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', function() {
-            Admin.init();
-        });
-    } else {
-        Admin.init();
-    }
+    // Assign to global scope
+    window.Admin = Admin;
 
-    // Handle window resize
-    window.addEventListener('resize', function() {
-        const sidebar = document.querySelector('.sidebar');
-        const mainContent = document.querySelector('.main-content');
-        
-        if (window.innerWidth <= 768) {
-            if (sidebar && mainContent) {
-                sidebar.classList.add('collapsed');
-                mainContent.classList.add('expanded');
-            }
-        }
+    // Initialize when DOM is ready
+    document.addEventListener('DOMContentLoaded', function() {
+        Admin.init();
     });
 
 })(); 

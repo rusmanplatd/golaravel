@@ -6,7 +6,7 @@
 <div class="container-fluid">
     <!-- Page Header -->
     <div class="d-sm-flex align-items-center justify-content-between mb-4">
-        <h1 class="h3 mb-0 text-gray-800">Create Permission</h1>
+        <h1 class="h3 mb-0 text-dark">Create Permission</h1>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="/admin/dashboard">Dashboard</a></li>
@@ -21,9 +21,7 @@
         {{range .flash_error}}
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
             {{.}}
-            <button type="button" class="close" data-dismiss="alert">
-                <span>&times;</span>
-            </button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
         {{end}}
     {{end}}
@@ -32,9 +30,7 @@
         {{range .flash_success}}
         <div class="alert alert-success alert-dismissible fade show" role="alert">
             {{.}}
-            <button type="button" class="close" data-dismiss="alert">
-                <span>&times;</span>
-            </button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
         {{end}}
     {{end}}
@@ -44,14 +40,14 @@
         <div class="col-lg-8">
             <div class="card shadow mb-4">
                 <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Permission Information</h6>
+                    <h6 class="m-0 fw-bold text-primary">Permission Information</h6>
                 </div>
                 <div class="card-body">
-                    <form method="POST" action="/admin/permissions">
+                    <form method="POST" action="/admin/permissions" class="needs-validation" novalidate>
                         {{csrf_field}}
 
-                        <div class="form-group">
-                            <label for="name">Permission Name <span class="text-danger">*</span></label>
+                        <div class="mb-3">
+                            <label for="name" class="form-label">Permission Name <span class="text-danger">*</span></label>
                             <input type="text" 
                                    class="form-control {{if .validation_errors.name}}is-invalid{{end}}" 
                                    id="name" 
@@ -64,13 +60,13 @@
                                     {{index .validation_errors.name 0}}
                                 </div>
                             {{end}}
-                            <small class="form-text text-muted">
+                            <div class="form-text text-muted">
                                 Use a descriptive name with dots for organization (e.g., user.create, post.edit)
-                            </small>
+                            </div>
                         </div>
 
-                        <div class="form-group">
-                            <label for="description">Description</label>
+                        <div class="mb-3">
+                            <label for="description" class="form-label">Description</label>
                             <textarea class="form-control {{if .validation_errors.description}}is-invalid{{end}}" 
                                       id="description" 
                                       name="description" 
@@ -83,18 +79,18 @@
                             {{end}}
                         </div>
 
-                        <div class="form-group">
-                            <label for="guard_name">Guard Name</label>
-                            <select class="form-control" id="guard_name" name="guard_name">
+                        <div class="mb-3">
+                            <label for="guard_name" class="form-label">Guard Name</label>
+                            <select class="form-select" id="guard_name" name="guard_name">
                                 <option value="web" {{if eq .old_input.guard_name "web"}}selected{{end}}>Web</option>
                                 <option value="api" {{if eq .old_input.guard_name "api"}}selected{{end}}>API</option>
                             </select>
-                            <small class="form-text text-muted">
+                            <div class="form-text text-muted">
                                 Select the guard where this permission will be used
-                            </small>
+                            </div>
                         </div>
 
-                        <div class="form-group">
+                        <div class="mb-3">
                             <button type="submit" class="btn btn-primary">
                                 <i class="fas fa-save"></i> Create Permission
                             </button>
@@ -111,7 +107,7 @@
             <!-- Permission Guidelines -->
             <div class="card shadow mb-4">
                 <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Permission Guidelines</h6>
+                    <h6 class="m-0 fw-bold text-primary">Permission Guidelines</h6>
                 </div>
                 <div class="card-body">
                     <h6>Naming Conventions:</h6>
@@ -144,7 +140,7 @@
             <!-- Permission Templates -->
             <div class="card shadow mb-4">
                 <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Quick Templates</h6>
+                    <h6 class="m-0 fw-bold text-primary">Quick Templates</h6>
                 </div>
                 <div class="card-body">
                     <div class="list-group list-group-flush">
@@ -180,5 +176,22 @@ function fillTemplate(name, description) {
     document.getElementById('name').value = name;
     document.getElementById('description').value = description;
 }
+
+// Bootstrap 5 form validation
+(function() {
+    'use strict';
+    window.addEventListener('load', function() {
+        var forms = document.getElementsByClassName('needs-validation');
+        var validation = Array.prototype.filter.call(forms, function(form) {
+            form.addEventListener('submit', function(event) {
+                if (form.checkValidity() === false) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                form.classList.add('was-validated');
+            }, false);
+        });
+    }, false);
+})();
 </script>
 {{end}} 

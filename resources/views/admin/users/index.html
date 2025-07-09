@@ -587,37 +587,43 @@ function closeDeleteModal() {
 }
 
 function verifyEmail(userId) {
-    if (confirm('Mark this user\'s email as verified?')) {
-        fetch('/admin/users/' + userId + '/verify-email', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        }).then(response => {
-            if (response.ok) {
-                location.reload();
-            } else {
-                alert('Failed to verify email');
-            }
-        });
-    }
+    confirmAction('Mark this user\'s email as verified?').then((result) => {
+        if (result.isConfirmed) {
+            fetch('/admin/users/' + userId + '/verify-email', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            }).then(response => {
+                if (response.ok) {
+                    showSuccess('Email verified successfully');
+                    location.reload();
+                } else {
+                    showError('Failed to verify email');
+                }
+            });
+        }
+    });
 }
 
 function restoreUser(userId) {
-    if (confirm('Restore this user account?')) {
-        fetch('/admin/users/' + userId + '/restore', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        }).then(response => {
-            if (response.ok) {
-                location.reload();
-            } else {
-                alert('Failed to restore user');
-            }
-        });
-    }
+    confirmAction('Restore this user account?').then((result) => {
+        if (result.isConfirmed) {
+            fetch('/admin/users/' + userId + '/restore', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            }).then(response => {
+                if (response.ok) {
+                    showSuccess('User restored successfully');
+                    location.reload();
+                } else {
+                    showError('Failed to restore user');
+                }
+            });
+        }
+    });
 }
 
 function changePerPage(value) {

@@ -662,15 +662,19 @@
 
     <script>
         function revokeApp(clientId, appName) {
-            if (confirm(`Are you sure you want to remove all access for "${appName}"? This will revoke all permissions and tokens. The app will no longer be able to access your account.`)) {
-                window.location.href = `/account/apps/${clientId}/revoke`;
-            }
+            confirmAction(`Are you sure you want to remove all access for "${appName}"? This will revoke all permissions and tokens. The app will no longer be able to access your account.`).then((result) => {
+                if (result.isConfirmed) {
+                    window.location.href = `/account/apps/${clientId}/revoke`;
+                }
+            });
         }
 
         function revokeToken(tokenId, tokenName) {
-            if (confirm(`Are you sure you want to revoke ${tokenName}? This specific access token will be invalidated.`)) {
-                window.location.href = `/account/apps/tokens/${tokenId}/revoke`;
-            }
+            confirmAction(`Are you sure you want to revoke ${tokenName}? This specific access token will be invalidated.`).then((result) => {
+                if (result.isConfirmed) {
+                    window.location.href = `/account/apps/tokens/${tokenId}/revoke`;
+                }
+            });
         }
 
         // Clean up URL parameters

@@ -380,37 +380,43 @@ function suspendTenant() {
 }
 
 function unsuspendTenant() {
-    if (confirm('Are you sure you want to unsuspend this tenant?')) {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = '/admin/tenants/{{.tenant.ID}}/unsuspend';
-        document.body.appendChild(form);
-        form.submit();
-    }
+    confirmAction('Are you sure you want to unsuspend this tenant?').then((result) => {
+        if (result.isConfirmed) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/admin/tenants/{{.tenant.ID}}/unsuspend';
+            document.body.appendChild(form);
+            form.submit();
+        }
+    });
 }
 
 function deleteTenant() {
     const tenantName = '{{.tenant.Name}}';
-    if (confirm(`Are you sure you want to delete the tenant "${tenantName}"? This action cannot be undone and will remove all tenant data.`)) {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = '/admin/tenants/{{.tenant.ID}}';
-        
-        const methodInput = document.createElement('input');
-        methodInput.type = 'hidden';
-        methodInput.name = '_method';
-        methodInput.value = 'DELETE';
-        form.appendChild(methodInput);
-        
-        document.body.appendChild(form);
-        form.submit();
-    }
+    confirmDelete(`Are you sure you want to delete the tenant "${tenantName}"? This action cannot be undone and will remove all tenant data.`).then((result) => {
+        if (result.isConfirmed) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/admin/tenants/{{.tenant.ID}}';
+            
+            const methodInput = document.createElement('input');
+            methodInput.type = 'hidden';
+            methodInput.name = '_method';
+            methodInput.value = 'DELETE';
+            form.appendChild(methodInput);
+            
+            document.body.appendChild(form);
+            form.submit();
+        }
+    });
 }
 
 function exportTenantData() {
-    if (confirm('Export all tenant data? This may take a few minutes for large tenants.')) {
-        window.location.href = '/admin/tenants/{{.tenant.ID}}/export';
-    }
+    confirmAction('Export all tenant data? This may take a few minutes for large tenants.').then((result) => {
+        if (result.isConfirmed) {
+            window.location.href = '/admin/tenants/{{.tenant.ID}}/export';
+        }
+    });
 }
 </script>
 {{end}} 
