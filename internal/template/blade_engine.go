@@ -37,6 +37,10 @@ type BladeEngine struct {
 	metrics       *BladeMetrics
 	templateCache *TemplateCache
 	compilerOpts  *CompilerOptions
+	// Hot reload functionality
+	hotReload     bool
+	watchedFiles  map[string]time.Time
+	reloadChannel chan string
 }
 
 // BladeTemplate represents a Blade template
@@ -73,6 +77,7 @@ type BladeCompiler struct {
 	directives           map[string]DirectiveCompiler
 	components           map[string]ComponentCompiler
 	verbatimPlaceholders map[string]string
+	loopVariables        map[string]string // Track loop variables for context-aware conversion
 }
 
 // DirectiveCompiler compiles Blade directives to Go template syntax
@@ -196,6 +201,10 @@ func NewBladeEngine(viewsPath string, logger logger.Logger, debug bool) *BladeEn
 		metrics:       NewBladeMetrics(),
 		templateCache: NewTemplateCache(1000), // 1000 templates max
 		compilerOpts:  NewDefaultCompilerOptions(),
+		// Hot reload initialization
+		hotReload:     debug, // Enable hot reload in debug mode
+		watchedFiles:  make(map[string]time.Time),
+		reloadChannel: make(chan string, 100),
 	}
 
 	// Add default template functions
@@ -222,11 +231,211 @@ func NewBladeMetrics() *BladeMetrics {
 	}
 }
 
+// GetRenderCount returns the render count for a template
+func (m *BladeMetrics) GetRenderCount(name string) int64 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.renderCount[name]
+}
+
+// GetAverageRenderTime returns the average render time for a template
+func (m *BladeMetrics) GetAverageRenderTime(name string) time.Duration {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	count := m.renderCount[name]
+	if count == 0 {
+		return 0
+	}
+	return m.renderTime[name] / time.Duration(count)
+}
+
+// GetTotalRenderTime returns the total render time for a template
+func (m *BladeMetrics) GetTotalRenderTime(name string) time.Duration {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.renderTime[name]
+}
+
+// GetCompileCount returns the compile count for a template
+func (m *BladeMetrics) GetCompileCount(name string) int64 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.compileCount[name]
+}
+
+// GetAverageCompileTime returns the average compile time for a template
+func (m *BladeMetrics) GetAverageCompileTime(name string) time.Duration {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	count := m.compileCount[name]
+	if count == 0 {
+		return 0
+	}
+	return m.compileTime[name] / time.Duration(count)
+}
+
+// GetCacheHitRate returns the cache hit rate as a percentage
+func (m *BladeMetrics) GetCacheHitRate() float64 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	total := m.cacheHits + m.cacheMisses
+	if total == 0 {
+		return 0.0
+	}
+	return float64(m.cacheHits) / float64(total)
+}
+
+// GetTopTemplates returns the top N templates by render count
+func (m *BladeMetrics) GetTopTemplates(n int) []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	type templateCount struct {
+		name  string
+		count int64
+	}
+
+	var templates []templateCount
+	for name, count := range m.renderCount {
+		templates = append(templates, templateCount{name, count})
+	}
+
+	// Sort by count descending
+	for i := 0; i < len(templates)-1; i++ {
+		for j := i + 1; j < len(templates); j++ {
+			if templates[j].count > templates[i].count {
+				templates[i], templates[j] = templates[j], templates[i]
+			}
+		}
+	}
+
+	// Return top N
+	var result []string
+	for i := 0; i < n && i < len(templates); i++ {
+		result = append(result, templates[i].name)
+	}
+	return result
+}
+
+// Reset resets all metrics
+func (m *BladeMetrics) Reset() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.renderCount = make(map[string]int64)
+	m.renderTime = make(map[string]time.Duration)
+	m.compileCount = make(map[string]int64)
+	m.compileTime = make(map[string]time.Duration)
+	m.cacheHits = 0
+	m.cacheMisses = 0
+	m.errorCount = 0
+	m.lastRenderTime = time.Time{}
+}
+
 // NewTemplateCache creates a new template cache
 func NewTemplateCache(maxSize int) *TemplateCache {
 	return &TemplateCache{
 		cache:   make(map[string]*CacheEntry),
 		maxSize: maxSize,
+	}
+}
+
+// Get retrieves a template from cache
+func (tc *TemplateCache) Get(key string) (*CompiledTemplate, bool) {
+	tc.mu.RLock()
+	defer tc.mu.RUnlock()
+
+	entry, exists := tc.cache[key]
+	if !exists {
+		return nil, false
+	}
+
+	// Update access time and hit count
+	entry.AccessTime = time.Now()
+	entry.HitCount++
+
+	return entry.Template, true
+}
+
+// Set stores a template in cache
+func (tc *TemplateCache) Set(key string, template *CompiledTemplate) {
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+
+	// Check if we need to evict entries
+	if tc.currentSize >= tc.maxSize {
+		tc.evictOldest()
+	}
+
+	entry := &CacheEntry{
+		Template:   template,
+		Size:       1, // Simple size calculation
+		AccessTime: time.Now(),
+		HitCount:   0,
+	}
+
+	tc.cache[key] = entry
+	tc.currentSize++
+}
+
+// Delete removes a template from cache
+func (tc *TemplateCache) Delete(key string) {
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+
+	if entry, exists := tc.cache[key]; exists {
+		delete(tc.cache, key)
+		tc.currentSize--
+		if tc.evictionFunc != nil {
+			tc.evictionFunc(key, entry)
+		}
+	}
+}
+
+// Clear removes all templates from cache
+func (tc *TemplateCache) Clear() {
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+
+	tc.cache = make(map[string]*CacheEntry)
+	tc.currentSize = 0
+}
+
+// Size returns the current cache size
+func (tc *TemplateCache) Size() int {
+	tc.mu.RLock()
+	defer tc.mu.RUnlock()
+	return tc.currentSize
+}
+
+// SetEvictionFunc sets a custom eviction function
+func (tc *TemplateCache) SetEvictionFunc(fn func(key string, entry *CacheEntry)) {
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+	tc.evictionFunc = fn
+}
+
+// evictOldest removes the oldest entry from cache
+func (tc *TemplateCache) evictOldest() {
+	var oldestKey string
+	var oldestTime time.Time
+
+	for key, entry := range tc.cache {
+		if oldestKey == "" || entry.AccessTime.Before(oldestTime) {
+			oldestKey = key
+			oldestTime = entry.AccessTime
+		}
+	}
+
+	if oldestKey != "" {
+		if tc.evictionFunc != nil {
+			tc.evictionFunc(oldestKey, tc.cache[oldestKey])
+		}
+		delete(tc.cache, oldestKey)
+		tc.currentSize--
 	}
 }
 
@@ -316,6 +525,18 @@ func (e *BladeEngine) getCompiledTemplate(name string) (*CompiledTemplate, error
 
 	// Check cache if enabled
 	if e.cacheEnabled {
+		// First check the new template cache
+		if compiled, exists := e.templateCache.Get(name); exists {
+			// Check if cache is still valid
+			if compiled.Hash == bladeTemplate.Hash {
+				e.recordCacheHit()
+				return compiled, nil
+			}
+			// Remove invalid cache entry
+			e.templateCache.Delete(name)
+		}
+
+		// Fallback to old cache for compatibility
 		if compiled, exists := e.compiledCache[name]; exists {
 			// Check if cache is still valid
 			if compiled.Hash == bladeTemplate.Hash {
@@ -407,6 +628,7 @@ func (e *BladeEngine) getCompiledTemplate(name string) (*CompiledTemplate, error
 	// Cache if enabled
 	if e.cacheEnabled {
 		e.compiledCache[name] = compiled
+		e.templateCache.Set(name, compiled)
 	}
 
 	return compiled, nil
@@ -510,10 +732,17 @@ func (e *BladeEngine) LoadTemplates(dir string) error {
 			Dependencies: []string{},
 			Components:   []string{},
 			Includes:     []string{},
+			LineMap:      make(map[int]int),
+			Errors:       []TemplateError{},
+			Warnings:     []TemplateWarning{},
+			Metadata:     make(map[string]interface{}),
 		}
 
 		// Parse template metadata
 		e.parseTemplateMetadata(bladeTemplate)
+
+		// Validate template and collect errors/warnings
+		e.validateTemplate(bladeTemplate)
 
 		e.templates[name] = bladeTemplate
 
@@ -650,12 +879,11 @@ func (e *BladeEngine) CreatorFunc(views []string, fn func(data map[string]interf
 	e.composerMgr.CreatorFunc(views, fn)
 }
 
-// Share adds global template data
+// Share adds global data that will be available to all templates
 func (e *BladeEngine) Share(key string, value interface{}) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.globalData[key] = value
-	e.composerMgr.Share(key, value)
 }
 
 // ShareMany adds multiple global template data
@@ -672,12 +900,12 @@ func (e *BladeEngine) ShareMany(data map[string]interface{}) {
 func (e *BladeEngine) prepareTemplateData(data interface{}) map[string]interface{} {
 	var templateData map[string]interface{}
 
-	// Convert data to map
-	switch v := data.(type) {
+	// Convert data to map[string]interface{}
+	switch d := data.(type) {
 	case map[string]interface{}:
 		templateData = make(map[string]interface{})
-		for key, value := range v {
-			templateData[key] = value
+		for k, v := range d {
+			templateData[k] = v
 		}
 	case nil:
 		templateData = make(map[string]interface{})
@@ -686,13 +914,11 @@ func (e *BladeEngine) prepareTemplateData(data interface{}) map[string]interface
 	}
 
 	// Add global data
-	e.mu.RLock()
-	for key, value := range e.globalData {
-		if _, exists := templateData[key]; !exists {
-			templateData[key] = value
+	for k, v := range e.globalData {
+		if _, exists := templateData[k]; !exists {
+			templateData[k] = v
 		}
 	}
-	e.mu.RUnlock()
 
 	return templateData
 }
@@ -1088,6 +1314,132 @@ func (e *BladeEngine) ValidateTemplate(name string) []TemplateError {
 	return template.Errors
 }
 
+// validateTemplate validates a template during loading
+func (e *BladeEngine) validateTemplate(template *BladeTemplate) {
+	// Check for syntax errors
+	e.validateSyntax(template)
+
+	// Check for dependency errors
+	e.validateDependencies(template)
+
+	// Check for performance issues
+	e.validatePerformance(template)
+
+	// Check for best practices
+	e.validateBestPractices(template)
+}
+
+// validateSyntax checks for syntax errors in the template
+func (e *BladeEngine) validateSyntax(template *BladeTemplate) {
+	// Basic syntax validation
+	content := template.Content
+
+	// Check for unmatched Blade directives
+	directivePattern := `@(\w+)`
+	directiveRegex := regexp.MustCompile(directivePattern)
+	matches := directiveRegex.FindAllStringSubmatch(content, -1)
+
+	openDirectives := make(map[string]int)
+	for _, match := range matches {
+		directive := match[1]
+
+		// Check for ending directives
+		if strings.HasPrefix(directive, "end") {
+			startDirective := strings.TrimPrefix(directive, "end")
+			if openDirectives[startDirective] > 0 {
+				openDirectives[startDirective]--
+			} else {
+				template.Errors = append(template.Errors, TemplateError{
+					Message:  fmt.Sprintf("Unexpected @%s directive", directive),
+					Type:     ErrorSyntax,
+					Severity: SeverityError,
+				})
+			}
+		} else {
+			// Check if this directive needs an ending
+			endingDirectives := map[string]bool{
+				"if": true, "unless": true, "foreach": true, "for": true,
+				"while": true, "switch": true, "section": true, "auth": true,
+				"guest": true, "production": true, "env": true, "isset": true,
+				"error": true, "can": true, "cannot": true, "push": true,
+				"prepend": true, "verbatim": true, "once": true, "php": true,
+			}
+
+			if endingDirectives[directive] {
+				openDirectives[directive]++
+			}
+		}
+	}
+
+	// Check for unclosed directives
+	for directive, count := range openDirectives {
+		if count > 0 {
+			template.Errors = append(template.Errors, TemplateError{
+				Message:  fmt.Sprintf("Unclosed @%s directive", directive),
+				Type:     ErrorSyntax,
+				Severity: SeverityError,
+			})
+		}
+	}
+}
+
+// validateDependencies checks for dependency errors
+func (e *BladeEngine) validateDependencies(template *BladeTemplate) {
+	for _, dep := range template.Dependencies {
+		if !e.HasTemplate(dep) {
+			template.Errors = append(template.Errors, TemplateError{
+				Message:  fmt.Sprintf("Template dependency '%s' not found", dep),
+				Type:     ErrorDependency,
+				Severity: SeverityError,
+			})
+		}
+	}
+}
+
+// validatePerformance checks for performance issues
+func (e *BladeEngine) validatePerformance(template *BladeTemplate) {
+	content := template.Content
+
+	// Check for nested loops
+	nestedLoopPattern := `@foreach.*@foreach`
+	if matched, _ := regexp.MatchString(nestedLoopPattern, content); matched {
+		template.Warnings = append(template.Warnings, TemplateWarning{
+			Message: "Nested loops detected - consider optimization",
+			Type:    WarningPerformance,
+		})
+	}
+
+	// Check for excessive template size
+	if len(content) > 10000 {
+		template.Warnings = append(template.Warnings, TemplateWarning{
+			Message: "Template is very large - consider breaking into smaller components",
+			Type:    WarningPerformance,
+		})
+	}
+}
+
+// validateBestPractices checks for best practice violations
+func (e *BladeEngine) validateBestPractices(template *BladeTemplate) {
+	content := template.Content
+
+	// Check for inline styles
+	if matched, _ := regexp.MatchString(`style\s*=`, content); matched {
+		template.Warnings = append(template.Warnings, TemplateWarning{
+			Message: "Inline styles detected - consider using CSS classes",
+			Type:    WarningBestPractice,
+		})
+	}
+
+	// Check for missing alt attributes on images
+	imgPattern := `<img(?![^>]*alt\s*=)[^>]*>`
+	if matched, _ := regexp.MatchString(imgPattern, content); matched {
+		template.Warnings = append(template.Warnings, TemplateWarning{
+			Message: "Images without alt attributes detected",
+			Type:    WarningAccessibility,
+		})
+	}
+}
+
 // GetTemplateWarnings returns warnings for a template
 func (e *BladeEngine) GetTemplateWarnings(name string) []TemplateWarning {
 	e.mu.RLock()
@@ -1102,18 +1454,147 @@ func (e *BladeEngine) GetTemplateWarnings(name string) []TemplateWarning {
 }
 
 // Helper functions for metrics
-func copyInt64Map(m map[string]int64) map[string]int64 {
+func copyInt64Map(original map[string]int64) map[string]int64 {
 	copy := make(map[string]int64)
-	for k, v := range m {
+	for k, v := range original {
 		copy[k] = v
 	}
 	return copy
 }
 
-func copyDurationMap(m map[string]time.Duration) map[string]time.Duration {
+func copyDurationMap(original map[string]time.Duration) map[string]time.Duration {
 	copy := make(map[string]time.Duration)
-	for k, v := range m {
+	for k, v := range original {
 		copy[k] = v
 	}
 	return copy
+}
+
+// EnableHotReload enables hot reload functionality
+func (e *BladeEngine) EnableHotReload() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	e.hotReload = true
+	if e.reloadChannel == nil {
+		e.reloadChannel = make(chan string, 100)
+	}
+
+	// Start file watcher if not already running
+	go e.watchFiles()
+}
+
+// DisableHotReload disables hot reload functionality
+func (e *BladeEngine) DisableHotReload() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	e.hotReload = false
+	if e.reloadChannel != nil {
+		close(e.reloadChannel)
+		e.reloadChannel = nil
+	}
+}
+
+// watchFiles monitors template files for changes
+func (e *BladeEngine) watchFiles() {
+	if !e.hotReload {
+		return
+	}
+
+	ticker := time.NewTicker(1 * time.Second) // Check every second
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ticker.C:
+			e.checkForFileChanges()
+		case templateName := <-e.reloadChannel:
+			e.reloadTemplate(templateName)
+		}
+	}
+}
+
+// checkForFileChanges checks if any watched files have changed
+func (e *BladeEngine) checkForFileChanges() {
+	e.mu.RLock()
+	templates := make(map[string]*BladeTemplate)
+	for name, template := range e.templates {
+		templates[name] = template
+	}
+	e.mu.RUnlock()
+
+	for name, template := range templates {
+		if template.Path == "" {
+			continue
+		}
+
+		info, err := os.Stat(template.Path)
+		if err != nil {
+			continue
+		}
+
+		// Check if file has been modified
+		if info.ModTime().After(template.ModTime) {
+			e.logger.Debug("Template file changed, reloading", logger.String("template", name))
+
+			// Queue for reload
+			select {
+			case e.reloadChannel <- name:
+			default:
+				// Channel full, skip this reload
+			}
+		}
+	}
+}
+
+// reloadTemplate reloads a specific template
+func (e *BladeEngine) reloadTemplate(name string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	template, exists := e.templates[name]
+	if !exists {
+		return
+	}
+
+	// Read the file again
+	content, err := os.ReadFile(template.Path)
+	if err != nil {
+		e.logger.Error("Failed to reload template", logger.String("template", name), logger.String("error", err.Error()))
+		return
+	}
+
+	// Get file info
+	info, err := os.Stat(template.Path)
+	if err != nil {
+		e.logger.Error("Failed to get template file info", logger.String("template", name), logger.String("error", err.Error()))
+		return
+	}
+
+	// Update template
+	template.Content = string(content)
+	template.ModTime = info.ModTime()
+	template.Hash = e.generateHash(string(content))
+	template.Errors = []TemplateError{}
+	template.Warnings = []TemplateWarning{}
+
+	// Re-parse metadata
+	e.parseTemplateMetadata(template)
+
+	// Re-validate template
+	e.validateTemplate(template)
+
+	// Clear cache for this template
+	delete(e.compiledCache, name)
+	e.templateCache.Delete(name)
+
+	e.logger.Debug("Template reloaded successfully", logger.String("template", name))
+}
+
+// GetHotReloadStatus returns the current hot reload status
+func (e *BladeEngine) GetHotReloadStatus() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.hotReload
 }

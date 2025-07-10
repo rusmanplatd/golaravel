@@ -1,6 +1,7 @@
 package template
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,7 +30,7 @@ func TestBladeCompiler_CompileDirectives(t *testing.T) {
 		{
 			name:     "foreach directive",
 			input:    `@foreach($items as $item){{ $item }}@endforeach`,
-			expected: `{{range .Items}}{{ $item }}{{end}}`,
+			expected: `{{range .Items}}{{ . }}{{end}}`,
 		},
 		{
 			name:     "auth directive",
@@ -730,5 +731,175 @@ func BenchmarkBladeCompiler_ComponentCompilation(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		compiler.compileComponents(input)
+	}
+}
+
+// Test compiler optimizations and new features
+
+func TestBladeCompiler_Optimization(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Enable optimizations
+	opts := engine.GetCompilerOptions()
+	opts.OptimizeOutput = true
+	engine.SetCompilerOptions(opts)
+
+	content := `
+<div>    <p>Test</p>    </div>
+<div>    <p>Test</p>    </div>
+`
+
+	optimized := compiler.optimizeOutput(content)
+	assert.NotEqual(t, content, optimized)
+	assert.Less(t, len(optimized), len(content))
+}
+
+func TestBladeCompiler_Minification(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Enable minification
+	opts := engine.GetCompilerOptions()
+	opts.MinifyOutput = true
+	opts.PreserveComments = false
+	engine.SetCompilerOptions(opts)
+
+	content := `
+<div>
+    <!-- This is a comment -->
+    <p>    Test content    </p>
+</div>
+`
+
+	minified := compiler.minifyOutput(content)
+	assert.NotContains(t, minified, "<!-- This is a comment -->")
+	assert.Less(t, len(minified), len(content))
+}
+
+func TestBladeCompiler_SourceMaps(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Enable source maps
+	opts := engine.GetCompilerOptions()
+	opts.SourceMaps = true
+	engine.SetCompilerOptions(opts)
+
+	template := &BladeTemplate{
+		Name:    "test",
+		Content: "<h1>{{ .Title }}</h1>\n<p>{{ .Content }}</p>",
+		LineMap: make(map[int]int),
+	}
+
+	compiler.initializeSourceMap(template)
+	assert.NotEmpty(t, template.LineMap)
+	assert.Equal(t, 1, template.LineMap[1])
+	assert.Equal(t, 2, template.LineMap[2])
+}
+
+func TestBladeCompiler_OptimizationFeatures(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	tests := []struct {
+		name     string
+		input    string
+		method   func(string) string
+		expected func(string, string) bool
+	}{
+		{
+			name:   "remove redundant calls",
+			input:  `{{template "test"}}{{template "test"}}`,
+			method: compiler.removeRedundantCalls,
+			expected: func(input, output string) bool {
+				return len(output) < len(input)
+			},
+		},
+		{
+			name:   "combine static content",
+			input:  `<div> </div>`,
+			method: compiler.combineStaticContent,
+			expected: func(input, output string) bool {
+				return !strings.Contains(output, "> <")
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := tt.method(tt.input)
+			assert.True(t, tt.expected(tt.input, result))
+		})
+	}
+}
+
+func TestBladeCompiler_ErrorRecovery(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Test compilation with malformed input
+	template := &BladeTemplate{
+		Name:    "error_test",
+		Content: `@if($test <div>content</div> @endif`, // Missing closing parenthesis
+		LineMap: make(map[int]int),
+	}
+
+	// Should not panic
+	result, err := compiler.compile(template)
+	assert.NoError(t, err) // Compiler should handle gracefully
+	assert.NotEmpty(t, result)
+}
+
+// Benchmark compiler optimizations
+
+func BenchmarkBladeCompiler_OptimizationPerformance(b *testing.B) {
+	engine, _ := createTestEngine(&testing.T{})
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Enable all optimizations
+	opts := engine.GetCompilerOptions()
+	opts.OptimizeOutput = true
+	opts.MinifyOutput = true
+	engine.SetCompilerOptions(opts)
+
+	content := `
+<div class="container">
+    @foreach($items as $item)
+        <div class="item">
+            <h3>{{ $item.name }}</h3>
+            <p>{{ $item.description }}</p>
+        </div>
+    @endforeach
+</div>
+`
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		compiler.optimizeOutput(content)
+	}
+}
+
+func BenchmarkBladeCompiler_SourceMapGeneration(b *testing.B) {
+	engine, _ := createTestEngine(&testing.T{})
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	template := &BladeTemplate{
+		Name:    "benchmark",
+		Content: strings.Repeat("<div>{{ .test }}</div>\n", 100),
+		LineMap: make(map[int]int),
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		compiler.initializeSourceMap(template)
+		compiler.buildSourceMap(template, template.Content)
 	}
 }

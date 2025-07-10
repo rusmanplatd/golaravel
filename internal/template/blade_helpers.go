@@ -38,6 +38,7 @@ func (e *BladeEngine) addBladeHelpers() {
 		return template.HTML(fmt.Sprintf(`<input type="hidden" name="_method" value="%s">`, method))
 	}
 
+	// Laravel-like helpers
 	e.functions["old"] = func(key string, defaultValue ...interface{}) interface{} {
 		// This should be integrated with session/form data
 		if len(defaultValue) > 0 {
@@ -75,19 +76,145 @@ func (e *BladeEngine) addBladeHelpers() {
 		return ""
 	}
 
-	e.functions["auth"] = func() interface{} {
-		// This should be integrated with authentication system
-		return nil
+	// Dictionary helper for creating maps
+	e.functions["dict"] = func(values ...interface{}) map[string]interface{} {
+		if len(values)%2 != 0 {
+			return make(map[string]interface{})
+		}
+		dict := make(map[string]interface{})
+		for i := 0; i < len(values); i += 2 {
+			key, ok := values[i].(string)
+			if !ok {
+				continue
+			}
+			dict[key] = values[i+1]
+		}
+		return dict
 	}
 
+	// Class helper for conditional CSS classes
+	e.functions["class"] = func(base string, conditions map[string]interface{}) string {
+		classes := []string{base}
+		for class, condition := range conditions {
+			if isTruthy(condition) {
+				classes = append(classes, class)
+			}
+		}
+		return strings.Join(classes, " ")
+	}
+
+	// HTML attribute helpers
+	e.functions["selected"] = func(condition interface{}) template.HTMLAttr {
+		if isTruthy(condition) {
+			return template.HTMLAttr("selected")
+		}
+		return template.HTMLAttr("")
+	}
+
+	e.functions["checked"] = func(condition interface{}) template.HTMLAttr {
+		if isTruthy(condition) {
+			return template.HTMLAttr("checked")
+		}
+		return template.HTMLAttr("")
+	}
+
+	e.functions["disabled"] = func(condition interface{}) template.HTMLAttr {
+		if isTruthy(condition) {
+			return template.HTMLAttr("disabled")
+		}
+		return template.HTMLAttr("")
+	}
+
+	e.functions["readonly"] = func(condition interface{}) template.HTMLAttr {
+		if isTruthy(condition) {
+			return template.HTMLAttr("readonly")
+		}
+		return template.HTMLAttr("")
+	}
+
+	e.functions["required"] = func(condition interface{}) template.HTMLAttr {
+		if isTruthy(condition) {
+			return template.HTMLAttr("required")
+		}
+		return template.HTMLAttr("")
+	}
+
+	// Money formatting helper
+	e.functions["money"] = func(amount interface{}) string {
+		switch v := amount.(type) {
+		case float64:
+			return fmt.Sprintf("$%.2f", v)
+		case float32:
+			return fmt.Sprintf("$%.2f", v)
+		case int:
+			return fmt.Sprintf("$%d.00", v)
+		case int64:
+			return fmt.Sprintf("$%d.00", v)
+		default:
+			return "$0.00"
+		}
+	}
+
+	// Authentication helpers (placeholders)
+	e.functions["auth"] = func(guard ...string) bool {
+		// This should be integrated with authentication system
+		return true // Placeholder
+	}
+
+	e.functions["guest"] = func(guard ...string) bool {
+		// This should be integrated with authentication system
+		return false // Placeholder
+	}
+
+	// Condition helpers
+	e.functions["isset"] = func(value interface{}) bool {
+		return value != nil
+	}
+
+	e.functions["empty"] = func(value interface{}) bool {
+		if value == nil {
+			return true
+		}
+		switch v := value.(type) {
+		case string:
+			return v == ""
+		case []interface{}:
+			return len(v) == 0
+		case map[string]interface{}:
+			return len(v) == 0
+		case bool:
+			return !v
+		case int, int64, float64:
+			return v == 0
+		default:
+			return false
+		}
+	}
+
+	// Authorization helpers (placeholders)
+	e.functions["can"] = func(permission string, resource ...interface{}) bool {
+		// This should be integrated with authorization system
+		return true // Placeholder
+	}
+
+	e.functions["cannot"] = func(permission string, resource ...interface{}) bool {
+		// This should be integrated with authorization system
+		return false // Placeholder
+	}
+
+	// Debug helpers
+	e.functions["dump"] = func(value interface{}) string {
+		return fmt.Sprintf("%+v", value)
+	}
+
+	e.functions["dd"] = func(value interface{}) string {
+		return fmt.Sprintf("DD: %+v", value)
+	}
+
+	// Laravel-style helpers
 	e.functions["route"] = func(name string, params ...interface{}) string {
 		// This should be integrated with routing system
 		return "/" + name
-	}
-
-	e.functions["asset"] = func(path string) string {
-		// This should be integrated with asset management
-		return "/assets/" + strings.TrimPrefix(path, "/")
 	}
 
 	e.functions["url"] = func(path string) string {
@@ -95,6 +222,24 @@ func (e *BladeEngine) addBladeHelpers() {
 			return path
 		}
 		return "/" + path
+	}
+
+	e.functions["asset"] = func(path string) string {
+		return "/assets/" + strings.TrimPrefix(path, "/")
+	}
+
+	// Add until function for range loops
+	e.functions["until"] = func(n int) []int {
+		result := make([]int, n)
+		for i := 0; i < n; i++ {
+			result[i] = i
+		}
+		return result
+	}
+
+	// Add while helper (placeholder)
+	e.functions["while"] = func(condition interface{}) bool {
+		return isTruthy(condition)
 	}
 
 	// Collection helpers

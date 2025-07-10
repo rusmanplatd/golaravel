@@ -11,6 +11,11 @@ import (
 func (c *BladeCompiler) compile(template *BladeTemplate) (string, error) {
 	content := template.Content
 
+	// Initialize source map if enabled
+	if c.engine.compilerOpts.SourceMaps {
+		c.initializeSourceMap(template)
+	}
+
 	// Step 0: Handle special blocks first (verbatim, once)
 	content = c.handleVerbatimBlocks(content)
 	content = c.handleOnceBlocks(content)
@@ -20,13 +25,13 @@ func (c *BladeCompiler) compile(template *BladeTemplate) (string, error) {
 		content = c.compileInheritance(template, content)
 	}
 
-	// Step 2: Compile Blade directives
+	// Step 2: Compile Blade directives (this now also handles echoes within directives)
 	content = c.compileDirectives(content)
 
 	// Step 3: Compile Blade components
 	content = c.compileComponents(content)
 
-	// Step 4: Compile Blade echo statements
+	// Step 4: Compile remaining Blade echo statements (outside of directives)
 	content = c.compileEchos(content)
 
 	// Step 5: Compile PHP-style variables to Go template variables
@@ -35,10 +40,124 @@ func (c *BladeCompiler) compile(template *BladeTemplate) (string, error) {
 	// Step 6: Restore verbatim content
 	content = c.restoreVerbatimContent(content)
 
-	// Step 7: Clean up and format
+	// Step 7: Apply compiler optimizations
+	if c.engine.compilerOpts.OptimizeOutput {
+		content = c.optimizeOutput(content)
+	}
+
+	// Step 8: Minify output if enabled
+	if c.engine.compilerOpts.MinifyOutput {
+		content = c.minifyOutput(content)
+	}
+
+	// Step 9: Clean up and format
 	content = c.cleanupWhitespace(content)
 
+	// Step 10: Build source map
+	if c.engine.compilerOpts.SourceMaps {
+		c.buildSourceMap(template, content)
+	}
+
 	return content, nil
+}
+
+// initializeSourceMap initializes source mapping for the template
+func (c *BladeCompiler) initializeSourceMap(template *BladeTemplate) {
+	if template.LineMap == nil {
+		template.LineMap = make(map[int]int)
+	}
+
+	// Initialize with 1:1 mapping
+	lines := strings.Split(template.Content, "\n")
+	for i := range lines {
+		template.LineMap[i+1] = i + 1
+	}
+}
+
+// buildSourceMap builds the final source map after compilation
+func (c *BladeCompiler) buildSourceMap(template *BladeTemplate, compiledContent string) {
+	// This is a simplified source map implementation
+	// In a real implementation, you'd track line transformations throughout compilation
+	compiledLines := strings.Split(compiledContent, "\n")
+
+	// Update line map based on compiled content
+	for i := range compiledLines {
+		// Simple mapping - in practice, this would be more sophisticated
+		if i+1 < len(template.LineMap) {
+			template.LineMap[i+1] = i + 1
+		}
+	}
+}
+
+// optimizeOutput applies various optimizations to the compiled template
+func (c *BladeCompiler) optimizeOutput(content string) string {
+	// Remove redundant template calls
+	content = c.removeRedundantCalls(content)
+
+	// Optimize variable access
+	content = c.optimizeVariableAccess(content)
+
+	// Combine adjacent static content
+	content = c.combineStaticContent(content)
+
+	return content
+}
+
+// removeRedundantCalls removes redundant template function calls
+func (c *BladeCompiler) removeRedundantCalls(content string) string {
+	// Remove duplicate template calls - simplified approach without backreferences
+	templateCallRegex := regexp.MustCompile(`\{\{template "[^"]+"\}\}\s*\{\{template "[^"]+"\}\}`)
+
+	// Keep removing duplicates until no more found
+	for templateCallRegex.MatchString(content) {
+		content = templateCallRegex.ReplaceAllStringFunc(content, func(match string) string {
+			// Split and return first occurrence
+			calls := strings.Split(match, "}}{{template")
+			if len(calls) >= 2 {
+				return calls[0] + "}}"
+			}
+			return match
+		})
+	}
+
+	return content
+}
+
+// optimizeVariableAccess optimizes variable access patterns
+func (c *BladeCompiler) optimizeVariableAccess(content string) string {
+	// Optimize repeated variable access
+	// This is a simplified optimization
+	return content
+}
+
+// combineStaticContent combines adjacent static content blocks
+func (c *BladeCompiler) combineStaticContent(content string) string {
+	// Combine adjacent static HTML content
+	staticContentRegex := regexp.MustCompile(`>\s*<`)
+	content = staticContentRegex.ReplaceAllString(content, "><")
+
+	return content
+}
+
+// minifyOutput minifies the template output
+func (c *BladeCompiler) minifyOutput(content string) string {
+	if !c.engine.compilerOpts.MinifyOutput {
+		return content
+	}
+
+	// Remove extra whitespace
+	content = regexp.MustCompile(`\s+`).ReplaceAllString(content, " ")
+
+	// Remove whitespace around template tags
+	content = regexp.MustCompile(`\s*\{\{\s*`).ReplaceAllString(content, "{{")
+	content = regexp.MustCompile(`\s*\}\}\s*`).ReplaceAllString(content, "}}")
+
+	// Remove comments if not preserving them
+	if !c.engine.compilerOpts.PreserveComments {
+		content = regexp.MustCompile(`<!--.*?-->`).ReplaceAllString(content, "")
+	}
+
+	return content
 }
 
 // registerDirectives registers all Blade directive compilers
@@ -181,75 +300,81 @@ func (c *BladeCompiler) compileInheritance(template *BladeTemplate, content stri
 	return content
 }
 
-// compileDirectives compiles all Blade directives in the content
+// compileDirectives compiles all Blade directives
 func (c *BladeCompiler) compileDirectives(content string) string {
-	// Process directives in order of precedence
-	directiveOrder := []string{
-		// Comments first
-		"php", "endphp",
-		"verbatim", "endverbatim",
-		"once", "endonce",
+	// First handle block directives that need special content processing
+	content = c.compileBlockDirectives(content)
 
-		// Control structures
-		"if", "elseif", "else", "endif",
-		"unless", "endunless",
-		"switch", "case", "default", "endswitch",
-
-		// Loops
-		"foreach", "endforeach", "forelse", "endforelse", "empty", "endempty",
-		"for", "endfor",
-		"while", "endwhile",
-		"break", "continue",
-
-		// Template inheritance
-		"extends", "section", "endsection", "yield", "parent", "show", "stop", "overwrite",
-		"hasSection", "sectionMissing", "yieldContent",
-
-		// Components and slots
-		"component", "endcomponent", "slot", "endslot",
-
-		// Includes
-		"include", "includeIf", "includeWhen", "includeUnless", "includeFirst",
-
-		// Authentication
-		"auth", "endauth", "guest", "endguest",
-
-		// Environment
-		"production", "endproduction", "env", "endenv",
-
-		// Conditionals
-		"isset", "endisset",
-
-		// Errors
-		"error", "enderror",
-
-		// CSRF
-		"csrf", "method", "csrf_token", "csrf_field", "method_field",
-
-		// Stack
-		"stack", "push", "endpush", "prepend", "endprepend",
-
-		// JSON
-		"json",
-
-		// Authorization
-		"can", "endcan", "cannot", "endcannot",
-
-		// Form helpers
-		"selected", "checked", "disabled", "readonly", "required", "old",
-
-		// Laravel helpers
-		"lang", "choice", "class", "style", "vite", "asset", "route", "url", "config", "envVar", "session",
-
-		// Miscellaneous
-		"dd", "dump",
-	}
-
-	for _, directiveName := range directiveOrder {
-		if compiler, exists := c.directives[directiveName]; exists {
-			content = c.processDirective(content, directiveName, compiler)
+	// Then handle all other directives
+	for directiveName, compiler := range c.directives {
+		// Skip block directives as they're already handled
+		if c.isBlockDirective(directiveName) {
+			continue
 		}
+		content = c.processDirective(content, directiveName, compiler)
 	}
+
+	return content
+}
+
+// isBlockDirective checks if a directive is a block directive that needs special handling
+func (c *BladeCompiler) isBlockDirective(directiveName string) bool {
+	blockDirectives := map[string]bool{
+		"foreach":    true,
+		"endforeach": true,
+		"forelse":    true,
+		"endforelse": true,
+	}
+	return blockDirectives[directiveName]
+}
+
+// compileBlockDirectives handles block directives like foreach that need content processing
+func (c *BladeCompiler) compileBlockDirectives(content string) string {
+	// Handle @foreach...@endforeach blocks
+	foreachRegex := regexp.MustCompile(`@foreach\s*\(([^)]+)\)(.*?)@endforeach`)
+	content = foreachRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := foreachRegex.FindStringSubmatch(match)
+		if len(matches) != 3 {
+			return match
+		}
+
+		args := strings.TrimSpace(matches[1])
+		blockContent := matches[2]
+
+		// Compile the foreach directive to set up loop variables
+		startTag := c.compileForeach(args, "")
+
+		// Now compile echoes within the block content with loop variable context
+		blockContent = c.compileEchos(blockContent)
+
+		// Compile the end directive and clear loop variables
+		endTag := c.compileEndForeach("", "")
+
+		return startTag + blockContent + endTag
+	})
+
+	// Handle @forelse...@endforelse blocks similarly
+	forelseRegex := regexp.MustCompile(`@forelse\s*\(([^)]+)\)(.*?)@endforelse`)
+	content = forelseRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := forelseRegex.FindStringSubmatch(match)
+		if len(matches) != 3 {
+			return match
+		}
+
+		args := strings.TrimSpace(matches[1])
+		blockContent := matches[2]
+
+		// Compile the forelse directive to set up loop variables
+		startTag := c.compileForelse(args, "")
+
+		// Now compile echoes within the block content with loop variable context
+		blockContent = c.compileEchos(blockContent)
+
+		// Compile the end directive and clear loop variables
+		endTag := c.compileEndForelse("", "")
+
+		return startTag + blockContent + endTag
+	})
 
 	return content
 }
@@ -335,33 +460,64 @@ func (c *BladeCompiler) compileEndSwitch(args string, content string) string {
 // Loop compilers
 
 func (c *BladeCompiler) compileForeach(args string, content string) string {
-	// Parse $items as $item or $items as $key => $value
+	if args == "" {
+		return "{{range .}}"
+	}
+
+	// Parse @foreach($array as $item) or @foreach($array as $key => $value)
+	args = strings.TrimSpace(args)
+
+	// Handle different foreach patterns
 	if strings.Contains(args, " as ") {
 		parts := strings.Split(args, " as ")
-		if len(parts) == 2 {
-			collection := strings.TrimSpace(parts[0])
-			variable := strings.TrimSpace(parts[1])
+		if len(parts) != 2 {
+			return "{{/* Invalid foreach syntax */}}"
+		}
 
-			collection = c.convertPHPVariableToGo(collection)
+		arrayVar := strings.TrimSpace(parts[0])
+		itemPart := strings.TrimSpace(parts[1])
 
-			if strings.Contains(variable, " => ") {
-				// Key-value iteration: $items as $key => $value
-				keyValue := strings.Split(variable, " => ")
-				if len(keyValue) == 2 {
-					// For now, just use simple range - Go templates handle this differently
-					return fmt.Sprintf("{{range %s}}", collection)
+		// Convert array variable from PHP to Go
+		goArrayVar := c.convertPHPVariableToGo(arrayVar)
+
+		// Handle key => value syntax
+		if strings.Contains(itemPart, " => ") {
+			keyValueParts := strings.Split(itemPart, " => ")
+			if len(keyValueParts) == 2 {
+				keyVar := strings.TrimSpace(keyValueParts[0])
+				valueVar := strings.TrimSpace(keyValueParts[1])
+
+				// Remove $ from variables
+				keyVar = strings.TrimPrefix(keyVar, "$")
+				valueVar = strings.TrimPrefix(valueVar, "$")
+
+				// Store loop variables for context-aware conversion
+				c.loopVariables = map[string]string{
+					"$" + keyVar:   "$" + keyVar,
+					"$" + valueVar: "$" + valueVar,
 				}
-			} else {
-				// Simple iteration: $items as $item
-				// In Go templates, range sets the pipeline to the current element
-				return fmt.Sprintf("{{range %s}}", collection)
+
+				return fmt.Sprintf("{{range $%s, $%s := %s}}", keyVar, valueVar, goArrayVar)
 			}
+		} else {
+			// Simple $item syntax - use simple range where current item is accessible as .
+			itemVar := strings.TrimPrefix(itemPart, "$")
+
+			// Store loop variable for context-aware conversion
+			c.loopVariables = map[string]string{
+				"$" + itemVar: ".",
+			}
+
+			return fmt.Sprintf("{{range %s}}", goArrayVar)
 		}
 	}
-	return "{{range .}}"
+
+	return "{{/* Invalid foreach syntax */}}"
 }
 
 func (c *BladeCompiler) compileEndForeach(args string, content string) string {
+	// Clear loop variables when exiting foreach
+	c.loopVariables = nil
 	return "{{end}}"
 }
 
@@ -401,12 +557,25 @@ func (c *BladeCompiler) compileForelse(args string, content string) string {
 				if len(keyValue) == 2 {
 					key := strings.TrimSpace(strings.TrimPrefix(keyValue[0], "$"))
 					value := strings.TrimSpace(strings.TrimPrefix(keyValue[1], "$"))
+
+					// Store loop variables for context-aware conversion
+					c.loopVariables = map[string]string{
+						"$" + key:   "$" + key,
+						"$" + value: "$" + value,
+					}
+
 					return fmt.Sprintf("{{range $%s, $%s := %s}}", key, value, collection)
 				}
 			} else {
 				// Simple iteration: $items as $item
 				value := strings.TrimSpace(strings.TrimPrefix(variable, "$"))
-				return fmt.Sprintf("{{range $%s := %s}}", value, collection)
+
+				// Store loop variable for context-aware conversion
+				c.loopVariables = map[string]string{
+					"$" + value: ".",
+				}
+
+				return fmt.Sprintf("{{range %s}}", collection)
 			}
 		}
 	}
@@ -414,6 +583,8 @@ func (c *BladeCompiler) compileForelse(args string, content string) string {
 }
 
 func (c *BladeCompiler) compileEndForelse(args string, content string) string {
+	// Clear loop variables when exiting forelse
+	c.loopVariables = nil
 	return "{{end}}"
 }
 
@@ -703,8 +874,20 @@ func (c *BladeCompiler) compileEndPHP(args string, content string) string {
 // Authorization compilers
 
 func (c *BladeCompiler) compileCan(args string, content string) string {
-	permission := strings.Trim(args, `"'`)
-	return fmt.Sprintf("{{if .can_%s}}", permission)
+	if args == "" {
+		return "{{if can}}"
+	}
+
+	// Parse permission and optional resource
+	parts := strings.Split(args, ",")
+	permission := strings.Trim(parts[0], `"' `)
+
+	if len(parts) > 1 {
+		resource := c.convertPHPVariableToGo(strings.TrimSpace(parts[1]))
+		return fmt.Sprintf("{{if can \"%s\" %s}}", permission, resource)
+	}
+
+	return fmt.Sprintf("{{if can \"%s\"}}", permission)
 }
 
 func (c *BladeCompiler) compileEndCan(args string, content string) string {
@@ -712,8 +895,20 @@ func (c *BladeCompiler) compileEndCan(args string, content string) string {
 }
 
 func (c *BladeCompiler) compileCannot(args string, content string) string {
-	permission := strings.Trim(args, `"'`)
-	return fmt.Sprintf("{{if not .can_%s}}", permission)
+	if args == "" {
+		return "{{if cannot}}"
+	}
+
+	// Parse permission and optional resource
+	parts := strings.Split(args, ",")
+	permission := strings.Trim(parts[0], `"' `)
+
+	if len(parts) > 1 {
+		resource := c.convertPHPVariableToGo(strings.TrimSpace(parts[1]))
+		return fmt.Sprintf("{{if cannot \"%s\" %s}}", permission, resource)
+	}
+
+	return fmt.Sprintf("{{if cannot \"%s\"}}", permission)
 }
 
 func (c *BladeCompiler) compileEndCannot(args string, content string) string {
@@ -753,7 +948,7 @@ func (c *BladeCompiler) compileComponents(content string) string {
 		attributes := matches[2]
 		slot := matches[3]
 
-		// Convert component name to template name - check for .blade suffix first
+		// Convert component name to template name
 		templateName := "components." + strings.ReplaceAll(componentName, "-", "_")
 
 		// Check if the engine has a .blade version of the template
@@ -761,7 +956,7 @@ func (c *BladeCompiler) compileComponents(content string) string {
 			templateName = templateName + ".blade"
 		}
 
-		// Parse attributes (simplified)
+		// Parse attributes
 		attrMap := c.parseComponentAttributes(attributes)
 
 		// Build component data
@@ -771,7 +966,9 @@ func (c *BladeCompiler) compileComponents(content string) string {
 		}
 
 		if slot != "" {
-			dataParams = append(dataParams, fmt.Sprintf(`"slot" "%s"`, strings.TrimSpace(slot)))
+			// Clean up slot content
+			slot = strings.TrimSpace(slot)
+			dataParams = append(dataParams, fmt.Sprintf(`"slot" "%s"`, slot))
 		}
 
 		if len(dataParams) > 0 {
@@ -793,7 +990,7 @@ func (c *BladeCompiler) compileComponents(content string) string {
 		componentName := matches[1]
 		attributes := matches[2]
 
-		// Convert component name to template name - check for .blade suffix first
+		// Convert component name to template name
 		templateName := "components." + strings.ReplaceAll(componentName, "-", "_")
 
 		// Check if the engine has a .blade version of the template
@@ -801,7 +998,7 @@ func (c *BladeCompiler) compileComponents(content string) string {
 			templateName = templateName + ".blade"
 		}
 
-		// Parse attributes (simplified)
+		// Parse attributes
 		attrMap := c.parseComponentAttributes(attributes)
 
 		// Build component data
@@ -824,7 +1021,7 @@ func (c *BladeCompiler) compileComponents(content string) string {
 func (c *BladeCompiler) parseComponentAttributes(attributes string) map[string]string {
 	attrMap := make(map[string]string)
 
-	// Simple attribute parsing (can be enhanced)
+	// Simple attribute parsing for quoted values
 	attrRegex := regexp.MustCompile(`([a-zA-Z0-9\-]+)=["']([^"']*)["']`)
 	matches := attrRegex.FindAllStringSubmatch(attributes, -1)
 
@@ -837,9 +1034,24 @@ func (c *BladeCompiler) parseComponentAttributes(attributes string) map[string]s
 			if strings.HasPrefix(value, "$") {
 				value = c.convertPHPVariableToGo(value)
 			} else {
+				// Quote string literals
 				value = fmt.Sprintf(`"%s"`, value)
 			}
+			attrMap[key] = value
+		}
+	}
 
+	// Handle :attribute="$variable" syntax (Vue-style binding)
+	bindingRegex := regexp.MustCompile(`:([a-zA-Z0-9\-]+)=["']([^"']*)["']`)
+	bindingMatches := bindingRegex.FindAllStringSubmatch(attributes, -1)
+
+	for _, match := range bindingMatches {
+		if len(match) >= 3 {
+			key := match[1]
+			value := match[2]
+
+			// Convert PHP variables to Go template variables
+			value = c.convertPHPVariableToGo(value)
 			attrMap[key] = value
 		}
 	}
@@ -969,6 +1181,13 @@ func (c *BladeCompiler) compileVariables(content string) string {
 // Enhanced PHP to Go variable conversion with better handling
 func (c *BladeCompiler) convertPHPVariableToGo(phpVar string) string {
 	phpVar = strings.TrimSpace(phpVar)
+
+	// Check if this is a loop variable first
+	if c.loopVariables != nil {
+		if loopVar, exists := c.loopVariables[phpVar]; exists {
+			return loopVar
+		}
+	}
 
 	// Handle quoted strings - convert single quotes to double quotes for Go templates
 	if strings.HasPrefix(phpVar, "'") && strings.HasSuffix(phpVar, "'") {

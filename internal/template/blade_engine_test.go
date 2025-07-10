@@ -785,3 +785,183 @@ func BenchmarkBladeEngine_CompileTime(b *testing.B) {
 		}
 	}
 }
+
+// Test new features
+
+func TestBladeEngine_TemplateCache(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Enable caching for this test
+	engine.cacheEnabled = true
+
+	// Test cache operations
+	cache := engine.templateCache
+	assert.NotNil(t, cache)
+	assert.Equal(t, 0, cache.Size())
+
+	// Add a template and compile it
+	templateContent := `<h1>{{ .Title }}</h1>`
+	err := engine.AddTemplate("test", templateContent)
+	assert.NoError(t, err)
+
+	// Render to trigger compilation and caching
+	_, err = engine.Render("test", map[string]interface{}{"Title": "Test"})
+	assert.NoError(t, err)
+
+	// Check cache size
+	assert.Greater(t, cache.Size(), 0)
+
+	// Test cache retrieval
+	compiled, exists := cache.Get("test")
+	assert.True(t, exists)
+	assert.NotNil(t, compiled)
+
+	// Test cache deletion
+	cache.Delete("test")
+	_, exists = cache.Get("test")
+	assert.False(t, exists)
+
+	// Test cache clear
+	cache.Set("test1", &CompiledTemplate{})
+	cache.Set("test2", &CompiledTemplate{})
+	assert.Equal(t, 2, cache.Size())
+
+	cache.Clear()
+	assert.Equal(t, 0, cache.Size())
+}
+
+func TestBladeEngine_MetricsOperations(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Add a template
+	templateContent := `<h1>{{ .Title }}</h1>`
+	err := engine.AddTemplate("test", templateContent)
+	assert.NoError(t, err)
+
+	// Render multiple times
+	for i := 0; i < 5; i++ {
+		_, err = engine.Render("test", map[string]interface{}{"Title": "Test"})
+		assert.NoError(t, err)
+	}
+
+	// Check metrics
+	metrics := engine.GetMetrics()
+	assert.NotNil(t, metrics)
+	assert.Equal(t, int64(5), metrics.GetRenderCount("test"))
+	assert.Greater(t, metrics.GetTotalRenderTime("test"), time.Duration(0))
+	assert.Greater(t, metrics.GetAverageRenderTime("test"), time.Duration(0))
+
+	// Test top templates
+	topTemplates := metrics.GetTopTemplates(10)
+	assert.Contains(t, topTemplates, "test")
+
+	// Test cache hit rate
+	hitRate := metrics.GetCacheHitRate()
+	assert.GreaterOrEqual(t, hitRate, 0.0)
+	assert.LessOrEqual(t, hitRate, 1.0)
+
+	// Test metrics reset
+	metrics.Reset()
+	assert.Equal(t, int64(0), metrics.GetRenderCount("test"))
+}
+
+func TestBladeEngine_HotReloadFeatures(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test hot reload status
+	assert.True(t, engine.GetHotReloadStatus()) // Should be enabled in debug mode
+
+	// Test disable hot reload
+	engine.DisableHotReload()
+	assert.False(t, engine.GetHotReloadStatus())
+
+	// Test enable hot reload
+	engine.EnableHotReload()
+	assert.True(t, engine.GetHotReloadStatus())
+}
+
+func TestBladeEngine_SourceMapGeneration(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Enable source maps
+	opts := engine.GetCompilerOptions()
+	opts.SourceMaps = true
+	engine.SetCompilerOptions(opts)
+
+	// Add template
+	templateContent := `<h1>{{ .Title }}</h1>
+<p>{{ .Content }}</p>`
+	err := engine.AddTemplate("sourcemap_test", templateContent)
+	assert.NoError(t, err)
+
+	// Render template
+	_, err = engine.Render("sourcemap_test", map[string]interface{}{
+		"Title":   "Test",
+		"Content": "Test content",
+	})
+	assert.NoError(t, err)
+
+	// Check if template has line map
+	template := engine.templates["sourcemap_test"]
+	assert.NotNil(t, template.LineMap)
+	assert.NotEmpty(t, template.LineMap)
+}
+
+func TestBladeEngine_TemplateOptimization(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Enable optimization
+	opts := engine.GetCompilerOptions()
+	opts.OptimizeOutput = true
+	opts.MinifyOutput = true
+	engine.SetCompilerOptions(opts)
+
+	// Add template with redundant content
+	templateContent := `
+<div>
+    <p>    Test content    </p>
+    <!-- This is a comment -->
+    <span>More content</span>
+</div>
+`
+	err := engine.AddTemplate("optimization_test", templateContent)
+	assert.NoError(t, err)
+
+	// Render template
+	result, err := engine.Render("optimization_test", map[string]interface{}{})
+	assert.NoError(t, err)
+
+	// Check that output is optimized (less whitespace)
+	assert.Less(t, len(result), len(templateContent))
+}
+
+// Benchmark new features
+
+func BenchmarkBladeEngine_CacheOperations(b *testing.B) {
+	engine, _ := createTestEngine(&testing.T{})
+	cache := engine.templateCache
+
+	compiled := &CompiledTemplate{
+		CompiledAt: time.Now(),
+		Hash:       "test-hash",
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		key := fmt.Sprintf("template-%d", i%100)
+		cache.Set(key, compiled)
+		cache.Get(key)
+	}
+}
+
+func BenchmarkBladeEngine_MetricsCollection(b *testing.B) {
+	engine, _ := createTestEngine(&testing.T{})
+
+	templateContent := `<h1>{{ .Title }}</h1>`
+	engine.AddTemplate("benchmark", templateContent)
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		engine.Render("benchmark", map[string]interface{}{"Title": "Test"})
+	}
+}
