@@ -965,3 +965,179 @@ func BenchmarkBladeEngine_MetricsCollection(b *testing.B) {
 		engine.Render("benchmark", map[string]interface{}{"Title": "Test"})
 	}
 }
+
+func TestBladeEngine_ComprehensiveFunctionality(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test simple rendering
+	t.Run("SimpleRendering", func(t *testing.T) {
+		template := `<h1>{{ .Title }}</h1>`
+		err := engine.AddTemplate("simple", template)
+		require.NoError(t, err)
+
+		data := map[string]interface{}{"Title": "Hello World"}
+		result, err := engine.Render("simple", data)
+		require.NoError(t, err)
+		assert.Contains(t, result, "<h1>Hello World</h1>")
+	})
+
+	// Test if directive
+	t.Run("IfDirective", func(t *testing.T) {
+		template := `@if(.Show)<p>Visible</p>@endif`
+		err := engine.AddTemplate("if-test", template)
+		require.NoError(t, err)
+
+		data := map[string]interface{}{"Show": true}
+		result, err := engine.Render("if-test", data)
+		require.NoError(t, err)
+		assert.Contains(t, result, "<p>Visible</p>")
+	})
+
+	// Test foreach directive with proper data
+	t.Run("ForeachDirective", func(t *testing.T) {
+		template := `@foreach(.Items as $item)<li>{{ $item }}</li>@endforeach`
+		err := engine.AddTemplate("foreach-test", template)
+		require.NoError(t, err)
+
+		data := map[string]interface{}{
+			"Items": []string{"Item 1", "Item 2", "Item 3"},
+		}
+		result, err := engine.Render("foreach-test", data)
+		require.NoError(t, err)
+		assert.Contains(t, result, "<li>Item 1</li>")
+		assert.Contains(t, result, "<li>Item 2</li>")
+		assert.Contains(t, result, "<li>Item 3</li>")
+	})
+
+	// Test complex template with multiple features
+	t.Run("ComplexTemplate", func(t *testing.T) {
+		template := `<div>
+@if(.User)
+	<h1>Welcome {{ .User.Name }}</h1>
+	@if(.User.Posts)
+		<ul>
+		@foreach(.User.Posts as $post)
+			<li>{{ $post.Title }}</li>
+		@endforeach
+		</ul>
+	@endif
+@else
+	<p>Please log in</p>
+@endif
+</div>`
+		err := engine.AddTemplate("complex-test", template)
+		require.NoError(t, err)
+
+		data := map[string]interface{}{
+			"User": map[string]interface{}{
+				"Name": "John Doe",
+				"Posts": []map[string]interface{}{
+					{"Title": "First Post"},
+					{"Title": "Second Post"},
+				},
+			},
+		}
+		result, err := engine.Render("complex-test", data)
+		require.NoError(t, err)
+		assert.Contains(t, result, "Welcome John Doe")
+		assert.Contains(t, result, "<li>First Post</li>")
+		assert.Contains(t, result, "<li>Second Post</li>")
+		assert.NotContains(t, result, "Please log in")
+	})
+}
+
+func TestBladeEngine_DebugForeachIssue(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test the exact same template as in the comprehensive test that works
+	template := `@foreach(.Items as $item)<li>{{ $item }}</li>@endforeach`
+
+	fmt.Printf("Template: %s\n", template)
+
+	err := engine.AddTemplate("debug-foreach", template)
+	require.NoError(t, err)
+
+	// Check what the compiled template looks like
+	bladeTemplate := engine.templates["debug-foreach"]
+	fmt.Printf("Blade template content: %s\n", bladeTemplate.Content)
+
+	// Manually compile to see the result
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	compiled, err := compiler.compile(bladeTemplate)
+	require.NoError(t, err)
+	fmt.Printf("Compiled template: %s\n", compiled)
+
+	data := map[string]interface{}{
+		"Items": []string{"Item 1", "Item 2", "Item 3"},
+	}
+
+	result, err := engine.Render("debug-foreach", data)
+	if err != nil {
+		fmt.Printf("Render error: %v\n", err)
+	} else {
+		fmt.Printf("Render result: %s\n", result)
+	}
+}
+
+func TestBladeEngine_DebugEchoIssue(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test simple echo first
+	template1 := `<h1>{{ .Title }}</h1>`
+	err := engine.AddTemplate("simple-echo", template1)
+	require.NoError(t, err)
+
+	data := map[string]interface{}{"Title": "Hello World"}
+	result, err := engine.Render("simple-echo", data)
+	if err != nil {
+		fmt.Printf("Simple echo error: %v\n", err)
+	} else {
+		fmt.Printf("Simple echo result: %s\n", result)
+	}
+
+	// Test null coalescing echo
+	template2 := `<p>{{ .Description ?? "No description" }}</p>`
+	fmt.Printf("Null coalescing template: %s\n", template2)
+
+	err = engine.AddTemplate("null-coalescing", template2)
+	require.NoError(t, err)
+
+	// Check what the compiled template looks like
+	bladeTemplate := engine.templates["null-coalescing"]
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	compiled, err := compiler.compile(bladeTemplate)
+	require.NoError(t, err)
+	fmt.Printf("Null coalescing compiled: %s\n", compiled)
+
+	data2 := map[string]interface{}{}
+	result, err = engine.Render("null-coalescing", data2)
+	if err != nil {
+		fmt.Printf("Null coalescing error: %v\n", err)
+	} else {
+		fmt.Printf("Null coalescing result: %s\n", result)
+	}
+
+	// Test unescaped echo
+	template3 := `{!! .HtmlContent !!}`
+	fmt.Printf("Unescaped template: %s\n", template3)
+
+	err = engine.AddTemplate("unescaped", template3)
+	require.NoError(t, err)
+
+	bladeTemplate3 := engine.templates["unescaped"]
+	compiled3, err := compiler.compile(bladeTemplate3)
+	require.NoError(t, err)
+	fmt.Printf("Unescaped compiled: %s\n", compiled3)
+
+	data3 := map[string]interface{}{"HtmlContent": "<strong>Bold</strong>"}
+	result, err = engine.Render("unescaped", data3)
+	if err != nil {
+		fmt.Printf("Unescaped error: %v\n", err)
+	} else {
+		fmt.Printf("Unescaped result: %s\n", result)
+	}
+}

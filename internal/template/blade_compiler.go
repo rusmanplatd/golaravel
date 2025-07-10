@@ -399,7 +399,7 @@ func (c *BladeCompiler) isBlockDirective(directiveName string) bool {
 // compileBlockDirectives handles block directives like foreach that need content processing
 func (c *BladeCompiler) compileBlockDirectives(content string) string {
 	// Handle @foreach...@endforeach blocks
-	foreachRegex := regexp.MustCompile(`@foreach\s*\(([^)]+)\)(.*?)@endforeach`)
+	foreachRegex := regexp.MustCompile(`(?s)@foreach\s*\(([^)]+)\)(.*?)@endforeach`)
 	content = foreachRegex.ReplaceAllStringFunc(content, func(match string) string {
 		matches := foreachRegex.FindStringSubmatch(match)
 		if len(matches) != 3 {
@@ -422,7 +422,7 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 	})
 
 	// Handle @forelse...@endforelse blocks similarly
-	forelseRegex := regexp.MustCompile(`@forelse\s*\(([^)]+)\)(.*?)@endforelse`)
+	forelseRegex := regexp.MustCompile(`(?s)@forelse\s*\(([^)]+)\)(.*?)@endforelse`)
 	content = forelseRegex.ReplaceAllStringFunc(content, func(match string) string {
 		matches := forelseRegex.FindStringSubmatch(match)
 		if len(matches) != 3 {
@@ -1289,12 +1289,17 @@ func (c *BladeCompiler) parseComponentAttributesOrdered(attributes string) ([]st
 
 // compileEchos compiles Blade echo statements
 func (c *BladeCompiler) compileEchos(content string) string {
-	// Handle escaped echo statements {{ }}
+	// Handle escaped echo statements {{ }} but avoid Go template syntax
 	escapedEchoRegex := regexp.MustCompile(`\{\{\s*(.+?)\s*\}\}`)
 	content = escapedEchoRegex.ReplaceAllStringFunc(content, func(match string) string {
 		matches := escapedEchoRegex.FindStringSubmatch(match)
 		if len(matches) > 1 {
 			expression := strings.TrimSpace(matches[1])
+
+			// Skip Go template control structures and functions
+			if c.isGoTemplateExpression(expression) {
+				return match // Return unchanged
+			}
 
 			// Handle null coalescing operator (??)
 			if strings.Contains(expression, "??") {
@@ -1349,6 +1354,43 @@ func (c *BladeCompiler) compileEchos(content string) string {
 	})
 
 	return content
+}
+
+// isGoTemplateExpression checks if an expression is already Go template syntax
+func (c *BladeCompiler) isGoTemplateExpression(expression string) bool {
+	// List of Go template keywords and functions that should not be processed
+	goTemplateKeywords := []string{
+		"if", "else", "end", "range", "with", "template", "define", "block",
+		"default", "index", "len", "not", "and", "or", "eq", "ne", "lt", "le", "gt", "ge",
+		"printf", "print", "println", "html", "js", "urlquery", "call",
+		// Custom functions we've added
+		"csrf_field", "csrf_token", "method_field", "safeHTML", "componentDict",
+		"money", "selected", "checked", "disabled", "class", "style", "auth", "guest",
+		"stack", "can", "cannot", "config", "session", "old", "errors", "json",
+	}
+
+	// Check if expression starts with any Go template keyword
+	for _, keyword := range goTemplateKeywords {
+		if strings.HasPrefix(expression, keyword) {
+			// Check if it's followed by a space or is the complete expression
+			if len(expression) == len(keyword) ||
+				(len(expression) > len(keyword) && (expression[len(keyword)] == ' ' || expression[len(keyword)] == '\t')) {
+				return true
+			}
+		}
+	}
+
+	// Check for Go template variable access patterns (starts with .)
+	if strings.HasPrefix(expression, ".") && !strings.Contains(expression, "$") {
+		return true
+	}
+
+	// Check for function calls without PHP syntax
+	if strings.Contains(expression, "(") && strings.Contains(expression, ")") && !strings.Contains(expression, "$") && !strings.Contains(expression, "->") {
+		return true
+	}
+
+	return false
 }
 
 // compileNullCoalescing compiles null coalescing operator (??)
@@ -1408,78 +1450,111 @@ func (c *BladeCompiler) compileVariables(content string) string {
 
 // Enhanced PHP to Go variable conversion with better handling
 func (c *BladeCompiler) convertPHPVariableToGo(phpVar string) string {
+	if phpVar == "" {
+		return ""
+	}
+
+	// Remove leading and trailing whitespace
 	phpVar = strings.TrimSpace(phpVar)
 
-	// Check if this is a loop variable first
-	if c.loopVariables != nil {
-		if loopVar, exists := c.loopVariables[phpVar]; exists {
-			return loopVar
-		}
-	}
-
-	// Handle quoted strings - convert single quotes to double quotes for Go templates
-	if strings.HasPrefix(phpVar, "'") && strings.HasSuffix(phpVar, "'") {
-		content := strings.Trim(phpVar, "'")
-		return fmt.Sprintf(`"%s"`, content)
-	}
-	if strings.HasPrefix(phpVar, `"`) && strings.HasSuffix(phpVar, `"`) {
+	// Handle quoted strings - return as is
+	if (strings.HasPrefix(phpVar, `"`) && strings.HasSuffix(phpVar, `"`)) ||
+		(strings.HasPrefix(phpVar, `'`) && strings.HasSuffix(phpVar, `'`)) {
 		return phpVar
 	}
 
-	// Handle numbers
+	// Handle numbers - return as is
 	if matched, _ := regexp.MatchString(`^\d+(\.\d+)?$`, phpVar); matched {
 		return phpVar
 	}
 
 	// Handle booleans
-	if phpVar == "true" || phpVar == "false" {
-		return phpVar
-	}
-
-	// Handle null
-	if phpVar == "null" {
+	switch strings.ToLower(phpVar) {
+	case "true":
+		return "true"
+	case "false":
+		return "false"
+	case "null":
 		return "nil"
 	}
 
-	// Handle array access like $user['name']
-	if strings.Contains(phpVar, "[") && strings.Contains(phpVar, "]") {
-		re := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)\[([^\]]+)\]`)
-		matches := re.FindStringSubmatch(phpVar)
-		if len(matches) == 3 {
-			varName := strings.Title(matches[1])
-			key := matches[2]
-			// If key is quoted, keep it as is, otherwise treat as variable
-			if strings.HasPrefix(key, "'") || strings.HasPrefix(key, `"`) {
-				keyName := strings.Title(strings.Trim(key, "'\""))
-				return fmt.Sprintf(".User.%s", keyName)
+	// Check if we're in a loop context and this is a loop variable
+	if c.loopVariables != nil {
+		if replacement, exists := c.loopVariables[phpVar]; exists {
+			return replacement
+		}
+
+		// Check if this is a property access on a loop variable (e.g., $post.Title)
+		if strings.HasPrefix(phpVar, "$") && strings.Contains(phpVar, ".") {
+			parts := strings.SplitN(phpVar, ".", 2)
+			if len(parts) == 2 {
+				baseVar := parts[0]
+				property := parts[1]
+				if replacement, exists := c.loopVariables[baseVar]; exists {
+					// Convert property to PascalCase
+					propertyPascal := ToPascalCase(property)
+					if replacement == "." {
+						// For simple range loops, access property directly on current item
+						return "." + propertyPascal
+					} else {
+						// For key-value loops, use the replacement variable
+						return replacement + "." + propertyPascal
+					}
+				}
 			}
-			return fmt.Sprintf("index .%s .%s", varName, strings.Title(key))
 		}
 	}
 
-	// Handle object properties like $user->name
-	if strings.Contains(phpVar, "->") {
-		re := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)->([a-zA-Z_][a-zA-Z0-9_]*)`)
-		matches := re.FindStringSubmatch(phpVar)
-		if len(matches) == 3 {
-			varName := strings.Title(matches[1])
-			propName := strings.Title(matches[2])
-			return fmt.Sprintf(".%s.%s", varName, propName)
-		}
-	}
-
-	// Handle method calls like $user->getName()
-	if strings.Contains(phpVar, "->") && strings.Contains(phpVar, "(") {
-		return c.convertPHPMethodCallToGo(phpVar)
-	}
-
-	// Handle simple variables like $user
+	// Handle PHP variables ($variable)
 	if strings.HasPrefix(phpVar, "$") {
-		varName := strings.TrimPrefix(phpVar, "$")
-		return fmt.Sprintf(".%s", strings.Title(varName))
+		// Remove the $ prefix
+		varName := phpVar[1:]
+
+		// Handle array access like $user['name'] or $user["name"]
+		if strings.Contains(varName, "[") && strings.Contains(varName, "]") {
+			arrayRegex := regexp.MustCompile(`^([^[]+)\[['"]?([^'"\]]+)['"]?\]`)
+			matches := arrayRegex.FindStringSubmatch(varName)
+			if len(matches) == 3 {
+				arrayName := matches[1]
+				indexName := matches[2]
+				return fmt.Sprintf(".%s.%s", ToPascalCase(arrayName), ToPascalCase(indexName))
+			}
+		}
+
+		// Handle object property access like $user->name
+		if strings.Contains(varName, "->") {
+			parts := strings.Split(varName, "->")
+			result := "." + ToPascalCase(parts[0])
+			for i := 1; i < len(parts); i++ {
+				// Remove parentheses for method calls
+				part := strings.TrimSuffix(parts[i], "()")
+				result += "." + ToPascalCase(part)
+			}
+			return result
+		}
+
+		// Simple variable - convert to Go template format
+		return "." + ToPascalCase(varName)
 	}
 
-	// If nothing matches, return as is
+	// Handle direct property access (without $)
+	if strings.Contains(phpVar, "->") {
+		parts := strings.Split(phpVar, "->")
+		result := "." + ToPascalCase(parts[0])
+		for i := 1; i < len(parts); i++ {
+			part := strings.TrimSuffix(parts[i], "()")
+			result += "." + ToPascalCase(part)
+		}
+		return result
+	}
+
+	// If it doesn't start with $ and isn't a quoted string or number,
+	// treat it as a property access
+	if !strings.HasPrefix(phpVar, ".") && !strings.Contains(phpVar, " ") {
+		return "." + ToPascalCase(phpVar)
+	}
+
+	// Return as is if no conversion needed
 	return phpVar
 }
 
