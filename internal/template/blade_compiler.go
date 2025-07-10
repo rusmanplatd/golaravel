@@ -305,13 +305,76 @@ func (c *BladeCompiler) compileDirectives(content string) string {
 	// First handle block directives that need special content processing
 	content = c.compileBlockDirectives(content)
 
-	// Then handle all other directives
-	for directiveName, compiler := range c.directives {
-		// Skip block directives as they're already handled
-		if c.isBlockDirective(directiveName) {
-			continue
+	// Then handle all other directives in a specific order for proper precedence
+	directiveOrder := []string{
+		// Comments first
+		"php", "endphp",
+		"verbatim", "endverbatim",
+		"once", "endonce",
+
+		// Control structures
+		"if", "elseif", "else", "endif",
+		"unless", "endunless",
+		"switch", "case", "default", "endswitch",
+
+		// Loops (only non-block ones, as block ones are already handled)
+		"for", "endfor",
+		"while", "endwhile",
+		"break", "continue",
+		"empty", "endempty",
+
+		// Template inheritance
+		"extends", "section", "endsection", "yield", "parent", "show", "stop", "overwrite",
+		"hasSection", "sectionMissing", "yieldContent",
+
+		// Components and slots
+		"component", "endcomponent", "slot", "endslot",
+
+		// Includes
+		"include", "includeIf", "includeWhen", "includeUnless", "includeFirst",
+
+		// Authentication
+		"auth", "endauth", "guest", "endguest",
+
+		// Environment
+		"production", "endproduction", "env", "endenv",
+
+		// Conditionals
+		"isset", "endisset",
+
+		// Errors
+		"error", "enderror",
+
+		// CSRF
+		"csrf", "method", "csrf_token", "csrf_field", "method_field",
+
+		// Stack
+		"stack", "push", "endpush", "prepend", "endprepend",
+
+		// JSON
+		"json",
+
+		// Authorization
+		"can", "endcan", "cannot", "endcannot",
+
+		// Form helpers
+		"selected", "checked", "disabled", "readonly", "required", "old",
+
+		// Laravel helpers
+		"lang", "choice", "class", "style", "vite", "asset", "route", "url", "config", "envVar", "session",
+
+		// Miscellaneous
+		"dd", "dump",
+	}
+
+	for _, directiveName := range directiveOrder {
+		if compiler, exists := c.directives[directiveName]; exists {
+			// Skip block directives as they're already handled
+			if c.isBlockDirective(directiveName) {
+				continue
+			}
+			content = c.processDirective(content, directiveName, compiler)
 		}
-		content = c.processDirective(content, directiveName, compiler)
 	}
 
 	return content
