@@ -31,6 +31,7 @@ type BladeEngine struct {
 	globalData     map[string]interface{}
 	componentPaths []string
 	directivesMgr  *DirectiveManager
+	stackMgr       *StackManager
 }
 
 // BladeTemplate represents a Blade template
@@ -58,9 +59,10 @@ type CompiledTemplate struct {
 
 // BladeCompiler handles Blade syntax compilation
 type BladeCompiler struct {
-	engine     *BladeEngine
-	directives map[string]DirectiveCompiler
-	components map[string]ComponentCompiler
+	engine               *BladeEngine
+	directives           map[string]DirectiveCompiler
+	components           map[string]ComponentCompiler
+	verbatimPlaceholders map[string]string
 }
 
 // DirectiveCompiler compiles Blade directives to Go template syntax
@@ -84,6 +86,7 @@ func NewBladeEngine(viewsPath string, logger logger.Logger, debug bool) *BladeEn
 		globalData:     make(map[string]interface{}),
 		componentPaths: []string{filepath.Join(viewsPath, "components")},
 		directivesMgr:  NewDirectiveManager(),
+		stackMgr:       NewStackManager(),
 	}
 
 	// Add default template functions
@@ -156,11 +159,35 @@ func (e *BladeEngine) getCompiledTemplate(name string) (*CompiledTemplate, error
 		}
 	}
 
+	// Build inherited template content if template extends another
+	templateContent := bladeTemplate.Content
+	if bladeTemplate.Extends != "" {
+		inheritedContent, err := e.buildInheritedTemplate(name)
+		if err != nil {
+			return nil, fmt.Errorf("failed to build inherited template %s: %w", name, err)
+		}
+		templateContent = inheritedContent
+	}
+
 	// Compile template
 	compiler := &BladeCompiler{engine: e}
 	compiler.registerDirectives()
 
-	compiledCode, err := compiler.compile(bladeTemplate)
+	// Create a temporary template with the inherited content
+	tempTemplate := &BladeTemplate{
+		Name:         bladeTemplate.Name,
+		Path:         bladeTemplate.Path,
+		Content:      templateContent,
+		ModTime:      bladeTemplate.ModTime,
+		Hash:         bladeTemplate.Hash,
+		Extends:      "", // Clear extends since we've already processed inheritance
+		Sections:     bladeTemplate.Sections,
+		Components:   bladeTemplate.Components,
+		Includes:     bladeTemplate.Includes,
+		Dependencies: bladeTemplate.Dependencies,
+	}
+
+	compiledCode, err := compiler.compile(tempTemplate)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compile template %s: %w", name, err)
 	}
@@ -657,4 +684,135 @@ func HasBladeTemplate(name string) bool {
 		return false
 	}
 	return engine.HasTemplate(name)
+}
+
+// buildInheritanceChain builds the complete inheritance chain for a template
+func (e *BladeEngine) buildInheritanceChain(templateName string) ([]*BladeTemplate, error) {
+	var chain []*BladeTemplate
+	visited := make(map[string]bool)
+
+	current := templateName
+	for current != "" {
+		if visited[current] {
+			return nil, fmt.Errorf("circular inheritance detected: %s", current)
+		}
+		visited[current] = true
+
+		template, exists := e.templates[current]
+		if !exists {
+			return nil, fmt.Errorf("template %s not found in inheritance chain", current)
+		}
+
+		chain = append(chain, template)
+		current = template.Extends
+	}
+
+	// Reverse the chain so parent templates come first
+	for i := len(chain)/2 - 1; i >= 0; i-- {
+		opp := len(chain) - 1 - i
+		chain[i], chain[opp] = chain[opp], chain[i]
+	}
+
+	return chain, nil
+}
+
+// buildInheritedTemplate builds a complete template from inheritance chain
+func (e *BladeEngine) buildInheritedTemplate(templateName string) (string, error) {
+	chain, err := e.buildInheritanceChain(templateName)
+	if err != nil {
+		return "", err
+	}
+
+	if len(chain) == 0 {
+		return "", fmt.Errorf("empty inheritance chain for template %s", templateName)
+	}
+
+	// If no inheritance, return the template as is
+	if len(chain) == 1 {
+		return chain[0].Content, nil
+	}
+
+	// Build the final template by merging parent and child templates
+	finalTemplate := e.mergeTemplateChain(chain)
+
+	return finalTemplate, nil
+}
+
+// mergeTemplateChain merges templates in inheritance chain
+func (e *BladeEngine) mergeTemplateChain(chain []*BladeTemplate) string {
+	if len(chain) == 0 {
+		return ""
+	}
+
+	// Start with the root parent template
+	result := chain[0].Content
+
+	// Collect all sections from child templates with @parent support
+	allSections := make(map[string]string)
+	parentSections := make(map[string]string)
+
+	// First, collect parent sections
+	for i := 0; i < len(chain)-1; i++ {
+		template := chain[i]
+		for sectionName, sectionContent := range template.Sections {
+			if parentSections[sectionName] == "" {
+				parentSections[sectionName] = sectionContent
+			}
+		}
+	}
+
+	// Process templates from parent to child
+	for i := 1; i < len(chain); i++ {
+		template := chain[i]
+
+		// Add this template's sections to the collection
+		for sectionName, sectionContent := range template.Sections {
+			// Handle @parent directive in section content
+			if strings.Contains(sectionContent, "@parent") {
+				parentContent := parentSections[sectionName]
+				sectionContent = strings.ReplaceAll(sectionContent, "@parent", parentContent)
+			}
+			allSections[sectionName] = sectionContent
+		}
+	}
+
+	// Replace @yield directives with section content
+	for sectionName, sectionContent := range allSections {
+		yieldPattern := fmt.Sprintf(`@yield\s*\(\s*['"]%s['"]\s*(?:,\s*['"][^'"]*['"])?\s*\)`, regexp.QuoteMeta(sectionName))
+		yieldRegex := regexp.MustCompile(yieldPattern)
+		result = yieldRegex.ReplaceAllString(result, sectionContent)
+	}
+
+	// Handle @yield with default content
+	yieldDefaultPattern := `@yield\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)`
+	yieldDefaultRegex := regexp.MustCompile(yieldDefaultPattern)
+	result = yieldDefaultRegex.ReplaceAllStringFunc(result, func(match string) string {
+		matches := yieldDefaultRegex.FindStringSubmatch(match)
+		if len(matches) >= 3 {
+			sectionName := matches[1]
+			defaultContent := matches[2]
+
+			if sectionContent, exists := allSections[sectionName]; exists {
+				return sectionContent
+			}
+			return defaultContent
+		}
+		return match
+	})
+
+	// Handle simple @yield without defaults
+	simpleYieldPattern := `@yield\s*\(\s*['"]([^'"]+)['"]\s*\)`
+	simpleYieldRegex := regexp.MustCompile(simpleYieldPattern)
+	result = simpleYieldRegex.ReplaceAllStringFunc(result, func(match string) string {
+		matches := simpleYieldRegex.FindStringSubmatch(match)
+		if len(matches) >= 2 {
+			sectionName := matches[1]
+			if sectionContent, exists := allSections[sectionName]; exists {
+				return sectionContent
+			}
+		}
+		return "" // Empty if section not found
+	})
+
+	return result
 }

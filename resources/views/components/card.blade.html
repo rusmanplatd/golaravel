@@ -1,0 +1,45 @@
+@php
+    $classes = [
+        'card',
+        $shadow ?? 'shadow-sm',
+        $class ?? ''
+    ];
+@endphp
+
+<div class="{{ implode(' ', array_filter($classes)) }}">
+    @if($header ?? false)
+    <div class="card-header {{ $headerClass ?? '' }}">
+        @if($headerIcon ?? false)
+        <i class="bi bi-{{ $headerIcon }} me-2"></i>
+        @endif
+        {{ $header }}
+    </div>
+    @endif
+    
+    @if($image ?? false)
+    <img src="{{ $image }}" class="card-img-top" alt="{{ $imageAlt ?? '' }}">
+    @endif
+    
+    <div class="card-body {{ $bodyClass ?? '' }}">
+        @if($title ?? false)
+        <h5 class="card-title">
+            @if($titleIcon ?? false)
+            <i class="bi bi-{{ $titleIcon }} me-2"></i>
+            @endif
+            {{ $title }}
+        </h5>
+        @endif
+        
+        @if($subtitle ?? false)
+        <h6 class="card-subtitle mb-2 text-muted">{{ $subtitle }}</h6>
+        @endif
+        
+        {{ $slot ?? $content ?? '' }}
+    </div>
+    
+    @if($footer ?? false)
+    <div class="card-footer {{ $footerClass ?? '' }}">
+        {{ $footer }}
+    </div>
+    @endif
+</div> 

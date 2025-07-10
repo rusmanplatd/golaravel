@@ -1,0 +1,306 @@
+@extends('layouts.admin')
+
+@section('title')Tenant Details@endsection
+
+@section('page_actions')
+<div class="btn-group" role="group">
+    <a href="/admin/tenants/{{ $tenant->ID }}/edit" class="btn btn-outline-secondary">
+        <i class="bi bi-pencil me-2"></i>
+        Edit
+    </a>
+    <a href="/admin/tenants/{{ $tenant->ID }}/users" class="btn btn-outline-primary">
+        <i class="bi bi-people me-2"></i>
+        Users
+    </a>
+    <a href="/admin/tenants/{{ $tenant->ID }}/settings" class="btn btn-outline-info">
+        <i class="bi bi-gear me-2"></i>
+        Settings
+    </a>
+    <a href="/admin/tenants" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-2"></i>
+        Back to Tenants
+    </a>
+</div>
+@endsection
+
+@section('admin_content')
+<div class="row">
+    <!-- Tenant Information -->
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-info-circle me-2"></i>
+                    Tenant Information
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <p><strong>Name:</strong> {{ $tenant->Name }}</p>
+                        <p><strong>Slug:</strong> {{ $tenant->Slug }}</p>
+                        <p><strong>Domain:</strong> {{ $tenant->Domain }}</p>
+                        <p><strong>Status:</strong> 
+                            @if($tenant->IsActive)
+                                <span class="badge bg-success">Active</span>
+                            @else
+                                <span class="badge bg-danger">Inactive</span>
+                            @endif
+                        </p>
+                    </div>
+                    <div class="col-md-6">
+                        <p><strong>Created:</strong> {{ $tenant->CreatedAt->format('Y-m-d H:i:s') }}</p>
+                        <p><strong>Updated:</strong> {{ $tenant->UpdatedAt->format('Y-m-d H:i:s') }}</p>
+                        <p><strong>ID:</strong> <code>{{ $tenant->ID }}</code></p>
+                    </div>
+                </div>
+                
+                @isset($tenant->Description)
+                <div class="mt-3">
+                    <strong>Description:</strong>
+                    <p class="text-muted">{{ $tenant->Description }}</p>
+                </div>
+                @endisset
+            </div>
+        </div>
+
+        <!-- Tenant Users -->
+        <div class="card mt-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-people me-2"></i>
+                    Tenant Users
+                </h5>
+                <a href="/admin/tenants/{{ $tenant->ID }}/users/add" class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus me-1"></i>
+                    Add User
+                </a>
+            </div>
+            <div class="card-body">
+                @if($users ?? false)
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($users as $user)
+                            <tr>
+                                <td>{{ $user->Name }}</td>
+                                <td>{{ $user->Email }}</td>
+                                <td>
+                                    @isset($user->TenantRole)
+                                        <span class="badge bg-primary">{{ $user->TenantRole }}</span>
+                                    @else
+                                        <span class="badge bg-secondary">Member</span>
+                                    @endisset
+                                </td>
+                                <td>
+                                    @if($user->IsActive)
+                                        <span class="badge bg-success">Active</span>
+                                    @else
+                                        <span class="badge bg-danger">Inactive</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <a href="/admin/users/{{ $user->ID }}" class="btn btn-outline-primary">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                        <button class="btn btn-outline-warning" onclick="updateUserRole('{{ $user->ID }}')">
+                                            <i class="bi bi-person-badge"></i>
+                                        </button>
+                                        <button class="btn btn-outline-danger" onclick="removeUser('{{ $user->ID }}')">
+                                            <i class="bi bi-x"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                @else
+                <div class="text-center py-4">
+                    <i class="bi bi-people text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3">No users found</h5>
+                    <p class="text-muted">Add users to this tenant to get started</p>
+                    <a href="/admin/tenants/{{ $tenant->ID }}/users/add" class="btn btn-primary">
+                        <i class="bi bi-plus me-2"></i>Add User
+                    </a>
+                </div>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="col-md-4">
+        <!-- Statistics -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Statistics</h6>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <div class="h4 mb-0">{{ $tenant->UsersCount ?? 0 }}</div>
+                        <small class="text-muted">Users</small>
+                    </div>
+                    <div class="col-6">
+                        <div class="h4 mb-0">{{ $tenant->StorageUsed ?? 0 }}MB</div>
+                        <small class="text-muted">Storage</small>
+                    </div>
+                </div>
+                <hr>
+                <div class="text-center">
+                    <div class="h4 mb-0">{{ $tenant->ActiveSessions ?? 0 }}</div>
+                    <small class="text-muted">Active Sessions</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Quick Actions</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="/admin/tenants/{{ $tenant->ID }}/edit" class="btn btn-outline-primary">
+                        <i class="bi bi-pencil me-2"></i>
+                        Edit Tenant
+                    </a>
+                    <a href="/admin/tenants/{{ $tenant->ID }}/users" class="btn btn-outline-info">
+                        <i class="bi bi-people me-2"></i>
+                        Manage Users
+                    </a>
+                    <a href="/admin/tenants/{{ $tenant->ID }}/settings" class="btn btn-outline-secondary">
+                        <i class="bi bi-gear me-2"></i>
+                        Settings
+                    </a>
+                    <button type="button" class="btn btn-outline-warning" onclick="toggleTenantStatus()">
+                        <i class="bi bi-toggle-{{ $tenant->IsActive ? 'on' : 'off' }} me-2"></i>
+                        {{ $tenant->IsActive ? 'Deactivate' : 'Activate' }} Tenant
+                    </button>
+                    <button type="button" class="btn btn-outline-danger" onclick="deleteTenant()">
+                        <i class="bi bi-trash me-2"></i>
+                        Delete Tenant
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Form -->
+<form id="delete-form" method="POST" action="/admin/tenants/{{ $tenant->ID }}" style="display: none;">
+    @csrf
+    @method('DELETE')
+</form>
+@endsection
+
+@section('scripts')
+<script>
+    function toggleTenantStatus() {
+        const isActive = {{ $tenant->IsActive ? 'true' : 'false' }};
+        const action = isActive ? 'deactivate' : 'activate';
+        
+        Swal.fire({
+            title: action.charAt(0).toUpperCase() + action.slice(1) + ' Tenant',
+            text: 'Are you sure you want to ' + action + ' tenant "{{ $tenant->Name }}"?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, ' + action,
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post('/admin/tenants/{{ $tenant->ID }}/toggle-status', {
+                    _token: '{{ csrf_token() }}'
+                }).done(function(response) {
+                    Swal.fire('Success', 'Tenant ' + action + 'd successfully', 'success').then(() => {
+                        location.reload();
+                    });
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to ' + action + ' tenant', 'error');
+                });
+            }
+        });
+    }
+
+    function deleteTenant() {
+        Swal.fire({
+            title: 'Delete Tenant',
+            text: 'Are you sure you want to delete tenant "{{ $tenant->Name }}"? This action cannot be undone.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Yes, delete tenant',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                document.getElementById('delete-form').submit();
+            }
+        });
+    }
+
+    function updateUserRole(userId) {
+        Swal.fire({
+            title: 'Update User Role',
+            input: 'select',
+            inputOptions: {
+                'admin': 'Admin',
+                'manager': 'Manager',
+                'member': 'Member'
+            },
+            inputPlaceholder: 'Select a role',
+            showCancelButton: true,
+            confirmButtonText: 'Update',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed && result.value) {
+                $.post(`/admin/tenants/{{ $tenant->ID }}/users/${userId}/role`, {
+                    _token: '{{ csrf_token() }}',
+                    role: result.value
+                }).done(function(response) {
+                    Swal.fire('Success', 'User role updated successfully', 'success').then(() => {
+                        location.reload();
+                    });
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to update user role', 'error');
+                });
+            }
+        });
+    }
+
+    function removeUser(userId) {
+        Swal.fire({
+            title: 'Remove User',
+            text: 'Are you sure you want to remove this user from the tenant?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, remove',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post(`/admin/tenants/{{ $tenant->ID }}/users/${userId}/remove`, {
+                    _token: '{{ csrf_token() }}'
+                }).done(function(response) {
+                    Swal.fire('Success', 'User removed successfully', 'success').then(() => {
+                        location.reload();
+                    });
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to remove user', 'error');
+                });
+            }
+        });
+    }
+</script>
+@endsection 

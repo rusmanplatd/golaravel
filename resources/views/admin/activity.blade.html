@@ -1,8 +1,8 @@
-@extends("layouts.admin")
+@extends('layouts.admin')
 
-@section("title")Activity Log@endsection
+@section('title')Activity Log@endsection
 
-@section("content")
+@section('content')
 <div class="container-fluid">
     <div class="row">
         <div class="col-md-12">
@@ -29,7 +29,7 @@
                             <div class="d-flex justify-content-between">
                                 <div>
                                     <h5 class="card-title">Total Activities</h5>
-                                    <h3 class="mb-0">{{.stats.total_activities}}</h3>
+                                    <h3 class="mb-0">{{ $stats['total_activities'] ?? 0 }}</h3>
                                 </div>
                                 <div class="align-self-center">
                                     <i class="bi bi-activity" style="font-size: 2rem;"></i>
@@ -44,7 +44,7 @@
                             <div class="d-flex justify-content-between">
                                 <div>
                                     <h5 class="card-title">Today's Activities</h5>
-                                    <h3 class="mb-0">{{.stats.today_activities}}</h3>
+                                    <h3 class="mb-0">{{ $stats['today_activities'] ?? 0 }}</h3>
                                 </div>
                                 <div class="align-self-center">
                                     <i class="bi bi-calendar-day" style="font-size: 2rem;"></i>
@@ -59,7 +59,7 @@
                             <div class="d-flex justify-content-between">
                                 <div>
                                     <h5 class="card-title">Unique Users</h5>
-                                    <h3 class="mb-0">{{.stats.unique_users}}</h3>
+                                    <h3 class="mb-0">{{ $stats['unique_users'] ?? 0 }}</h3>
                                 </div>
                                 <div class="align-self-center">
                                     <i class="bi bi-people" style="font-size: 2rem;"></i>
@@ -74,7 +74,7 @@
                             <div class="d-flex justify-content-between">
                                 <div>
                                     <h5 class="card-title">Active Logs</h5>
-                                    <h3 class="mb-0">{{.stats.active_logs}}</h3>
+                                    <h3 class="mb-0">{{ $stats['active_logs'] ?? 0 }}</h3>
                                 </div>
                                 <div class="align-self-center">
                                     <i class="bi bi-journal-text" style="font-size: 2rem;"></i>
@@ -98,44 +98,44 @@
                         <div class="col-md-3">
                             <label for="search" class="form-label">Search</label>
                             <input type="text" class="form-control" id="search" name="search" 
-                                   placeholder="Search description..." value="{{.filters.search}}">
+                                   placeholder="Search description..." value="{{ $filters['search'] ?? '' }}">
                         </div>
                         <div class="col-md-2">
                             <label for="log_name" class="form-label">Log Name</label>
                             <select class="form-select" id="log_name" name="log_name">
                                 <option value="">All Logs</option>
-                                {{range .log_names}}
-                                <option value="{{.}}" {{if eq . $.filters.log_name}}selected>{{.}}</option>
-                                {{end}}
+                                @foreach($log_names ?? [] as $logName)
+                                <option value="{{ $logName }}" {{ ($filters['log_name'] ?? '') == $logName ? 'selected' : '' }}>{{ $logName }}</option>
+                                @endforeach
                             </select>
                         </div>
                         <div class="col-md-2">
                             <label for="event" class="form-label">Event</label>
                             <select class="form-select" id="event" name="event">
                                 <option value="">All Events</option>
-                                {{range .events}}
-                                <option value="{{.}}" {{if eq . $.filters.event}}selected{{end}}>{{.}}</option>
-                                {{end}}
+                                @foreach($events ?? [] as $event)
+                                <option value="{{ $event }}" {{ ($filters['event'] ?? '') == $event ? 'selected' : '' }}>{{ $event }}</option>
+                                @endforeach
                             </select>
                         </div>
                         <div class="col-md-2">
                             <label for="causer_type" class="form-label">User Type</label>
                             <select class="form-select" id="causer_type" name="causer_type">
                                 <option value="">All Types</option>
-                                <option value="User" {{if eq "User" .filters.causer_type}}selected{{end}}>User</option>
-                                <option value="Admin" {{if eq "Admin" .filters.causer_type}}selected{{end}}>Admin</option>
-                                <option value="System" {{if eq "System" .filters.causer_type}}selected{{end}}>System</option>
+                                <option value="User" {{ ($filters['causer_type'] ?? '') == 'User' ? 'selected' : '' }}>User</option>
+                                <option value="Admin" {{ ($filters['causer_type'] ?? '') == 'Admin' ? 'selected' : '' }}>Admin</option>
+                                <option value="System" {{ ($filters['causer_type'] ?? '') == 'System' ? 'selected' : '' }}>System</option>
                             </select>
                         </div>
                         <div class="col-md-2">
                             <label for="date_from" class="form-label">From Date</label>
                             <input type="date" class="form-control" id="date_from" name="date_from" 
-                                   value="{{.filters.date_from}}">
+                                   value="{{ $filters['date_from'] ?? '' }}">
                         </div>
                         <div class="col-md-1">
                             <label for="date_to" class="form-label">To Date</label>
                             <input type="date" class="form-control" id="date_to" name="date_to" 
-                                   value="{{.filters.date_to}}">
+                                   value="{{ $filters['date_to'] ?? '' }}">
                         </div>
                         <div class="col-md-12">
                             <button type="submit" class="btn btn-primary">
@@ -167,7 +167,7 @@
                     </div>
                 </div>
                 <div class="card-body">
-                    {{if .activities}}
+                    @if($activities ?? false)
                     <div class="table-responsive">
                         <table class="table table-hover">
                             <thead>
@@ -182,95 +182,107 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                {{range .activities}}
+                                @foreach($activities as $activity)
                                 <tr>
                                     <td>
-                                                                                  <span class="text-muted" title="{{.CreatedAt.Format "2006-01-02 15:04:05"}}">
-                                            {{.CreatedAt.Format "2006-01-02 15:04:05"}}
+                                        <span class="text-muted" title="{{ $activity->CreatedAt->format('Y-m-d H:i:s') }}">
+                                            {{ $activity->CreatedAt->format('Y-m-d H:i:s') }}
                                         </span>
                                     </td>
                                     <td>
-                                        <span class="badge bg-secondary">{{.LogName}}</span>
+                                        <span class="badge bg-secondary">{{ $activity->LogName }}</span>
                                     </td>
                                     <td>
-                                        <span class="badge bg-primary">{{.Event}}</span>
+                                        <span class="badge bg-primary">{{ $activity->Event }}</span>
                                     </td>
                                     <td>
                                         <div class="activity-description">
-                                            {{.Description}}
+                                            {{ $activity->Description }}
                                         </div>
                                     </td>
                                     <td>
-                                        {{if .CauserID}}
+                                        @if($activity->CauserID)
                                         <div class="d-flex align-items-center">
-                                            <img src="{{.Causer.Avatar | default "/images/default-avatar.png"}}" 
-                                                 class="rounded-circle me-2" width="24" height="24" alt="Avatar">
+                                            <div class="avatar-sm me-2">
+                                                <div class="avatar-title bg-primary text-white rounded-circle">
+                                                    {{ substr($activity->Causer->Name ?? 'U', 0, 1) }}
+                                                </div>
+                                            </div>
                                             <div>
-                                                <div class="fw-bold">{{.Causer.Name}}</div>
-                                                <small class="text-muted">{{.CauserType}}</small>
+                                                <div class="fw-medium">{{ $activity->Causer->Name ?? 'Unknown' }}</div>
+                                                <small class="text-muted">{{ $activity->CauserType }}</small>
                                             </div>
                                         </div>
-                                        {{else}}
+                                        @else
                                         <span class="text-muted">System</span>
-                                        {{end}}
+                                        @endif
                                     </td>
                                     <td>
-                                        {{if .SubjectID}}
+                                        @if($activity->SubjectID)
                                         <div>
-                                            <div class="fw-bold">{{.SubjectType}}</div>
-                                            <small class="text-muted">{{.SubjectID}}</small>
+                                            <div class="fw-medium">{{ $activity->SubjectType }}</div>
+                                            <small class="text-muted">ID: {{ $activity->SubjectID }}</small>
                                         </div>
-                                        {{else}}
+                                        @else
                                         <span class="text-muted">-</span>
-                                        {{end}}
+                                        @endif
                                     </td>
                                     <td>
-                                        <button type="button" class="btn btn-sm btn-outline-primary" 
-                                                onclick="viewActivity('{{.ID}}')">
-                                            <i class="bi bi-eye"></i>
-                                        </button>
+                                        <div class="btn-group" role="group">
+                                            <button type="button" class="btn btn-sm btn-outline-primary" 
+                                                    onclick="viewActivity('{{ $activity->ID }}')">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                            @if($activity->Properties)
+                                            <button type="button" class="btn btn-sm btn-outline-info" 
+                                                    onclick="viewProperties('{{ $activity->ID }}')">
+                                                <i class="bi bi-info-circle"></i>
+                                            </button>
+                                            @endif
+                                        </div>
                                     </td>
                                 </tr>
-                                
+                                @endforeach
                             </tbody>
                         </table>
                     </div>
                     
                     <!-- Pagination -->
-                    {{if .pagination}}
-                    <nav aria-label="Activity log pagination">
-                        <ul class="pagination justify-content-center">
-                            {{if .pagination.has_prev}}
-                            <li class="page-item">
-                                <a class="page-link" href="?cursor={{.pagination.prev_cursor}}&{{.query_params}}">
-                                    Previous
-                                </a>
-                            </li>
-                            {{end}}
-                            
-                            <li class="page-item active">
-                                <span class="page-link">
-                                    Page {{.pagination.current_page}} of {{.pagination.total_pages}}
-                                </span>
-                            </li>
-                            
-                            {{if .pagination.has_next}}
-                            <li class="page-item">
-                                <a class="page-link" href="?cursor={{.pagination.next_cursor}}&{{.query_params}}">
-                                    Next
-                                </a>
-                            </li>
-                            {{end}}
-                        </ul>
-                    </nav>
-                    {{end}}
-                    {{else}}
-                    <div class="text-center py-5">
-                        <i class="bi bi-journal-x text-muted" style="font-size: 4rem;"></i>
-                        <h5 class="mt-3">No activity logs found</h5>
-                        <p class="text-muted">No activities match your current filters.</p>
+                    @if($pagination ?? false)
+                    <div class="d-flex justify-content-between align-items-center mt-3">
+                        <div class="text-muted">
+                            Showing {{ $pagination['from'] }} to {{ $pagination['to'] }} of {{ $pagination['total'] }} entries
+                        </div>
+                        <nav>
+                            <ul class="pagination mb-0">
+                                @if($pagination['prev_page_url'])
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ $pagination['prev_page_url'] }}">Previous</a>
+                                </li>
+                                @endif
+                                
+                                @for($i = 1; $i <= $pagination['last_page']; $i++)
+                                <li class="page-item {{ $i == $pagination['current_page'] ? 'active' : '' }}">
+                                    <a class="page-link" href="{{ $pagination['path'] }}?page={{ $i }}">{{ $i }}</a>
+                                </li>
+                                @endfor
+                                
+                                @if($pagination['next_page_url'])
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ $pagination['next_page_url'] }}">Next</a>
+                                </li>
+                                @endif
+                            </ul>
+                        </nav>
                     </div>
-                    {{end}}
+                    @endif
+                    @else
+                    <div class="text-center py-5">
+                        <i class="bi bi-journal-x" style="font-size: 3rem; color: #dee2e6;"></i>
+                        <h5 class="mt-3 text-muted">No activities found</h5>
+                        <p class="text-muted">Try adjusting your filters or check back later.</p>
+                    </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -293,196 +305,93 @@
         </div>
     </div>
 </div>
+
+<!-- Properties Modal -->
+<div class="modal fade" id="propertiesModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Activity Properties</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="propertiesDetails">
+                    <!-- Properties will be loaded here -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
-@section("styles")
-<style>
-.activity-description {
-    max-width: 300px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.badge.bg-created {
-    background-color: #198754 !important;
-}
-
-.badge.bg-updated {
-    background-color: #ffc107 !important;
-    color: #000 !important;
-}
-
-.badge.bg-deleted {
-    background-color: #dc3545 !important;
-}
-
-.badge.bg-login {
-    background-color: #0d6efd !important;
-}
-
-.badge.bg-logout {
-    background-color: #6c757d !important;
-}
-
-.card.text-white .card-title {
-    opacity: 0.9;
-}
-
-.form-check-input:checked {
-    background-color: #667eea;
-    border-color: #667eea;
-}
-
-.table th {
-    border-top: none;
-    font-weight: 600;
-    background-color: #f8f9fa;
-}
-
-.table-hover tbody tr:hover {
-    background-color: rgba(102, 126, 234, 0.05);
-}
-
-.pagination .page-link {
-    color: #667eea;
-    border-color: #dee2e6;
-}
-
-.pagination .page-item.active .page-link {
-    background-color: #667eea;
-    border-color: #667eea;
-}
-
-.pagination .page-link:hover {
-    color: #5a6fd8;
-    background-color: #e9ecef;
-}
-</style>
-@endsection
-
-@section("scripts")
+@section('scripts')
 <script>
     let autoRefreshInterval;
     
     $(document).ready(function() {
-        // Initialize auto-refresh
-        $('#autoRefresh').on('change', function() {
+        // Auto refresh toggle
+        $('#autoRefresh').change(function() {
             if ($(this).is(':checked')) {
-                startAutoRefresh();
+                autoRefreshInterval = setInterval(refreshLogs, 30000); // 30 seconds
             } else {
-                stopAutoRefresh();
+                clearInterval(autoRefreshInterval);
             }
         });
         
-        // Debounced search
-        let searchTimeout;
-        $('#search').on('input', function() {
-            clearTimeout(searchTimeout);
-            searchTimeout = setTimeout(function() {
-                $('#filterForm').submit();
-            }, 500);
-        });
-        
         // Filter form submission
-        $('#filterForm').on('submit', function(e) {
+        $('#filterForm').submit(function(e) {
             e.preventDefault();
-            const formData = $(this).serialize();
-            window.location.href = '?' + formData;
+            applyFilters();
         });
     });
     
-    function startAutoRefresh() {
-        autoRefreshInterval = setInterval(function() {
-            refreshLogs();
-        }, 30000); // Refresh every 30 seconds
-    }
-    
-    function stopAutoRefresh() {
-        if (autoRefreshInterval) {
-            clearInterval(autoRefreshInterval);
-        }
-    }
-    
     function refreshLogs() {
-        window.location.reload();
+        location.reload();
+    }
+    
+    function applyFilters() {
+        const form = $('#filterForm');
+        const formData = form.serialize();
+        window.location.href = '{{ url()->current() }}?' + formData;
     }
     
     function clearFilters() {
         $('#filterForm')[0].reset();
-        window.location.href = window.location.pathname;
+        window.location.href = '{{ url()->current() }}';
     }
     
     function viewActivity(activityId) {
-        $.ajax({
-            url: `/admin/activity/${activityId}`,
-            type: 'GET',
-            success: function(response) {
-                $('#activityDetails').html(response);
-                $('#activityModal').modal('show');
-            },
-            error: function(xhr) {
-                Swal.fire('Error', 'Failed to load activity details', 'error');
-            }
+        $.get('/admin/activity/' + activityId, function(data) {
+            $('#activityDetails').html(data);
+            $('#activityModal').modal('show');
+        });
+    }
+    
+    function viewProperties(activityId) {
+        $.get('/admin/activity/' + activityId + '/properties', function(data) {
+            $('#propertiesDetails').html(data);
+            $('#propertiesModal').modal('show');
         });
     }
     
     function exportLogs() {
-        const filters = $('#filterForm').serialize();
-        window.open(`/admin/activity/export?${filters}`, '_blank');
+        const form = $('#filterForm');
+        const formData = form.serialize();
+        window.open('/admin/activity/export?' + formData, '_blank');
     }
     
     function clearOldLogs() {
-        Swal.fire({
-            title: 'Clear Old Logs',
-            text: 'How many days of logs would you like to keep?',
-            input: 'number',
-            inputValue: 30,
-            inputAttributes: {
-                min: 1,
-                max: 365,
-                step: 1
-            },
-            showCancelButton: true,
-            confirmButtonColor: '#dc3545',
-            cancelButtonColor: '#6c757d',
-            confirmButtonText: 'Clear Logs',
-            cancelButtonText: 'Cancel'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                const days = result.value;
-                if (days && days > 0) {
-                    $.ajax({
-                        url: '/admin/activity/clear',
-                        type: 'POST',
-                        data: {
-                            _token: $('meta[name="csrf-token"]').attr('content'),
-                            days: days
-                        },
-                        success: function(response) {
-                            Swal.fire('Success', `Logs older than ${days} days have been cleared.`, 'success').then(() => {
-                                location.reload();
-                            });
-                        },
-                        error: function(xhr) {
-                            Swal.fire('Error', 'Failed to clear logs', 'error');
-                        }
-                    });
+        if (confirm('Are you sure you want to clear old logs? This action cannot be undone.')) {
+            $.post('/admin/activity/clear-old', {
+                _token: '{{ csrf_token() }}'
+            }, function(response) {
+                if (response.success) {
+                    location.reload();
+                } else {
+                    alert('Error clearing logs: ' + response.message);
                 }
-            }
-        });
-    }
-    
-    // Event badge class helper
-    function eventBadgeClass(event) {
-        const eventClasses = {
-            'created': 'bg-created',
-            'updated': 'bg-updated',
-            'deleted': 'bg-deleted',
-            'login': 'bg-login',
-            'logout': 'bg-logout'
-        };
-        return eventClasses[event] || 'bg-secondary';
+            });
+        }
     }
 </script>
-@endsection
+@endsection 

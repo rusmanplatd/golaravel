@@ -9,6 +9,7 @@ import (
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 
+	"github.com/rusman-plat-d/golaravel/app/facades"
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
 	"github.com/rusman-plat-d/golaravel/internal/response"
@@ -647,10 +648,38 @@ func (bc *BaseController) TemplateData(ctx *gin.Context, data ...gin.H) gin.H {
 	return templateData
 }
 
-// RenderTemplate renders a template with common data
+// RenderTemplate renders a template with common data using Blade engine
 func (bc *BaseController) RenderTemplate(ctx *gin.Context, templateName string, data ...gin.H) {
 	templateData := bc.TemplateData(ctx, data...)
+
+	// Try to render using Blade engine first
+	if rendered, err := facades.Render(templateName, templateData); err == nil {
+		ctx.Header("Content-Type", "text/html; charset=utf-8")
+		ctx.String(http.StatusOK, rendered)
+		return
+	}
+
+	// Fallback to Gin's HTML renderer for backwards compatibility
 	ctx.HTML(http.StatusOK, templateName, templateData)
+}
+
+// RenderBladeTemplate renders a template using Blade engine only
+func (bc *BaseController) RenderBladeTemplate(ctx *gin.Context, templateName string, data ...gin.H) {
+	templateData := bc.TemplateData(ctx, data...)
+
+	rendered, err := facades.Render(templateName, templateData)
+	if err != nil {
+		bc.InternalServerError(ctx, "Template rendering failed: "+err.Error())
+		return
+	}
+
+	ctx.Header("Content-Type", "text/html; charset=utf-8")
+	ctx.String(http.StatusOK, rendered)
+}
+
+// RenderView renders a view with data (alias for RenderTemplate)
+func (bc *BaseController) RenderView(ctx *gin.Context, viewName string, data ...gin.H) {
+	bc.RenderTemplate(ctx, viewName, data...)
 }
 
 // GetCSRFToken gets CSRF token from context (helper method)

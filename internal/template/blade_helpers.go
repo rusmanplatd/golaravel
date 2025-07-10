@@ -216,6 +216,31 @@ func (e *BladeEngine) addBladeHelpers() {
 		return false
 	}
 
+	// Stack helpers
+	e.functions["stack"] = func(stackName string) template.HTML {
+		return template.HTML(e.stackMgr.Get(stackName))
+	}
+
+	e.functions["push"] = func(stackName string) string {
+		return fmt.Sprintf("{{/* push %s */}}", stackName)
+	}
+
+	e.functions["endpush"] = func() string {
+		return "{{/* endpush */}}"
+	}
+
+	e.functions["prepend"] = func(stackName string) string {
+		return fmt.Sprintf("{{/* prepend %s */}}", stackName)
+	}
+
+	e.functions["endprepend"] = func() string {
+		return "{{/* endprepend */}}"
+	}
+
+	e.functions["hasStack"] = func(stackName string) bool {
+		return e.stackMgr.Has(stackName)
+	}
+
 	e.functions["array_keys"] = func(data interface{}) []interface{} {
 		value := reflect.ValueOf(data)
 		if value.Kind() != reflect.Map {

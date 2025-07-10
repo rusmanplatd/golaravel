@@ -1,12 +1,12 @@
-@extends("layouts.admin")
+@extends('layouts.admin')
 
-@section("page_actions")
+@section('page_actions')
 <div class="btn-group" role="group">
     <a href="/admin/users" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-left me-2"></i>
         Back to Users
     </a>
-    <a href="/admin/users/{{.user.ID}}/edit" class="btn btn-outline-primary">
+    <a href="/admin/users/{{ $user->id }}/edit" class="btn btn-outline-primary">
         <i class="bi bi-pencil me-2"></i>
         Edit User
     </a>
@@ -17,7 +17,7 @@
 </div>
 @endsection
 
-@section("admin_content")
+@section('admin_content')
 <div class="row">
     <div class="col-lg-8">
         <!-- User Overview -->
@@ -31,54 +31,54 @@
             <div class="card-body">
                 <div class="row">
                     <div class="col-md-3 text-center">
-                        <img src="{{.user.Avatar | default "/images/default-avatar.png"}}" 
+                        <img src="{{ $user->avatar ?? '/images/default-avatar.png' }}" 
                              class="rounded-circle mb-3" width="120" height="120" alt="Avatar">
                         <div class="mb-2">
-                            {{if .user.IsActive}}
+                            @if($user->is_active)
                             <span class="badge bg-success">Active</span>
-                            {{else}}
+                            @else
                             <span class="badge bg-secondary">Inactive</span>
-                            
+                            @endif
                         </div>
                         <div>
-                            {{if .user.EmailVerifiedAt}}
+                            @if($user->email_verified_at)
                             <span class="badge bg-success">
                                 <i class="bi bi-check-circle me-1"></i>Verified
                             </span>
-                            {{else}}
+                            @else
                             <span class="badge bg-warning">
                                 <i class="bi bi-exclamation-triangle me-1"></i>Unverified
                             </span>
-                            {{end}}
+                            @endif
                         </div>
                     </div>
                     <div class="col-md-9">
-                        <h4>{{.user.Name}}</h4>
-                        <p class="text-muted mb-3">{{.user.Email}}</p>
+                        <h4>{{ $user->name }}</h4>
+                        <p class="text-muted mb-3">{{ $user->email }}</p>
                         
                         <div class="row">
                             <div class="col-md-6">
                                 <table class="table table-sm">
                                     <tr>
                                         <td><strong>User ID:</strong></td>
-                                        <td><code>{{.user.ID}}</code></td>
+                                        <td><code>{{ $user->id }}</code></td>
                                     </tr>
                                     <tr>
                                         <td><strong>Created:</strong></td>
-                                        <td>{{.user.CreatedAt | date "2006-01-02 15:04:05"}}</td>
+                                        <td>{{ $user->created_at->format('Y-m-d H:i:s') }}</td>
                                     </tr>
                                     <tr>
                                         <td><strong>Updated:</strong></td>
-                                        <td>{{.user.UpdatedAt | date "2006-01-02 15:04:05"}}</td>
+                                        <td>{{ $user->updated_at->format('Y-m-d H:i:s') }}</td>
                                     </tr>
                                     <tr>
                                         <td><strong>Last Login:</strong></td>
                                         <td>
-                                            {{if .user.LastLoginAt}}
-                                            {{.user.LastLoginAt | date "2006-01-02 15:04:05"}}
-                                            {{else}}
+                                            @if($user->last_login_at)
+                                            {{ $user->last_login_at->format('Y-m-d H:i:s') }}
+                                            @else
                                             <span class="text-muted">Never</span>
-                                            {{end}}
+                                            @endif
                                         </td>
                                     </tr>
                                 </table>
@@ -88,24 +88,24 @@
                                     <tr>
                                         <td><strong>Email Verified:</strong></td>
                                         <td>
-                                            {{if .user.EmailVerifiedAt}}
-                                            {{.user.EmailVerifiedAt | date "2006-01-02 15:04:05"}}
-                                            {{else}}
+                                            @if($user->email_verified_at)
+                                            {{ $user->email_verified_at->format('Y-m-d H:i:s') }}
+                                            @else
                                             <span class="text-muted">Not verified</span>
-                                            {{end}}
+                                            @endif
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><strong>Login Count:</strong></td>
-                                        <td>{{.user.LoginCount | default 0}}</td>
+                                        <td>{{ $user->login_count ?? 0 }}</td>
                                     </tr>
                                     <tr>
                                         <td><strong>Failed Logins:</strong></td>
-                                        <td>{{.user.FailedLoginCount | default 0}}</td>
+                                        <td>{{ $user->failed_login_count ?? 0 }}</td>
                                     </tr>
                                     <tr>
                                         <td><strong>Last IP:</strong></td>
-                                        <td>{{.user.LastLoginIP | default "N/A"}}</td>
+                                        <td>{{ $user->last_login_ip ?? 'N/A' }}</td>
                                     </tr>
                                 </table>
                             </div>
@@ -127,30 +127,26 @@
                 <div class="row">
                     <div class="col-md-6">
                         <h6>Assigned Roles</h6>
-                        {{if .user.Roles}}
-                        {{range .user.Roles}}
+                        @forelse($user->roles as $role)
                         <div class="mb-2">
-                            <span class="badge bg-primary me-2">{{.Name}}</span>
-                            <small class="text-muted">{{.Description}}</small>
+                            <span class="badge bg-primary me-2">{{ $role->name }}</span>
+                            <small class="text-muted">{{ $role->description }}</small>
                         </div>
-                        {{end}}
-                        {{else}}
+                        @empty
                         <p class="text-muted">No roles assigned</p>
-                        {{end}}
+                        @endforelse
                     </div>
                     <div class="col-md-6">
                         <h6>Effective Permissions</h6>
-                        {{if .user.Permissions}}
+                        @forelse($user->permissions as $permission)
                         <div class="row">
-                            {{range .user.Permissions}}
                             <div class="col-md-12 mb-1">
-                                <span class="badge bg-info">{{.Name}}</span>
+                                <span class="badge bg-info">{{ $permission->name }}</span>
                             </div>
-                            {{end}}
                         </div>
-                        {{else}}
+                        @empty
                         <p class="text-muted">No permissions granted</p>
-                        {{end}}
+                        @endforelse
                     </div>
                 </div>
             </div>
@@ -165,21 +161,19 @@
                 </h6>
             </div>
             <div class="card-body">
-                {{if .user.Tenants}}
+                @forelse($user->tenants as $tenant)
                 <div class="row">
-                    {{range .user.Tenants}}
                     <div class="col-md-6 mb-3">
                         <div class="border rounded p-3">
-                            <h6>{{.Name}}</h6>
-                            <p class="text-muted mb-1">{{.Domain}}</p>
-                            <small class="text-muted">{{.Description}}</small>
+                            <h6>{{ $tenant->name }}</h6>
+                            <p class="text-muted mb-1">{{ $tenant->domain }}</p>
+                            <small class="text-muted">{{ $tenant->description }}</small>
                         </div>
                     </div>
-                    {{end}}
                 </div>
-                {{else}}
+                @empty
                 <p class="text-muted">No tenant access assigned</p>
-                {{end}}
+                @endforelse
             </div>
         </div>
         
@@ -190,30 +184,28 @@
                     <i class="bi bi-clock-history me-2"></i>
                     Recent Activity
                 </h6>
-                <a href="/admin/activity?user_id={{.user.ID}}" class="btn btn-sm btn-outline-primary">
+                <a href="/admin/activity?user_id={{ $user->id }}" class="btn btn-sm btn-outline-primary">
                     View All Activity
                 </a>
             </div>
             <div class="card-body">
-                {{if .activities}}
+                @forelse($activities as $activity)
                 <div class="activity-timeline">
-                    {{range .activities}}
                     <div class="activity-item">
                         <div class="activity-icon">
-                            <i class="bi bi-{{.Icon | default "circle"}}"></i>
+                            <i class="bi bi-{{ $activity->icon ?? 'circle' }}"></i>
                         </div>
                         <div class="activity-content">
-                            <div class="activity-description">{{.Description}}</div>
+                            <div class="activity-description">{{ $activity->description }}</div>
                             <div class="activity-time text-muted">
-                                {{.CreatedAt.Format "2006-01-02 15:04:05"}}
+                                {{ $activity->created_at->format('Y-m-d H:i:s') }}
                             </div>
                         </div>
                     </div>
-                    {{end}}
                 </div>
-                {{else}}
+                @empty
                 <p class="text-muted">No recent activity</p>
-                {{end}}
+                @endforelse
             </div>
         </div>
     </div>
@@ -226,17 +218,17 @@
             </div>
             <div class="card-body">
                 <div class="d-grid gap-2">
-                    <a href="/admin/users/{{.user.ID}}/edit" class="btn btn-primary">
+                    <a href="/admin/users/{{ $user->id }}/edit" class="btn btn-primary">
                         <i class="bi bi-pencil me-2"></i>
                         Edit User
                     </a>
                     
-                    {{if not .user.EmailVerifiedAt}}
+                    @unless($user->email_verified_at)
                     <button type="button" class="btn btn-outline-success" onclick="resendVerification()">
                         <i class="bi bi-envelope me-2"></i>
                         Resend Verification
                     </button>
-                    {{end}}
+                    @endunless
                     
                     <button type="button" class="btn btn-outline-warning" onclick="resetPassword()">
                         <i class="bi bi-key me-2"></i>
@@ -249,8 +241,8 @@
                     </button>
                     
                     <button type="button" class="btn btn-outline-secondary" onclick="toggleStatus()">
-                        <i class="bi bi-toggle-{{if .user.IsActive}}on{{else}}off{{end}} me-2"></i>
-                        {{if .user.IsActive}}Deactivate{{else}}Activate{{end}} User
+                        <i class="bi bi-toggle-{{ $user->is_active ? 'on' : 'off' }} me-2"></i>
+                        {{ $user->is_active ? 'Deactivate' : 'Activate' }} User
                     </button>
                 </div>
             </div>
@@ -265,25 +257,25 @@
                 <div class="row text-center">
                     <div class="col-6">
                         <div class="mb-2">
-                            <div class="h4 mb-0">{{.stats.total_logins | default 0}}</div>
+                            <div class="h4 mb-0">{{ $stats->total_logins ?? 0 }}</div>
                             <small class="text-muted">Total Logins</small>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="mb-2">
-                            <div class="h4 mb-0">{{.stats.activities_count | default 0}}</div>
+                            <div class="h4 mb-0">{{ $stats->activities_count ?? 0 }}</div>
                             <small class="text-muted">Activities</small>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="mb-2">
-                            <div class="h4 mb-0">{{.stats.roles_count | default 0}}</div>
+                            <div class="h4 mb-0">{{ $stats->roles_count ?? 0 }}</div>
                             <small class="text-muted">Roles</small>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="mb-2">
-                            <div class="h4 mb-0">{{.stats.tenants_count | default 0}}</div>
+                            <div class="h4 mb-0">{{ $stats->tenants_count ?? 0 }}</div>
                             <small class="text-muted">Tenants</small>
                         </div>
                     </div>
@@ -297,31 +289,29 @@
                 <h6 class="card-title mb-0">Active Sessions</h6>
             </div>
             <div class="card-body">
-                {{if .sessions}}
-                {{range .sessions}}
+                @forelse($sessions as $session)
                 <div class="session-item mb-3">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            <div class="fw-bold">{{.DeviceType | default "Unknown Device"}}</div>
-                            <div class="text-muted">{{.IPAddress}}</div>
-                            <small class="text-muted">{{.UserAgent}}</small>
+                            <div class="fw-bold">{{ $session->device_type ?? 'Unknown Device' }}</div>
+                            <div class="text-muted">{{ $session->ip_address }}</div>
+                            <small class="text-muted">{{ $session->user_agent }}</small>
                         </div>
                         <div class="text-end">
-                            <small class="text-muted">{{.LastActivity.Format "2006-01-02 15:04:05"}}</small>
-                            {{if .IsCurrent}}
+                            <small class="text-muted">{{ $session->last_activity->format('Y-m-d H:i:s') }}</small>
+                            @if($session->is_current)
                             <br><span class="badge bg-success">Current</span>
-                            {{else}}
-                            <br><button type="button" class="btn btn-sm btn-outline-danger" onclick="revokeSession('{{.ID}}')">
+                            @else
+                            <br><button type="button" class="btn btn-sm btn-outline-danger" onclick="revokeSession('{{ $session->id }}')">
                                 Revoke
                             </button>
-                            
+                            @endif
                         </div>
                     </div>
                 </div>
-                {{end}}
-                {{else}}
+                @empty
                 <p class="text-muted">No active sessions</p>
-                {{end}}
+                @endforelse
             </div>
         </div>
         
@@ -331,36 +321,34 @@
                 <h6 class="card-title mb-0">API Tokens</h6>
             </div>
             <div class="card-body">
-                {{if .tokens}}
-                {{range .tokens}}
+                @forelse($tokens as $token)
                 <div class="token-item mb-2">
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
-                            <div class="fw-bold">{{.Name}}</div>
-                            <small class="text-muted">Last used: {{.LastUsedAt.Format "2006-01-02 15:04:05"}}</small>
+                            <div class="fw-bold">{{ $token->name }}</div>
+                            <small class="text-muted">Last used: {{ $token->last_used_at->format('Y-m-d H:i:s') }}</small>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="revokeToken('{{.ID}}')">
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="revokeToken('{{ $token->id }}')">
                             Revoke
                         </button>
                     </div>
                 </div>
-                
-                {{else}}
+                @empty
                 <p class="text-muted">No API tokens</p>
-                {{end}}
+                @endforelse
             </div>
         </div>
     </div>
 </div>
 
 <!-- Delete User Form -->
-<form id="delete-form" method="POST" action="/admin/users/{{.user.ID}}" style="display: none;">
-    <input type="hidden" name="_token" value="{{.csrf_token}}">
-    <input type="hidden" name="_method" value="DELETE">
+<form id="delete-form" method="POST" action="/admin/users/{{ $user->id }}" style="display: none;">
+    @csrf
+    @method('DELETE')
 </form>
 @endsection
 
-@section("styles")
+@section('styles')
 <style>
 .activity-timeline {
     position: relative;
@@ -425,12 +413,12 @@
 </style>
 @endsection
 
-@section("scripts")
+@section('scripts')
 <script>
     function deleteUser() {
         Swal.fire({
             title: 'Delete User',
-            text: 'Are you sure you want to delete user "{{.user.Name}}"? This action cannot be undone.',
+            text: 'Are you sure you want to delete user "{{ $user->name }}"? This action cannot be undone.',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc3545',
@@ -445,8 +433,8 @@
     }
     
     function resendVerification() {
-        $.post('/admin/users/{{.user.ID}}/resend-verification', {
-            _token: '{{.csrf_token}}'
+        $.post('/admin/users/{{ $user->id }}/resend-verification', {
+            _token: '{{ csrf_token() }}'
         }).done(function(response) {
             Swal.fire('Success', 'Verification email sent successfully', 'success');
         }).fail(function(xhr) {
@@ -457,15 +445,15 @@
     function resetPassword() {
         Swal.fire({
             title: 'Send Password Reset',
-            text: 'Send password reset email to {{.user.Email}}?',
+            text: 'Send password reset email to {{ $user->email }}?',
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Send Email',
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                $.post('/admin/users/{{.user.ID}}/reset-password', {
-                    _token: '{{.csrf_token}}'
+                $.post('/admin/users/{{ $user->id }}/reset-password', {
+                    _token: '{{ csrf_token() }}'
                 }).done(function(response) {
                     Swal.fire('Success', 'Password reset email sent successfully', 'success');
                 }).fail(function(xhr) {
@@ -478,22 +466,22 @@
     function impersonateUser() {
         Swal.fire({
             title: 'Impersonate User',
-            text: 'You will be logged in as {{.user.Name}}. Continue?',
+            text: 'You will be logged in as {{ $user->name }}. Continue?',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Impersonate',
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                window.location.href = '/admin/users/{{.user.ID}}/impersonate';
+                window.location.href = '/admin/users/{{ $user->id }}/impersonate';
             }
         });
     }
     
     function toggleStatus() {
-        const action = {{if .user.IsActive}}'deactivate'{{else}}'activate';
-        const title = {{if .user.IsActive}}'Deactivate User'{{else}}'Activate User'{{end}};
-        const text = {{if .user.IsActive}}'This will deactivate the user account.'{{else}}'This will activate the user account.'{{end}};
+        const action = {{ $user->is_active ? "'deactivate'" : "'activate'" }};
+        const title = {{ $user->is_active ? "'Deactivate User'" : "'Activate User'" }};
+        const text = {{ $user->is_active ? "'This will deactivate the user account.'" : "'This will activate the user account.'" }};
         
         Swal.fire({
             title: title,
@@ -504,8 +492,8 @@
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                $.post('/admin/users/{{.user.ID}}/toggle-status', {
-                    _token: '{{.csrf_token}}'
+                $.post('/admin/users/{{ $user->id }}/toggle-status', {
+                    _token: '{{ csrf_token() }}'
                 }).done(function(response) {
                     location.reload();
                 }).fail(function(xhr) {
@@ -525,8 +513,8 @@
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                $.post('/admin/users/{{.user.ID}}/revoke-session', {
-                    _token: '{{.csrf_token}}',
+                $.post('/admin/users/{{ $user->id }}/revoke-session', {
+                    _token: '{{ csrf_token() }}',
                     session_id: sessionId
                 }).done(function(response) {
                     location.reload();
@@ -547,8 +535,8 @@
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                $.post('/admin/users/{{.user.ID}}/revoke-token', {
-                    _token: '{{.csrf_token}}',
+                $.post('/admin/users/{{ $user->id }}/revoke-token', {
+                    _token: '{{ csrf_token() }}',
                     token_id: tokenId
                 }).done(function(response) {
                     location.reload();
@@ -559,4 +547,4 @@
         });
     }
 </script>
-@endsection
+@endsection 

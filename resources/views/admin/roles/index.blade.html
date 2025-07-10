@@ -1,6 +1,6 @@
-@extends("layouts.admin")
+@extends('layouts.admin')
 
-@section("page_actions")
+@section('page_actions')
 <div class="btn-group" role="group">
     <a href="/admin/roles/create" class="btn btn-primary">
         <i class="bi bi-plus me-2"></i>
@@ -21,7 +21,7 @@
 </div>
 @endsection
 
-@section("admin_content")
+@section('admin_content')
 <!-- Statistics Cards -->
 <div class="row mb-4">
     <div class="col-md-3">
@@ -31,7 +31,7 @@
                     <i class="bi bi-shield-check"></i>
                 </div>
                 <div>
-                    <div class="stats-value">{{.stats.total_roles}}</div>
+                    <div class="stats-value">{{ $stats->total_roles }}</div>
                     <div class="stats-label">Total Roles</div>
                 </div>
             </div>
@@ -44,7 +44,7 @@
                     <i class="bi bi-people"></i>
                 </div>
                 <div>
-                    <div class="stats-value">{{.stats.roles_with_users}}</div>
+                    <div class="stats-value">{{ $stats->roles_with_users }}</div>
                     <div class="stats-label">Roles with Users</div>
                 </div>
             </div>
@@ -57,7 +57,7 @@
                     <i class="bi bi-key"></i>
                 </div>
                 <div>
-                    <div class="stats-value">{{.stats.total_permissions}}</div>
+                    <div class="stats-value">{{ $stats->total_permissions }}</div>
                     <div class="stats-label">Total Permissions</div>
                 </div>
             </div>
@@ -70,7 +70,7 @@
                     <i class="bi bi-gear"></i>
                 </div>
                 <div>
-                    <div class="stats-value">{{.stats.system_roles}}</div>
+                    <div class="stats-value">{{ $stats->system_roles }}</div>
                     <div class="stats-label">System Roles</div>
                 </div>
             </div>
@@ -85,30 +85,30 @@
             <div class="col-md-4">
                 <label for="search" class="form-label">Search</label>
                 <input type="text" class="form-control" id="search" name="search" 
-                       value="{{.filters.search}}" placeholder="Role name, description...">
+                       value="{{ $filters->search }}" placeholder="Role name, description...">
             </div>
             <div class="col-md-2">
                 <label for="guard" class="form-label">Guard</label>
                 <select class="form-select" id="guard" name="guard">
                     <option value="">All Guards</option>
-                    <option value="web" {{if eq .filters.guard "web"}}selected>Web</option>
-                    <option value="api" {{if eq .filters.guard "api"}}selected{{end}}>API</option>
+                    <option value="web" {{ $filters->guard == 'web' ? 'selected' : '' }}>Web</option>
+                    <option value="api" {{ $filters->guard == 'api' ? 'selected' : '' }}>API</option>
                 </select>
             </div>
             <div class="col-md-2">
                 <label for="has_users" class="form-label">Users</label>
                 <select class="form-select" id="has_users" name="has_users">
                     <option value="">All</option>
-                    <option value="1" {{if eq .filters.has_users "1"}}selected{{end}}>With Users</option>
-                    <option value="0" {{if eq .filters.has_users "0"}}selected{{end}}>Without Users</option>
+                    <option value="1" {{ $filters->has_users == '1' ? 'selected' : '' }}>With Users</option>
+                    <option value="0" {{ $filters->has_users == '0' ? 'selected' : '' }}>Without Users</option>
                 </select>
             </div>
             <div class="col-md-2">
                 <label for="sort" class="form-label">Sort By</label>
                 <select class="form-select" id="sort" name="sort">
-                    <option value="name" {{if eq .filters.sort "name"}}selected{{end}}>Name</option>
-                    <option value="created_at" {{if eq .filters.sort "created_at"}}selected{{end}}>Created</option>
-                    <option value="users_count" {{if eq .filters.sort "users_count"}}selected{{end}}>Users Count</option>
+                    <option value="name" {{ $filters->sort == 'name' ? 'selected' : '' }}>Name</option>
+                    <option value="created_at" {{ $filters->sort == 'created_at' ? 'selected' : '' }}>Created</option>
+                    <option value="users_count" {{ $filters->sort == 'users_count' ? 'selected' : '' }}>Users Count</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -139,45 +139,45 @@
 
 <!-- Roles Grid -->
 <div class="row">
-    {{range .roles}}
+    @forelse($roles as $role)
     <div class="col-lg-4 col-md-6 mb-4">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <div class="d-flex align-items-center">
-                    <input type="checkbox" class="form-check-input me-2 item-checkbox" value="{{.ID}}">
-                    <h6 class="card-title mb-0">{{.Name}}</h6>
+                    <input type="checkbox" class="form-check-input me-2 item-checkbox" value="{{ $role->id }}">
+                    <h6 class="card-title mb-0">{{ $role->name }}</h6>
                 </div>
                 <div class="dropdown">
                     <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown">
                         <i class="bi bi-three-dots"></i>
                     </button>
                     <ul class="dropdown-menu">
-                        <li><a class="dropdown-item" href="/admin/roles/{{.ID}}">
+                        <li><a class="dropdown-item" href="/admin/roles/{{ $role->id }}">
                             <i class="bi bi-eye me-2"></i>View
                         </a></li>
-                        <li><a class="dropdown-item" href="/admin/roles/{{.ID}}/edit">
+                        <li><a class="dropdown-item" href="/admin/roles/{{ $role->id }}/edit">
                             <i class="bi bi-pencil me-2"></i>Edit
                         </a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item text-danger" href="#" onclick="deleteRole('{{.ID}}', '{{.Name}}')">
+                        <li><a class="dropdown-item text-danger" href="#" onclick="deleteRole('{{ $role->id }}', '{{ $role->name }}')">
                             <i class="bi bi-trash me-2"></i>Delete
                         </a></li>
                     </ul>
                 </div>
             </div>
             <div class="card-body">
-                <p class="text-muted mb-3">{{.Description | default "No description"}}</p>
+                <p class="text-muted mb-3">{{ $role->description ?? 'No description' }}</p>
                 
                 <div class="row mb-3">
                     <div class="col-6">
                         <div class="text-center">
-                            <div class="h5 mb-0">{{.UsersCount | default 0}}</div>
+                            <div class="h5 mb-0">{{ $role->users_count ?? 0 }}</div>
                             <small class="text-muted">Users</small>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="text-center">
-                            <div class="h5 mb-0">{{len .Permissions}}</div>
+                            <div class="h5 mb-0">{{ count($role->permissions) }}</div>
                             <small class="text-muted">Permissions</small>
                         </div>
                     </div>
@@ -185,40 +185,40 @@
                 
                 <div class="mb-3">
                     <small class="text-muted">Guard:</small>
-                    <span class="badge bg-secondary">{{.GuardName}}</span>
+                    <span class="badge bg-secondary">{{ $role->guard_name }}</span>
                 </div>
                 
-                {{if .Permissions}}
+                @if($role->permissions)
                 <div class="mb-3">
                     <small class="text-muted d-block mb-2">Permissions:</small>
                     <div class="permission-tags">
-                        {{range .Permissions}}
-                        <span class="badge bg-primary me-1 mb-1">{{.Name}}</span>
-                        
+                        @foreach($role->permissions as $permission)
+                        <span class="badge bg-primary me-1 mb-1">{{ $permission->name }}</span>
+                        @endforeach
                     </div>
                 </div>
-                {{end}}
+                @endif
                 
                 <div class="text-muted">
-                    <small>Created: {{.CreatedAt.Format "2006-01-02 15:04:05"}}</small>
+                    <small>Created: {{ $role->created_at->format('Y-m-d H:i:s') }}</small>
                 </div>
             </div>
             <div class="card-footer">
                 <div class="btn-group w-100" role="group">
-                    <a href="/admin/roles/{{.ID}}" class="btn btn-sm btn-outline-primary">
+                    <a href="/admin/roles/{{ $role->id }}" class="btn btn-sm btn-outline-primary">
                         <i class="bi bi-eye me-1"></i>View
                     </a>
-                    <a href="/admin/roles/{{.ID}}/edit" class="btn btn-sm btn-outline-secondary">
+                    <a href="/admin/roles/{{ $role->id }}/edit" class="btn btn-sm btn-outline-secondary">
                         <i class="bi bi-pencil me-1"></i>Edit
                     </a>
-                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteRole('{{.ID}}', '{{.Name}}')">
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteRole('{{ $role->id }}', '{{ $role->name }}')">
                         <i class="bi bi-trash me-1"></i>Delete
                     </button>
                 </div>
             </div>
         </div>
     </div>
-    {{else}}
+    @empty
     <div class="col-12">
         <div class="card">
             <div class="card-body text-center py-5">
@@ -231,68 +231,55 @@
             </div>
         </div>
     </div>
-    
+    @endforelse
 </div>
 
 <!-- Pagination -->
-{{if .pagination}}
+@if($pagination)
 <nav aria-label="Roles pagination" class="mt-4">
     <ul class="pagination justify-content-center">
-        {{if .pagination.HasPrev}}
+        @if($pagination->has_prev)
         <li class="page-item">
-            <a class="page-link" href="?page={{.pagination.PrevPage}}{{if .filters.search}}&search={{.filters.search}}{{end}}{{if .filters.guard}}&guard={{.filters.guard}}{{end}}{{if .filters.has_users}}&has_users={{.filters.has_users}}{{end}}{{if .filters.sort}}&sort={{.filters.sort}}{{end}}">
+            <a class="page-link" href="?page={{ $pagination->prev_page }}@if($filters->search)&search={{ $filters->search }}@endif@if($filters->guard)&guard={{ $filters->guard }}@endif@if($filters->has_users)&has_users={{ $filters->has_users }}@endif@if($filters->sort)&sort={{ $filters->sort }}@endif">
                 <i class="bi bi-chevron-left"></i>
             </a>
         </li>
-        {{end}}
+        @endif
         
-        {{range .pagination.Pages}}
-        <li class="page-item {{if .Current}}active{{end}}">
-            <a class="page-link" href="?page={{.Number}}{{if $.filters.search}}&search={{$.filters.search}}{{end}}{{if $.filters.guard}}&guard={{$.filters.guard}}{{end}}{{if $.filters.has_users}}&has_users={{$.filters.has_users}}{{end}}{{if $.filters.sort}}&sort={{$.filters.sort}}{{end}}">
-                {{.Number}}
+        @foreach($pagination->pages as $page)
+        <li class="page-item {{ $page->current ? 'active' : '' }}">
+            <a class="page-link" href="?page={{ $page->number }}@if($filters->search)&search={{ $filters->search }}@endif@if($filters->guard)&guard={{ $filters->guard }}@endif@if($filters->has_users)&has_users={{ $filters->has_users }}@endif@if($filters->sort)&sort={{ $filters->sort }}@endif">
+                {{ $page->number }}
             </a>
         </li>
-        {{end}}
+        @endforeach
         
-        {{if .pagination.HasNext}}
+        @if($pagination->has_next)
         <li class="page-item">
-            <a class="page-link" href="?page={{.pagination.NextPage}}{{if .filters.search}}&search={{.filters.search}}{{end}}{{if .filters.guard}}&guard={{.filters.guard}}{{end}}{{if .filters.has_users}}&has_users={{.filters.has_users}}{{end}}{{if .filters.sort}}&sort={{.filters.sort}}{{end}}">
+            <a class="page-link" href="?page={{ $pagination->next_page }}@if($filters->search)&search={{ $filters->search }}@endif@if($filters->guard)&guard={{ $filters->guard }}@endif@if($filters->has_users)&has_users={{ $filters->has_users }}@endif@if($filters->sort)&sort={{ $filters->sort }}@endif">
                 <i class="bi bi-chevron-right"></i>
             </a>
         </li>
-        {{end}}
+        @endif
     </ul>
 </nav>
-{{end}}
+@endif
 
 <!-- Bulk Delete Form -->
 <form id="bulk-delete-form" method="POST" action="/admin/roles/bulk-delete" style="display: none;">
-    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    @csrf
     <input type="hidden" name="ids" value="">
 </form>
 
 <!-- Delete Role Form -->
 <form id="delete-form" method="POST" action="" style="display: none;">
-    <input type="hidden" name="_token" value="{{.csrf_token}}">
-    <input type="hidden" name="_method" value="DELETE">
+    @csrf
+    @method('DELETE')
 </form>
 @endsection
 
-@section("styles")
+@section('styles')
 <style>
-.permission-tags {
-    max-height: 80px;
-    overflow-y: auto;
-}
-
-.permission-tags .badge {
-    font-size: 0.7rem;
-}
-
-.card-header .card-title {
-    font-weight: 600;
-}
-
 .stats-card {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     color: white;
@@ -335,10 +322,19 @@
     font-size: 0.9rem;
     opacity: 0.9;
 }
+
+.permission-tags {
+    max-height: 80px;
+    overflow-y: auto;
+}
+
+.card-header .card-title {
+    font-weight: 600;
+}
 </style>
 @endsection
 
-@section("scripts")
+@section('scripts')
 <script>
     $(document).ready(function() {
         // Auto-submit filters on change
@@ -354,7 +350,49 @@
                 $(this).closest('form').submit();
             }, 500);
         });
+        
+        // Bulk actions
+        $('.item-checkbox').on('change', updateBulkActions);
+        $('#select-all').on('change', function() {
+            $('.item-checkbox').prop('checked', $(this).prop('checked'));
+            updateBulkActions();
+        });
+        
+        $('.bulk-delete').on('click', function() {
+            const selectedIds = $('.item-checkbox:checked').map(function() {
+                return $(this).val();
+            }).get();
+            
+            if (selectedIds.length === 0) {
+                Swal.fire('Warning', 'Please select roles to delete', 'warning');
+                return;
+            }
+            
+            Swal.fire({
+                title: 'Delete Roles',
+                text: `Are you sure you want to delete ${selectedIds.length} role(s)?`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, delete',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    $('#bulk-delete-form input[name="ids"]').val(selectedIds.join(','));
+                    $('#bulk-delete-form').submit();
+                }
+            });
+        });
     });
+    
+    function updateBulkActions() {
+        const selectedCount = $('.item-checkbox:checked').length;
+        if (selectedCount > 0) {
+            $('.bulk-actions').removeClass('d-none');
+            $('.bulk-count').text(selectedCount);
+        } else {
+            $('.bulk-actions').addClass('d-none');
+        }
+    }
     
     function deleteRole(roleId, roleName) {
         Swal.fire({
@@ -375,4 +413,4 @@
         });
     }
 </script>
-@endsection
+@endsection 

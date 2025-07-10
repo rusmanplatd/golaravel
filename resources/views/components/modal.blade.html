@@ -1,0 +1,72 @@
+@php
+    $size = $size ?? '';
+    $centered = $centered ?? false;
+    $scrollable = $scrollable ?? false;
+    $backdrop = $backdrop ?? 'true';
+    $keyboard = $keyboard ?? 'true';
+    
+    $modalClasses = [
+        'modal',
+        'fade',
+        $class ?? ''
+    ];
+    
+    $dialogClasses = [
+        'modal-dialog',
+        $size ? 'modal-' . $size : '',
+        $centered ? 'modal-dialog-centered' : '',
+        $scrollable ? 'modal-dialog-scrollable' : '',
+        $dialogClass ?? ''
+    ];
+@endphp
+
+<div class="{{ implode(' ', array_filter($modalClasses)) }}" 
+     id="{{ $id ?? 'modal' }}" 
+     tabindex="-1" 
+     aria-labelledby="{{ $id ?? 'modal' }}Label" 
+     aria-hidden="true"
+     data-bs-backdrop="{{ $backdrop }}"
+     data-bs-keyboard="{{ $keyboard }}"
+     {!! $attributes ?? '' !!}>
+    
+    <div class="{{ implode(' ', array_filter($dialogClasses)) }}">
+        <div class="modal-content">
+            @if($title ?? false)
+            <div class="modal-header {{ $headerClass ?? '' }}">
+                <h5 class="modal-title" id="{{ $id ?? 'modal' }}Label">
+                    @if($titleIcon ?? false)
+                    <i class="bi bi-{{ $titleIcon }} me-2"></i>
+                    @endif
+                    {{ $title }}
+                </h5>
+                @if(!($hideClose ?? false))
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                @endif
+            </div>
+            @endif
+            
+            <div class="modal-body {{ $bodyClass ?? '' }}">
+                {{ $slot ?? $content ?? '' }}
+            </div>
+            
+            @if($footer ?? false)
+            <div class="modal-footer {{ $footerClass ?? '' }}">
+                {{ $footer }}
+            </div>
+            @endif
+        </div>
+    </div>
+</div>
+
+@if($trigger ?? false)
+<!-- Modal Trigger Button -->
+<button type="button" 
+        class="btn btn-{{ $triggerVariant ?? 'primary' }} {{ $triggerClass ?? '' }}" 
+        data-bs-toggle="modal" 
+        data-bs-target="#{{ $id ?? 'modal' }}">
+    @if($triggerIcon ?? false)
+    <i class="bi bi-{{ $triggerIcon }} me-2"></i>
+    @endif
+    {{ $trigger }}
+</button>
+@endif 

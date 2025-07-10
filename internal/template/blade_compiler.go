@@ -1,6 +1,7 @@
 package template
 
 import (
+	"crypto/md5"
 	"fmt"
 	"regexp"
 	"strings"
@@ -9,6 +10,10 @@ import (
 // compile compiles a Blade template to Go template syntax
 func (c *BladeCompiler) compile(template *BladeTemplate) (string, error) {
 	content := template.Content
+
+	// Step 0: Handle special blocks first (verbatim, once)
+	content = c.handleVerbatimBlocks(content)
+	content = c.handleOnceBlocks(content)
 
 	// Step 1: Handle template inheritance
 	if template.Extends != "" {
@@ -27,7 +32,10 @@ func (c *BladeCompiler) compile(template *BladeTemplate) (string, error) {
 	// Step 5: Compile PHP-style variables to Go template variables
 	content = c.compileVariables(content)
 
-	// Step 6: Clean up and format
+	// Step 6: Restore verbatim content
+	content = c.restoreVerbatimContent(content)
+
+	// Step 7: Clean up and format
 	content = c.cleanupWhitespace(content)
 
 	return content, nil
@@ -44,6 +52,12 @@ func (c *BladeCompiler) registerDirectives() {
 		"unless":    c.compileUnless,
 		"endunless": c.compileEndUnless,
 
+		// Switch statements
+		"switch":    c.compileSwitch,
+		"case":      c.compileCase,
+		"default":   c.compileDefault,
+		"endswitch": c.compileEndSwitch,
+
 		// Loops
 		"foreach":    c.compileForeach,
 		"endforeach": c.compileEndForeach,
@@ -52,6 +66,8 @@ func (c *BladeCompiler) registerDirectives() {
 		"while":      c.compileWhile,
 		"endwhile":   c.compileEndWhile,
 		"forelse":    c.compileForelse,
+		"endforelse": c.compileEndForelse,
+		"empty":      c.compileEmpty,
 
 		// Loop controls
 		"break":    c.compileBreak,
@@ -67,11 +83,18 @@ func (c *BladeCompiler) registerDirectives() {
 		"stop":       c.compileStop,
 		"overwrite":  c.compileOverwrite,
 
+		// Components and slots
+		"component":    c.compileComponent,
+		"endcomponent": c.compileEndComponent,
+		"slot":         c.compileSlot,
+		"endslot":      c.compileEndSlot,
+
 		// Includes
-		"include":      c.compileInclude,
-		"includeIf":    c.compileIncludeIf,
-		"includeWhen":  c.compileIncludeWhen,
-		"includeFirst": c.compileIncludeFirst,
+		"include":       c.compileInclude,
+		"includeIf":     c.compileIncludeIf,
+		"includeWhen":   c.compileIncludeWhen,
+		"includeUnless": c.compileIncludeUnless,
+		"includeFirst":  c.compileIncludeFirst,
 
 		// Authentication
 		"auth":     c.compileAuth,
@@ -88,7 +111,6 @@ func (c *BladeCompiler) registerDirectives() {
 		// Conditionals
 		"isset":    c.compileIsset,
 		"endisset": c.compileEndIsset,
-		"empty":    c.compileEmpty,
 		"endempty": c.compileEndEmpty,
 
 		// Errors
@@ -105,6 +127,12 @@ func (c *BladeCompiler) registerDirectives() {
 		"endpush":    c.compileEndPush,
 		"prepend":    c.compilePrepend,
 		"endprepend": c.compileEndPrepend,
+
+		// Special directives
+		"verbatim":    c.compileVerbatim,
+		"endverbatim": c.compileEndVerbatim,
+		"once":        c.compileOnce,
+		"endonce":     c.compileEndOnce,
 
 		// JSON
 		"json": c.compileJSON,
@@ -142,7 +170,7 @@ func (c *BladeCompiler) compileDirectives(content string) string {
 		"unless", "endunless",
 
 		// Loops
-		"foreach", "endforeach", "forelse", "empty",
+		"foreach", "endforeach", "forelse", "endforelse", "empty",
 		"for", "endfor",
 		"while", "endwhile",
 		"break", "continue",
@@ -249,6 +277,25 @@ func (c *BladeCompiler) compileEndUnless(args string, content string) string {
 	return "{{end}}"
 }
 
+// Switch compilers
+
+func (c *BladeCompiler) compileSwitch(args string, content string) string {
+	return "{{switch .}}"
+}
+
+func (c *BladeCompiler) compileCase(args string, content string) string {
+	condition := c.convertPHPConditionToGo(args)
+	return fmt.Sprintf("{{case %s}}", condition)
+}
+
+func (c *BladeCompiler) compileDefault(args string, content string) string {
+	return "{{default}}"
+}
+
+func (c *BladeCompiler) compileEndSwitch(args string, content string) string {
+	return "{{end}}"
+}
+
 // Loop compilers
 
 func (c *BladeCompiler) compileForeach(args string, content string) string {
@@ -304,7 +351,35 @@ func (c *BladeCompiler) compileEndWhile(args string, content string) string {
 }
 
 func (c *BladeCompiler) compileForelse(args string, content string) string {
-	return "{{else}}"
+	// Parse $items as $item or $items as $key => $value
+	if strings.Contains(args, " as ") {
+		parts := strings.Split(args, " as ")
+		if len(parts) == 2 {
+			collection := strings.TrimSpace(parts[0])
+			variable := strings.TrimSpace(parts[1])
+
+			collection = c.convertPHPVariableToGo(collection)
+
+			if strings.Contains(variable, " => ") {
+				// Key-value iteration: $items as $key => $value
+				keyValue := strings.Split(variable, " => ")
+				if len(keyValue) == 2 {
+					key := strings.TrimSpace(strings.TrimPrefix(keyValue[0], "$"))
+					value := strings.TrimSpace(strings.TrimPrefix(keyValue[1], "$"))
+					return fmt.Sprintf("{{range $%s, $%s := %s}}", key, value, collection)
+				}
+			} else {
+				// Simple iteration: $items as $item
+				value := strings.TrimSpace(strings.TrimPrefix(variable, "$"))
+				return fmt.Sprintf("{{range $%s := %s}}", value, collection)
+			}
+		}
+	}
+	return "{{range .}}"
+}
+
+func (c *BladeCompiler) compileEndForelse(args string, content string) string {
+	return "{{end}}"
 }
 
 func (c *BladeCompiler) compileEmpty(args string, content string) string {
@@ -341,7 +416,9 @@ func (c *BladeCompiler) compileYield(args string, content string) string {
 }
 
 func (c *BladeCompiler) compileParent(args string, content string) string {
-	return "{{/* @parent - parent section content */}}"
+	// @parent is handled during inheritance building
+	// For now, we'll leave a placeholder that can be processed later
+	return "{{/* PARENT_PLACEHOLDER */}}"
 }
 
 func (c *BladeCompiler) compileShow(args string, content string) string {
@@ -354,6 +431,26 @@ func (c *BladeCompiler) compileStop(args string, content string) string {
 
 func (c *BladeCompiler) compileOverwrite(args string, content string) string {
 	return "{{end}}"
+}
+
+// Component compilers
+
+func (c *BladeCompiler) compileComponent(args string, content string) string {
+	componentName := strings.Trim(args, `"' `)
+	return fmt.Sprintf(`{{component "%s" .}}`, componentName)
+}
+
+func (c *BladeCompiler) compileEndComponent(args string, content string) string {
+	return "{{endcomponent}}"
+}
+
+func (c *BladeCompiler) compileSlot(args string, content string) string {
+	slotName := strings.Trim(args, `"' `)
+	return fmt.Sprintf(`{{slot "%s" .}}`, slotName)
+}
+
+func (c *BladeCompiler) compileEndSlot(args string, content string) string {
+	return "{{endslot}}"
 }
 
 // Include compilers
@@ -385,6 +482,18 @@ func (c *BladeCompiler) compileIncludeIf(args string, content string) string {
 
 func (c *BladeCompiler) compileIncludeWhen(args string, content string) string {
 	return c.compileIncludeIf(args, content)
+}
+
+func (c *BladeCompiler) compileIncludeUnless(args string, content string) string {
+	parts := strings.Split(args, ",")
+	if len(parts) >= 2 {
+		condition := strings.TrimSpace(parts[0])
+		templateName := strings.Trim(parts[1], `"' `)
+
+		goCondition := c.convertPHPConditionToGo(condition)
+		return fmt.Sprintf(`{{if not %s}}{{template "%s" .}}{{end}}`, goCondition, templateName)
+	}
+	return ""
 }
 
 func (c *BladeCompiler) compileIncludeFirst(args string, content string) string {
@@ -458,6 +567,14 @@ func (c *BladeCompiler) compileEndIsset(args string, content string) string {
 	return "{{end}}"
 }
 
+func (c *BladeCompiler) compileEmptyCondition(args string, content string) string {
+	if args == "" {
+		return "{{if not .}}"
+	}
+	variable := c.convertPHPVariableToGo(args)
+	return fmt.Sprintf("{{if not %s}}", variable)
+}
+
 func (c *BladeCompiler) compileEndEmpty(args string, content string) string {
 	return "{{end}}"
 }
@@ -465,8 +582,12 @@ func (c *BladeCompiler) compileEndEmpty(args string, content string) string {
 // Error compilers
 
 func (c *BladeCompiler) compileError(args string, content string) string {
+	if args == "" {
+		return "{{if .errors}}"
+	}
 	field := strings.Trim(args, `"'`)
-	return fmt.Sprintf("{{if .errors.%s}}", field)
+	// Use index function to safely access errors map
+	return fmt.Sprintf("{{if index .errors \"%s\"}}", field)
 }
 
 func (c *BladeCompiler) compileEndError(args string, content string) string {
@@ -488,25 +609,43 @@ func (c *BladeCompiler) compileMethod(args string, content string) string {
 
 func (c *BladeCompiler) compileStack(args string, content string) string {
 	stackName := strings.Trim(args, `"'`)
-	return fmt.Sprintf("{{/* @stack %s */}}", stackName)
+	return fmt.Sprintf("{{stack %s}}", stackName)
 }
 
 func (c *BladeCompiler) compilePush(args string, content string) string {
 	stackName := strings.Trim(args, `"'`)
-	return fmt.Sprintf("{{/* @push %s */}}", stackName)
+	return fmt.Sprintf("{{push %s}}", stackName)
 }
 
 func (c *BladeCompiler) compileEndPush(args string, content string) string {
-	return "{{/* @endpush */}}"
+	return "{{endpush}}"
 }
 
 func (c *BladeCompiler) compilePrepend(args string, content string) string {
 	stackName := strings.Trim(args, `"'`)
-	return fmt.Sprintf("{{/* @prepend %s */}}", stackName)
+	return fmt.Sprintf("{{prepend %s}}", stackName)
 }
 
 func (c *BladeCompiler) compileEndPrepend(args string, content string) string {
-	return "{{/* @endprepend */}}"
+	return "{{endprepend}}"
+}
+
+// Special directives
+
+func (c *BladeCompiler) compileVerbatim(args string, content string) string {
+	return "{{verbatim}}"
+}
+
+func (c *BladeCompiler) compileEndVerbatim(args string, content string) string {
+	return "{{endverbatim}}"
+}
+
+func (c *BladeCompiler) compileOnce(args string, content string) string {
+	return "{{once}}"
+}
+
+func (c *BladeCompiler) compileEndOnce(args string, content string) string {
+	return "{{endonce}}"
 }
 
 // JSON compiler
@@ -882,4 +1021,61 @@ func (c *BladeCompiler) cleanupWhitespace(content string) string {
 	content = regexp.MustCompile(`\s*\}\}\s*`).ReplaceAllString(content, "}}")
 
 	return content
+}
+
+// Additional missing compiler functions
+
+// Handle @verbatim blocks specially - they need to preserve content as-is
+func (c *BladeCompiler) handleVerbatimBlocks(content string) string {
+	// Find @verbatim...@endverbatim blocks and preserve their content
+	verbatimRegex := regexp.MustCompile(`(?s)@verbatim\s*(.*?)\s*@endverbatim`)
+
+	// Replace verbatim blocks with placeholders
+	placeholders := make(map[string]string)
+	placeholderIndex := 0
+
+	content = verbatimRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := verbatimRegex.FindStringSubmatch(match)
+		if len(matches) > 1 {
+			placeholder := fmt.Sprintf("__VERBATIM_PLACEHOLDER_%d__", placeholderIndex)
+			placeholders[placeholder] = matches[1]
+			placeholderIndex++
+			return placeholder
+		}
+		return match
+	})
+
+	// Store placeholders for later restoration
+	c.verbatimPlaceholders = placeholders
+
+	return content
+}
+
+// Restore verbatim content after compilation
+func (c *BladeCompiler) restoreVerbatimContent(content string) string {
+	if c.verbatimPlaceholders == nil {
+		return content
+	}
+
+	for placeholder, originalContent := range c.verbatimPlaceholders {
+		content = strings.ReplaceAll(content, placeholder, originalContent)
+	}
+
+	return content
+}
+
+// Handle @once blocks - execute only once per request
+func (c *BladeCompiler) handleOnceBlocks(content string) string {
+	onceRegex := regexp.MustCompile(`(?s)@once\s*(.*?)\s*@endonce`)
+
+	return onceRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := onceRegex.FindStringSubmatch(match)
+		if len(matches) > 1 {
+			onceContent := matches[1]
+			// Generate a unique key for this once block
+			onceKey := fmt.Sprintf("once_%x", md5.Sum([]byte(onceContent)))
+			return fmt.Sprintf(`{{if not (index .once_executed "%s")}}%s{{end}}`, onceKey, onceContent)
+		}
+		return match
+	})
 }

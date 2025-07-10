@@ -1,12 +1,12 @@
-@extends("layouts.admin")
+@extends('layouts.admin')
 
-@section("page_actions")
+@section('page_actions')
 <div class="btn-group" role="group">
     <a href="/admin/permissions" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-left me-2"></i>
         Back to Permissions
     </a>
-    <a href="/admin/permissions/{{.permission.ID}}" class="btn btn-outline-info">
+    <a href="/admin/permissions/{{ $permission->ID }}" class="btn btn-outline-info">
         <i class="bi bi-eye me-2"></i>
         View Permission
     </a>
@@ -17,46 +17,46 @@
 </div>
 @endsection
 
-@section("admin_content")
+@section('admin_content')
 <div class="row">
     <div class="col-lg-8">
         <div class="card">
             <div class="card-header">
                 <h5 class="card-title mb-0">
                     <i class="bi bi-pencil me-2"></i>
-                    Edit Permission: {{.permission.Name}}
+                    Edit Permission: {{ $permission->Name }}
                 </h5>
             </div>
             <div class="card-body">
-                <form action="/admin/permissions/{{.permission.ID}}" method="POST" class="needs-validation" novalidate>
-                    <input type="hidden" name="_token" value="{{.csrf_token}}">
-                    <input type="hidden" name="_method" value="PUT">
+                <form action="/admin/permissions/{{ $permission->ID }}" method="POST" class="needs-validation" novalidate>
+                    @csrf
+                    @method('PUT')
                     
                     <!-- Basic Information -->
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label for="name" class="form-label">Permission Name *</label>
                             <input type="text" class="form-control" id="name" name="name" 
-                                   value="{{.old.name | default .permission.Name}}" required>
+                                   value="{{ old('name', $permission->Name) }}" required>
                             <div class="form-text">Use lowercase with dots (e.g., users.create)</div>
-                            {{if .errors.name}}
+                            @error('name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.name}}{{.}}<br>
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label for="guard_name" class="form-label">Guard Name *</label>
                             <select class="form-select" id="guard_name" name="guard_name" required>
                                 <option value="">Select Guard</option>
-                                <option value="web" {{if eq (.old.guard_name | default .permission.GuardName) "web"}}selected>Web</option>
-                                <option value="api" {{if eq (.old.guard_name | default .permission.GuardName) "api"}}selected>API</option>
+                                <option value="web" @if(old('guard_name', $permission->GuardName) == 'web') selected @endif>Web</option>
+                                <option value="api" @if(old('guard_name', $permission->GuardName) == 'api') selected @endif>API</option>
                             </select>
-                            {{if .errors.guard_name}}
+                            @error('guard_name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.guard_name}}{{.}}<br>
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                     
@@ -65,30 +65,32 @@
                         <div class="col-md-6">
                             <label for="group" class="form-label">Group</label>
                             <input type="text" class="form-control" id="group" name="group" 
-                                   value="{{.old.group | default .permission.Group}}" list="group-suggestions">
+                                   value="{{ old('group', $permission->Group) }}" list="group-suggestions">
                             <datalist id="group-suggestions">
-                                {{range .existing_groups}}
-                                <option value="{{.}}">
-                                {{end}}
+                                @if(isset($existing_groups))
+                                @foreach($existing_groups as $group)
+                                <option value="{{ $group }}">
+                                @endforeach
+                                @endif
                             </datalist>
                             <div class="form-text">Group permissions logically (e.g., users, posts, settings)</div>
-                            {{if .errors.group}}
+                            @error('group')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.group}}{{.}}<br>
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label for="display_name" class="form-label">Display Name</label>
                             <input type="text" class="form-control" id="display_name" name="display_name" 
-                                   value="{{.old.display_name | default .permission.DisplayName}}" 
+                                   value="{{ old('display_name', $permission->DisplayName) }}" 
                                    placeholder="Human readable name">
                             <div class="form-text">Optional human-readable name</div>
-                            {{if .errors.display_name}}
+                            @error('display_name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.display_name}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                     
@@ -96,12 +98,12 @@
                     <div class="mb-3">
                         <label for="description" class="form-label">Description</label>
                         <textarea class="form-control" id="description" name="description" rows="3" 
-                                  placeholder="Describe what this permission allows...">{{.old.description | default .permission.Description}}</textarea>
-                        {{if .errors.description}}
+                                  placeholder="Describe what this permission allows...">{{ old('description', $permission->Description) }}</textarea>
+                        @error('description')
                         <div class="invalid-feedback d-block">
-                            {{range .errors.description}}{{.}}<br>{{end}}
+                            {{ $message }}
                         </div>
-                        {{end}}
+                        @enderror
                     </div>
                     
                     <!-- Assign to Roles -->
@@ -122,36 +124,36 @@
                                 </div>
                             </div>
                             <div class="card-body">
-                                {{if .roles}}
+                                @if(isset($roles) && count($roles) > 0)
                                 <div class="row">
-                                    {{range .roles}}
+                                    @foreach($roles as $role)
                                     <div class="col-md-4 mb-2">
                                         <div class="form-check">
                                             <input class="form-check-input role-checkbox" type="checkbox" 
-                                                   id="role_{{.ID}}" name="roles" value="{{.ID}}"
-                                                                                                              >
-                                            <label class="form-check-label" for="role_{{.ID}}">
-                                                {{.Name}}
-                                                <small class="text-muted d-block">{{.Description}}</small>
-                                                <span class="badge bg-secondary">{{.GuardName}}</span>
+                                                   id="role_{{ $role->ID }}" name="roles[]" value="{{ $role->ID }}"
+                                                   @if(in_array($role->ID, old('roles', collect($permission->Roles)->pluck('ID')->toArray()))) checked @endif>
+                                            <label class="form-check-label" for="role_{{ $role->ID }}">
+                                                {{ $role->Name }}
+                                                <small class="text-muted d-block">{{ $role->Description }}</small>
+                                                <span class="badge bg-secondary">{{ $role->GuardName }}</span>
                                             </label>
                                         </div>
                                     </div>
-                                    {{end}}
+                                    @endforeach
                                 </div>
-                                {{else}}
+                                @else
                                 <div class="alert alert-info">
                                     <i class="bi bi-info-circle me-2"></i>
                                     No roles available. Create roles first to assign permissions.
                                 </div>
-                                {{end}}
+                                @endif
                             </div>
                         </div>
-                        {{if .errors.roles}}
+                        @error('roles')
                         <div class="invalid-feedback d-block">
-                            {{range .errors.roles}}{{.}}<br>{{end}}
+                            {{ $message }}
                         </div>
-                        {{end}}
+                        @enderror
                     </div>
                     
                     <div class="d-flex justify-content-between">
@@ -179,23 +181,23 @@
                 <table class="table table-sm">
                     <tr>
                         <td><strong>ID:</strong></td>
-                        <td><code>{{.permission.ID}}</code></td>
+                        <td><code>{{ $permission->ID }}</code></td>
                     </tr>
                     <tr>
                         <td><strong>Created:</strong></td>
-                        <td>{{.permission.CreatedAt | date "2006-01-02 15:04"}}</td>
+                        <td>{{ $permission->CreatedAt->format('Y-m-d H:i') }}</td>
                     </tr>
                     <tr>
                         <td><strong>Updated:</strong></td>
-                        <td>{{.permission.UpdatedAt | date "2006-01-02 15:04"}}</td>
+                        <td>{{ $permission->UpdatedAt->format('Y-m-d H:i') }}</td>
                     </tr>
                     <tr>
                         <td><strong>Roles:</strong></td>
-                        <td>{{len .permission.Roles}}</td>
+                        <td>{{ count($permission->Roles) }}</td>
                     </tr>
                     <tr>
                         <td><strong>Users:</strong></td>
-                        <td>{{.permission.UsersCount | default 0}}</td>
+                        <td>{{ $permission->UsersCount ?? 0 }}</td>
                     </tr>
                 </table>
             </div>
@@ -207,46 +209,15 @@
                 <h6 class="card-title mb-0">Current Roles</h6>
             </div>
             <div class="card-body">
-                {{if .permission.Roles}}
+                @if(isset($permission->Roles) && count($permission->Roles) > 0)
                 <div class="role-tags">
-                    {{range .permission.Roles}}
-                    <span class="badge bg-primary me-1 mb-1">{{.Name}}</span>
-                    {{end}}
+                    @foreach($permission->Roles as $role)
+                    <span class="badge bg-primary me-1 mb-1">{{ $role->Name }}</span>
+                    @endforeach
                 </div>
-                {{else}}
+                @else
                 <span class="text-muted">No roles assigned</span>
-                {{end}}
-            </div>
-        </div>
-        
-        <!-- Users with this Permission -->
-        <div class="card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h6 class="card-title mb-0">Users with this Permission</h6>
-                <span class="badge bg-secondary">{{.permission.UsersCount | default 0}}</span>
-            </div>
-            <div class="card-body">
-                {{if .permission.Users}}
-                {{range .permission.Users}}
-                <div class="d-flex align-items-center mb-2">
-                    <img src="{{.Avatar | default "/images/default-avatar.png"}}" 
-                         class="rounded-circle me-2" width="24" height="24" alt="Avatar">
-                    <div>
-                        <div class="fw-bold">{{.Name}}</div>
-                        <small class="text-muted">{{.Email}}</small>
-                    </div>
-                </div>
-                {{end}}
-                {{if gt .permission.UsersCount 5}}
-                <div class="text-center mt-2">
-                    <a href="/admin/users?permission={{.permission.ID}}" class="btn btn-sm btn-outline-primary">
-                        View All Users
-                    </a>
-                </div>
-                {{end}}
-                {{else}}
-                <span class="text-muted">No users have this permission</span>
-                {{end}}
+                @endif
             </div>
         </div>
         
@@ -257,7 +228,7 @@
             </div>
             <div class="card-body">
                 <div class="d-grid gap-2">
-                    <a href="/admin/permissions/{{.permission.ID}}" class="btn btn-outline-info btn-sm">
+                    <a href="/admin/permissions/{{ $permission->ID }}" class="btn btn-outline-info btn-sm">
                         <i class="bi bi-eye me-2"></i>
                         View Permission Details
                     </a>
@@ -265,9 +236,9 @@
                         <i class="bi bi-copy me-2"></i>
                         Duplicate Permission
                     </button>
-                    <button type="button" class="btn btn-outline-success btn-sm" onclick="checkUsage()">
-                        <i class="bi bi-search me-2"></i>
-                        Check Usage
+                    <button type="button" class="btn btn-outline-success btn-sm" onclick="syncRoles()">
+                        <i class="bi bi-arrow-repeat me-2"></i>
+                        Sync Roles
                     </button>
                 </div>
             </div>
@@ -276,18 +247,28 @@
 </div>
 
 <!-- Delete Permission Form -->
-<form id="delete-form" method="POST" action="/admin/permissions/{{.permission.ID}}" style="display: none;">
-    <input type="hidden" name="_token" value="{{.csrf_token}}">
-    <input type="hidden" name="_method" value="DELETE">
+<form id="delete-form" method="POST" action="/admin/permissions/{{ $permission->ID }}" style="display: none;">
+    @csrf
+    @method('DELETE')
 </form>
 @endsection
 
-@section("scripts")
+@section('scripts')
 <script>
+    $(document).ready(function() {
+        // Role selection updates
+        $('.role-checkbox').on('change', function() {
+            updateRolePreview();
+        });
+        
+        // Initialize role preview
+        updateRolePreview();
+    });
+    
     function deletePermission() {
         Swal.fire({
             title: 'Delete Permission',
-            text: 'Are you sure you want to delete permission "{{.permission.Name}}"? This action cannot be undone.',
+            text: 'Are you sure you want to delete permission "{{ $permission->Name }}"? This action cannot be undone.',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc3545',
@@ -304,39 +285,53 @@
     function duplicatePermission() {
         Swal.fire({
             title: 'Duplicate Permission',
-            text: 'Create a copy of this permission?',
+            text: 'Create a copy of this permission with the same role assignments?',
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Yes, duplicate',
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                window.location.href = '/admin/permissions/{{.permission.ID}}/duplicate';
+                window.location.href = '/admin/permissions/{{ $permission->ID }}/duplicate';
             }
         });
     }
     
-    function checkUsage() {
+    function syncRoles() {
         Swal.fire({
-            title: 'Check Permission Usage',
-            text: 'View detailed usage information for this permission?',
+            title: 'Sync Roles',
+            text: 'This will refresh all role assignments from the system. Continue?',
             icon: 'info',
             showCancelButton: true,
-            confirmButtonText: 'Yes, check usage',
+            confirmButtonText: 'Yes, sync',
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                window.location.href = '/admin/permissions/{{.permission.ID}}/usage';
+                $.post('/admin/permissions/sync-roles', {
+                    _token: $('meta[name="csrf-token"]').attr('content')
+                }).done(function(response) {
+                    Swal.fire('Success', 'Roles synced successfully', 'success').then(() => {
+                        location.reload();
+                    });
+                }).fail(function(xhr) {
+                    Swal.fire('Error', 'Failed to sync roles', 'error');
+                });
             }
         });
     }
     
     function selectAllRoles() {
         $('.role-checkbox').prop('checked', true);
+        updateRolePreview();
     }
     
     function deselectAllRoles() {
         $('.role-checkbox').prop('checked', false);
+        updateRolePreview();
+    }
+    
+    function updateRolePreview() {
+        // Update role preview logic if needed
     }
 </script>
-@endsection
+@endsection 

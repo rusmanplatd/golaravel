@@ -1,6 +1,6 @@
-@extends("layouts.base")
+@extends('layouts.base')
 
-@section("head")
+@section('head')
 <style>
     .profile-container {
         max-width: 800px;
@@ -131,39 +131,39 @@
 </style>
 @endsection
 
-@section("content")
+@section('content')
 <div class="container">
     <div class="profile-container">
         <!-- Profile Header -->
         <div class="profile-header">
-            <img src="{{.profile.Avatar | default "/images/default-avatar.png"}}" 
+            <img src="{{ $profile->Avatar ?? '/images/default-avatar.png' }}" 
                  alt="Profile Avatar" 
                  class="profile-avatar">
-            <h2>{{.profile.Name}}</h2>
-            <p class="mb-0">{{.profile.Email}}</p>
-            <small class="opacity-75">Member since {{.profile.CreatedAt | date "January 2, 2006"}}</small>
+            <h2>{{ $profile->Name }}</h2>
+            <p class="mb-0">{{ $profile->Email }}</p>
+            <small class="opacity-75">Member since {{ $profile->CreatedAt->format('F j, Y') }}</small>
         </div>
         
         <!-- Profile Stats -->
         <div class="stats-grid">
             <div class="stat-item">
                 <i class="bi bi-calendar-check"></i>
-                <div class="stat-value">{{.profile.LoginCount | default 0}}</div>
+                <div class="stat-value">{{ $profile->LoginCount ?? 0 }}</div>
                 <div class="stat-label">Total Logins</div>
             </div>
             <div class="stat-item">
                 <i class="bi bi-clock-history"></i>
-                                        <div class="stat-value">{{.profile.LastLoginAt.Format "2006-01-02 15:04:05"}}</div>
+                <div class="stat-value">{{ $profile->LastLoginAt?->format('Y-m-d H:i:s') ?? 'Never' }}</div>
                 <div class="stat-label">Last Login</div>
             </div>
             <div class="stat-item">
                 <i class="bi bi-shield-check"></i>
-                <div class="stat-value">{{if .profile.EmailVerifiedAt}}Yes{{else}}No</div>
+                <div class="stat-value">{{ $profile->EmailVerifiedAt ? 'Yes' : 'No' }}</div>
                 <div class="stat-label">Email Verified</div>
             </div>
             <div class="stat-item">
                 <i class="bi bi-people"></i>
-                <div class="stat-value">{{len .profile.Roles}}</div>
+                <div class="stat-value">{{ count($profile->Roles ?? []) }}</div>
                 <div class="stat-label">Roles</div>
             </div>
         </div>
@@ -172,42 +172,42 @@
         <div class="profile-card">
             <h5><i class="bi bi-person me-2"></i>Profile Information</h5>
             <form action="/auth/profile" method="POST" class="needs-validation" novalidate>
-                <input type="hidden" name="_token" value="{{.csrf_token}}">
-                <input type="hidden" name="_method" value="PUT">
+                @csrf
+                @method('PUT')
                 
                 <div class="row">
                     <div class="col-md-6">
                         <div class="form-floating">
                             <input type="text" 
-                                   class="form-control" 
+                                   class="form-control @error('name') is-invalid @enderror" 
                                    id="name" 
                                    name="name" 
                                    placeholder="Full Name" 
-                                   value="{{.profile.Name}}"
+                                   value="{{ old('name', $profile->Name) }}"
                                    required>
                             <label for="name">Full Name</label>
-                            {{if .errors.name}}
+                            @error('name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.name}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                     <div class="col-md-6">
                         <div class="form-floating">
                             <input type="email" 
-                                   class="form-control" 
+                                   class="form-control @error('email') is-invalid @enderror" 
                                    id="email" 
                                    name="email" 
                                    placeholder="Email" 
-                                   value="{{.profile.Email}}"
+                                   value="{{ old('email', $profile->Email) }}"
                                    required>
                             <label for="email">Email Address</label>
-                            {{if .errors.email}}
+                            @error('email')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.email}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                 </div>
@@ -220,7 +220,7 @@
                                    id="phone" 
                                    name="phone" 
                                    placeholder="Phone Number" 
-                                   value="{{.profile.Phone}}">
+                                   value="{{ old('phone', $profile->Phone) }}">
                             <label for="phone">Phone Number</label>
                         </div>
                     </div>
@@ -231,7 +231,7 @@
                                    id="timezone" 
                                    name="timezone" 
                                    placeholder="Timezone" 
-                                   value="{{.profile.Timezone | default "UTC"}}">
+                                   value="{{ old('timezone', $profile->Timezone ?? 'UTC') }}">
                             <label for="timezone">Timezone</label>
                         </div>
                     </div>
@@ -242,7 +242,7 @@
                               id="bio" 
                               name="bio" 
                               placeholder="Bio" 
-                              style="height: 100px">{{.profile.Bio}}</textarea>
+                              style="height: 100px">{{ old('bio', $profile->Bio) }}</textarea>
                     <label for="bio">Bio</label>
                 </div>
                 
@@ -263,38 +263,38 @@
         <div class="profile-card">
             <h5><i class="bi bi-shield-lock me-2"></i>Change Password</h5>
             <form action="/auth/change-password" method="POST" class="needs-validation" novalidate>
-                <input type="hidden" name="_token" value="{{.csrf_token}}">
+                @csrf
                 
                 <div class="form-floating">
                     <input type="password" 
-                           class="form-control" 
+                           class="form-control @error('current_password') is-invalid @enderror" 
                            id="current_password" 
                            name="current_password" 
                            placeholder="Current Password" 
                            required>
                     <label for="current_password">Current Password</label>
-                    {{if .errors.current_password}}
+                    @error('current_password')
                     <div class="invalid-feedback d-block">
-                        {{range .errors.current_password}}{{.}}<br>{{end}}
+                        {{ $message }}
                     </div>
-                    {{end}}
+                    @enderror
                 </div>
                 
                 <div class="row">
                     <div class="col-md-6">
                         <div class="form-floating">
                             <input type="password" 
-                                   class="form-control" 
+                                   class="form-control @error('new_password') is-invalid @enderror" 
                                    id="new_password" 
                                    name="new_password" 
                                    placeholder="New Password" 
                                    required>
                             <label for="new_password">New Password</label>
-                            {{if .errors.new_password}}
+                            @error('new_password')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.new_password}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -321,24 +321,22 @@
         <div class="profile-card">
             <h5><i class="bi bi-activity me-2"></i>Recent Activity</h5>
             <div class="activity-list">
-                {{if .activity}}
-                {{range .activity}}
+                @forelse($activity ?? [] as $item)
                 <div class="activity-item">
                     <div class="activity-icon">
-                        <i class="bi bi-{{.Icon | default "activity"}}"></i>
+                        <i class="bi bi-{{ $item->Icon ?? 'activity' }}"></i>
                     </div>
                     <div class="activity-content">
-                        <div>{{.Description}}</div>
-                                                    <div class="activity-time">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</div>
+                        <div>{{ $item->Description }}</div>
+                        <div class="activity-time">{{ $item->CreatedAt->format('Y-m-d H:i:s') }}</div>
                     </div>
                 </div>
-                {{end}}
-                {{else}}
+                @empty
                 <div class="text-center text-muted py-4">
                     <i class="bi bi-info-circle me-2"></i>
                     No recent activity
                 </div>
-                {{end}}
+                @endforelse
             </div>
         </div>
         
@@ -366,7 +364,7 @@
                 <p>Are you sure you want to delete your account? This action cannot be undone.</p>
                 <p class="text-muted">All your data will be permanently deleted.</p>
                 <form id="deleteAccountForm" action="/auth/delete-account" method="POST">
-                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    @csrf
                     <div class="form-floating">
                         <input type="password" 
                                class="form-control" 
@@ -387,7 +385,7 @@
 </div>
 @endsection
 
-@section("scripts")
+@section('scripts')
 <script>
     function confirmDeleteAccount() {
         $('#deleteAccountModal').modal('show');
@@ -424,4 +422,4 @@
         });
     });
 </script>
-@endsection
+@endsection 

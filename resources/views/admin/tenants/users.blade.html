@@ -1,0 +1,359 @@
+@extends('layouts.admin')
+
+@section('title', 'Tenant Users - GoLaravel Admin')
+
+@section('content')
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">
+        <i class="fas fa-users me-2"></i>
+        {{ $tenant->Name }} Users
+    </h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <a href="/admin/tenants/{{ $tenant->ID }}/users/add" class="btn btn-sm btn-primary">
+                <i class="fas fa-plus me-1"></i>
+                Add User
+            </a>
+        </div>
+        <a href="/admin/tenants/{{ $tenant->ID }}" class="btn btn-sm btn-outline-secondary">
+            <i class="fas fa-arrow-left me-1"></i>
+            Back to Tenant
+        </a>
+    </div>
+</div>
+
+<!-- Flash Messages -->
+@if(session('flash_success'))
+<div class="alert alert-success alert-dismissible fade show" role="alert">
+    <i class="fas fa-check-circle me-2"></i>
+    {{ session('flash_success') }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+@endif
+
+@if(session('flash_error'))
+<div class="alert alert-danger alert-dismissible fade show" role="alert">
+    <i class="fas fa-exclamation-circle me-2"></i>
+    {{ session('flash_error') }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+@endif
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-4">
+                <label for="search" class="form-label">Search</label>
+                <input type="text" class="form-control" id="search" name="search" 
+                       value="{{ $filters->search ?? '' }}" placeholder="Search by name or email...">
+            </div>
+            <div class="col-md-3">
+                <label for="role" class="form-label">Role</label>
+                <select class="form-select" id="role" name="role">
+                    <option value="">All Roles</option>
+                    <option value="admin" @if(($filters->role ?? '') == 'admin') selected @endif>Admin</option>
+                    <option value="manager" @if(($filters->role ?? '') == 'manager') selected @endif>Manager</option>
+                    <option value="member" @if(($filters->role ?? '') == 'member') selected @endif>Member</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="status" class="form-label">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">All Status</option>
+                    <option value="active" @if(($filters->status ?? '') == 'active') selected @endif>Active</option>
+                    <option value="inactive" @if(($filters->status ?? '') == 'inactive') selected @endif>Inactive</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">&nbsp;</label>
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-search me-1"></i>
+                        Filter
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Users Table -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0">
+            <i class="fas fa-list me-2"></i>
+            Users ({{ $total_users ?? 0 }})
+        </h5>
+        <div class="btn-group btn-group-sm">
+            <button type="button" class="btn btn-outline-secondary" onclick="selectAll()">
+                <i class="fas fa-check-square me-1"></i>
+                Select All
+            </button>
+            <button type="button" class="btn btn-outline-danger" onclick="bulkRemove()">
+                <i class="fas fa-trash me-1"></i>
+                Remove Selected
+            </button>
+        </div>
+    </div>
+    <div class="card-body">
+        @if(isset($users) && count($users) > 0)
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th width="40">
+                            <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll()">
+                        </th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Joined</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($users as $user)
+                    <tr>
+                        <td>
+                            <input type="checkbox" class="user-checkbox" value="{{ $user->ID }}">
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <div class="avatar-sm me-2">
+                                    @if($user->Avatar)
+                                    <img src="{{ $user->Avatar }}" class="rounded-circle" width="32" height="32">
+                                    @else
+                                    <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" 
+                                         style="width: 32px; height: 32px;">
+                                        {{ substr($user->Name, 0, 1) }}
+                                    </div>
+                                    @endif
+                                </div>
+                                <div>
+                                    <div class="fw-bold">{{ $user->Name }}</div>
+                                    <small class="text-muted">ID: {{ $user->ID }}</small>
+                                </div>
+                            </div>
+                        </td>
+                        <td>{{ $user->Email }}</td>
+                        <td>
+                            @php
+                                $roleClass = 'secondary';
+                                if ($user->TenantRole == 'admin') $roleClass = 'warning';
+                                elseif ($user->TenantRole == 'manager') $roleClass = 'info';
+                            @endphp
+                            <span class="badge bg-{{ $roleClass }}">
+                                {{ $user->TenantRole ? ucfirst($user->TenantRole) : 'Member' }}
+                            </span>
+                        </td>
+                        <td>
+                            @if($user->IsActive)
+                                <span class="badge bg-success">Active</span>
+                            @else
+                                <span class="badge bg-danger">Inactive</span>
+                            @endif
+                        </td>
+                        <td>{{ $user->JoinedAt->format('Y-m-d') }}</td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="/admin/users/{{ $user->ID }}" class="btn btn-outline-primary" title="View User">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                <button class="btn btn-outline-warning" onclick="updateUserRole('{{ $user->ID }}')" title="Change Role">
+                                    <i class="fas fa-user-tag"></i>
+                                </button>
+                                <button class="btn btn-outline-info" onclick="managePermissions('{{ $user->ID }}')" title="Manage Permissions">
+                                    <i class="fas fa-key"></i>
+                                </button>
+                                <button class="btn btn-outline-danger" onclick="removeUser('{{ $user->ID }}')" title="Remove from Tenant">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        @if(isset($pagination))
+        <nav aria-label="Page navigation">
+            <ul class="pagination justify-content-center">
+                @if($pagination->HasPrev)
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ $pagination->PrevPage }}@if($filters->search ?? '')&search={{ $filters->search }}@endif@if($filters->role ?? '')&role={{ $filters->role }}@endif@if($filters->status ?? '')&status={{ $filters->status }}@endif">
+                        <i class="fas fa-chevron-left"></i>
+                    </a>
+                </li>
+                @endif
+                
+                @foreach($pagination->Pages as $page)
+                <li class="page-item @if($page->IsCurrent) active @endif">
+                    <a class="page-link" href="?page={{ $page->Number }}@if($filters->search ?? '')&search={{ $filters->search }}@endif@if($filters->role ?? '')&role={{ $filters->role }}@endif@if($filters->status ?? '')&status={{ $filters->status }}@endif">
+                        {{ $page->Number }}
+                    </a>
+                </li>
+                @endforeach
+                
+                @if($pagination->HasNext)
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ $pagination->NextPage }}@if($filters->search ?? '')&search={{ $filters->search }}@endif@if($filters->role ?? '')&role={{ $filters->role }}@endif@if($filters->status ?? '')&status={{ $filters->status }}@endif">
+                        <i class="fas fa-chevron-right"></i>
+                    </a>
+                </li>
+                @endif
+            </ul>
+        </nav>
+        @endif
+        @else
+        <div class="text-center py-4">
+            <i class="fas fa-users fa-3x text-muted mb-3"></i>
+            <h5 class="text-muted">No users found</h5>
+            <p class="text-muted">There are no users in this tenant yet.</p>
+            <a href="/admin/tenants/{{ $tenant->ID }}/users/add" class="btn btn-primary">
+                <i class="fas fa-plus me-1"></i>
+                Add First User
+            </a>
+        </div>
+        @endif
+    </div>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+    function toggleSelectAll() {
+        const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+        const userCheckboxes = document.querySelectorAll('.user-checkbox');
+        
+        userCheckboxes.forEach(checkbox => {
+            checkbox.checked = selectAllCheckbox.checked;
+        });
+    }
+
+    function selectAll() {
+        const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+        selectAllCheckbox.checked = true;
+        toggleSelectAll();
+    }
+
+    function updateUserRole(userId) {
+        Swal.fire({
+            title: 'Update User Role',
+            input: 'select',
+            inputOptions: {
+                'member': 'Member',
+                'manager': 'Manager',
+                'admin': 'Admin'
+            },
+            inputPlaceholder: 'Select a role',
+            showCancelButton: true,
+            confirmButtonText: 'Update',
+            preConfirm: (role) => {
+                return fetch(`/admin/tenants/{{ $tenant->ID }}/users/${userId}/role`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({ role: role })
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Failed to update role');
+                    }
+                    return response.json();
+                })
+                .catch(error => {
+                    Swal.showValidationMessage(`Request failed: ${error}`);
+                });
+            }
+        }).then((result) => {
+            if (result.isConfirmed) {
+                Swal.fire('Updated!', 'User role has been updated.', 'success');
+                location.reload();
+            }
+        });
+    }
+
+    function managePermissions(userId) {
+        // This would open a modal or navigate to a permissions management page
+        Swal.fire({
+            title: 'Manage Permissions',
+            text: 'This feature will allow you to manage user-specific permissions within the tenant.',
+            icon: 'info',
+            confirmButtonText: 'OK'
+        });
+    }
+
+    function removeUser(userId) {
+        Swal.fire({
+            title: 'Are you sure?',
+            text: "This will remove the user from this tenant!",
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+            confirmButtonText: 'Yes, remove user!'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                fetch(`/admin/tenants/{{ $tenant->ID }}/users/${userId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'X-CSRF-Token': '{{ csrf_token() }}'
+                    }
+                })
+                .then(response => {
+                    if (response.ok) {
+                        Swal.fire('Removed!', 'User has been removed from tenant.', 'success');
+                        location.reload();
+                    } else {
+                        Swal.fire('Error!', 'Failed to remove user.', 'error');
+                    }
+                });
+            }
+        });
+    }
+
+    function bulkRemove() {
+        const selectedUsers = Array.from(document.querySelectorAll('.user-checkbox:checked')).map(cb => cb.value);
+        
+        if (selectedUsers.length === 0) {
+            Swal.fire('No Selection', 'Please select users to remove.', 'info');
+            return;
+        }
+
+        Swal.fire({
+            title: 'Are you sure?',
+            text: `This will remove ${selectedUsers.length} user(s) from this tenant!`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+            confirmButtonText: 'Yes, remove them!'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                fetch(`/admin/tenants/{{ $tenant->ID }}/users/bulk-remove`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({ user_ids: selectedUsers })
+                })
+                .then(response => {
+                    if (response.ok) {
+                        Swal.fire('Removed!', 'Selected users have been removed from tenant.', 'success');
+                        location.reload();
+                    } else {
+                        Swal.fire('Error!', 'Failed to remove users.', 'error');
+                    }
+                });
+            }
+        });
+    }
+</script>
+@endpush 

@@ -1,13 +1,13 @@
-@extends("layouts.admin")
+@extends('layouts.admin')
 
-@section("page_actions")
+@section('page_actions')
 <a href="/admin/users" class="btn btn-outline-secondary">
     <i class="bi bi-arrow-left me-2"></i>
     Back to Users
 </a>
 @endsection
 
-@section("admin_content")
+@section('admin_content')
 <div class="row justify-content-center">
     <div class="col-lg-8">
         <div class="card">
@@ -19,29 +19,29 @@
             </div>
             <div class="card-body">
                 <form action="/admin/users" method="POST" class="needs-validation" novalidate>
-                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    @csrf
                     
                     <!-- Basic Information -->
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label for="name" class="form-label">Full Name *</label>
                             <input type="text" class="form-control" id="name" name="name" 
-                                   value="{{.old.name}}" required>
-                            {{if .errors.name}}
+                                   value="{{ old('name') }}" required>
+                            @error('name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.name}}{{.}}<br>
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label for="email" class="form-label">Email Address *</label>
                             <input type="email" class="form-control" id="email" name="email" 
-                                   value="{{.old.email}}" required>
-                            {{if .errors.email}}
+                                   value="{{ old('email') }}" required>
+                            @error('email')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.email}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                     
@@ -50,11 +50,11 @@
                         <div class="col-md-6">
                             <label for="password" class="form-label">Password *</label>
                             <input type="password" class="form-control" id="password" name="password" required>
-                            {{if .errors.password}}
+                            @error('password')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.password}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label for="password_confirmation" class="form-label">Confirm Password *</label>
@@ -67,19 +67,19 @@
                     <div class="mb-3">
                         <label class="form-label">Roles</label>
                         <div class="row">
-                            {{range .roles}}
+                            @foreach($roles as $role)
                             <div class="col-md-4 mb-2">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" 
-                                           id="role_{{.ID}}" name="roles" value="{{.ID}}"
-                                                                                                      >
-                                    <label class="form-check-label" for="role_{{.ID}}">
-                                        {{.Name}}
-                                        <small class="text-muted d-block">{{.Description}}</small>
+                                           id="role_{{ $role->ID }}" name="roles[]" value="{{ $role->ID }}"
+                                           {{ in_array($role->ID, old('roles', [])) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="role_{{ $role->ID }}">
+                                        {{ $role->Name }}
+                                        <small class="text-muted d-block">{{ $role->Description }}</small>
                                     </label>
                                 </div>
                             </div>
-                            {{end}}
+                            @endforeach
                         </div>
                     </div>
                     
@@ -87,19 +87,19 @@
                     <div class="mb-3">
                         <label class="form-label">Tenants</label>
                         <div class="row">
-                            {{range .tenants}}
+                            @foreach($tenants as $tenant)
                             <div class="col-md-4 mb-2">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" 
-                                           id="tenant_{{.ID}}" name="tenants" value="{{.ID}}"
-                                                                                                      >
-                                    <label class="form-check-label" for="tenant_{{.ID}}">
-                                        {{.Name}}
-                                        <small class="text-muted d-block">{{.Domain}}</small>
+                                           id="tenant_{{ $tenant->ID }}" name="tenants[]" value="{{ $tenant->ID }}"
+                                           {{ in_array($tenant->ID, old('tenants', [])) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="tenant_{{ $tenant->ID }}">
+                                        {{ $tenant->Name }}
+                                        <small class="text-muted d-block">{{ $tenant->Domain }}</small>
                                     </label>
                                 </div>
                             </div>
-                            {{end}}
+                            @endforeach
                         </div>
                     </div>
                     
@@ -107,14 +107,14 @@
                     <div class="mb-3">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="email_verified" 
-                                   name="email_verified" value="1" {{if .old.email_verified}}checked{{end}}>
+                                   name="email_verified" value="1" {{ old('email_verified') ? 'checked' : '' }}>
                             <label class="form-check-label" for="email_verified">
                                 Mark email as verified
                             </label>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="send_welcome" 
-                                   name="send_welcome" value="1" {{if .old.send_welcome}}checked{{end}}>
+                                   name="send_welcome" value="1" {{ old('send_welcome') ? 'checked' : '' }}>
                             <label class="form-check-label" for="send_welcome">
                                 Send welcome email
                             </label>
@@ -136,4 +136,4 @@
         </div>
     </div>
 </div>
-@endsection
+@endsection 

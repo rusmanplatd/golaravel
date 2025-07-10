@@ -1,6 +1,6 @@
-@extends("layouts.base")
+@extends('layouts.base')
 
-@section("head")
+@section('head')
 <style>
     .test-container {
         padding: 2rem;
@@ -22,23 +22,23 @@
         font-weight: bold;
     }
 </style>
+@endsection
 
-
-@section("content")
+@section('content')
 <div class="container">
     <div class="test-container">
         <div class="test-card">
             <h1>Template Inheritance Test</h1>
             <p class="test-success">✓ Template inheritance is working correctly!</p>
             <p>This template extends the base layout using the new @extends syntax.</p>
-            <p>Current time: {{.currentTime}}</p>
-            <p>App name: {{.appName}}</p>
+            <p>Current time: {{ $currentTime ?? now() }}</p>
+            <p>App name: {{ $appName ?? 'GoLaravel' }}</p>
         </div>
     </div>
 </div>
 @endsection
 
-@section("scripts")
+@section('scripts')
 <script>
     $(document).ready(function() {
         console.log('Template inheritance test loaded successfully!');
@@ -47,4 +47,4 @@
         $('.test-card').hide().fadeIn(1000);
     });
 </script>
-@endsection
+@endsection 

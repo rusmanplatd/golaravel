@@ -1,13 +1,13 @@
-@extends("layouts.admin")
+@extends('layouts.admin')
 
-@section("page_actions")
+@section('page_actions')
 <a href="/admin/permissions" class="btn btn-outline-secondary">
     <i class="bi bi-arrow-left me-2"></i>
     Back to Permissions
 </a>
 @endsection
 
-@section("admin_content")
+@section('admin_content')
 <div class="row justify-content-center">
     <div class="col-lg-8">
         <div class="card">
@@ -19,33 +19,33 @@
             </div>
             <div class="card-body">
                 <form action="/admin/permissions" method="POST" class="needs-validation" novalidate>
-                    <input type="hidden" name="_token" value="{{.csrf_token}}">
+                    @csrf
                     
                     <!-- Basic Information -->
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label for="name" class="form-label">Permission Name *</label>
                             <input type="text" class="form-control" id="name" name="name" 
-                                   value="{{.old.name}}" required>
+                                   value="{{ old('name') }}" required>
                             <div class="form-text">Use lowercase with dots (e.g., users.create)</div>
-                            {{if .errors.name}}
+                            @error('name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.name}}{{.}}<br>
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label for="guard_name" class="form-label">Guard Name *</label>
                             <select class="form-select" id="guard_name" name="guard_name" required>
                                 <option value="">Select Guard</option>
-                                <option value="web" {{if eq .old.guard_name "web"}}selected{{end}}>Web</option>
-                                <option value="api" {{if eq .old.guard_name "api"}}selected{{end}}>API</option>
+                                <option value="web" @if(old('guard_name') == 'web') selected @endif>Web</option>
+                                <option value="api" @if(old('guard_name') == 'api') selected @endif>API</option>
                             </select>
-                            {{if .errors.guard_name}}
+                            @error('guard_name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.guard_name}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                     
@@ -54,29 +54,31 @@
                         <div class="col-md-6">
                             <label for="group" class="form-label">Group</label>
                             <input type="text" class="form-control" id="group" name="group" 
-                                   value="{{.old.group}}" list="group-suggestions">
+                                   value="{{ old('group') }}" list="group-suggestions">
                             <datalist id="group-suggestions">
-                                {{range .existing_groups}}
-                                <option value="{{.}}">
-                                {{end}}
+                                @if(isset($existing_groups))
+                                @foreach($existing_groups as $group)
+                                <option value="{{ $group }}">
+                                @endforeach
+                                @endif
                             </datalist>
                             <div class="form-text">Group permissions logically (e.g., users, posts, settings)</div>
-                            {{if .errors.group}}
+                            @error('group')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.group}}{{.}}<br>
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label for="display_name" class="form-label">Display Name</label>
                             <input type="text" class="form-control" id="display_name" name="display_name" 
-                                   value="{{.old.display_name}}" placeholder="Human readable name">
+                                   value="{{ old('display_name') }}" placeholder="Human readable name">
                             <div class="form-text">Optional human-readable name</div>
-                            {{if .errors.display_name}}
+                            @error('display_name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.display_name}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                     
@@ -84,12 +86,12 @@
                     <div class="mb-3">
                         <label for="description" class="form-label">Description</label>
                         <textarea class="form-control" id="description" name="description" rows="3" 
-                                  placeholder="Describe what this permission allows...">{{.old.description}}</textarea>
-                        {{if .errors.description}}
+                                  placeholder="Describe what this permission allows...">{{ old('description') }}</textarea>
+                        @error('description')
                         <div class="invalid-feedback d-block">
-                            {{range .errors.description}}{{.}}<br>{{end}}
+                            {{ $message }}
                         </div>
-                        {{end}}
+                        @enderror
                     </div>
                     
                     <!-- Assign to Roles -->
@@ -110,36 +112,36 @@
                                 </div>
                             </div>
                             <div class="card-body">
-                                {{if .roles}}
+                                @if(isset($roles) && count($roles) > 0)
                                 <div class="row">
-                                    {{range .roles}}
+                                    @foreach($roles as $role)
                                     <div class="col-md-4 mb-2">
                                         <div class="form-check">
                                             <input class="form-check-input role-checkbox" type="checkbox" 
-                                                   id="role_{{.ID}}" name="roles" value="{{.ID}}"
-                                                                                                              >
-                                            <label class="form-check-label" for="role_{{.ID}}">
-                                                {{.Name}}
-                                                <small class="text-muted d-block">{{.Description}}</small>
-                                                <span class="badge bg-secondary">{{.GuardName}}</span>
+                                                   id="role_{{ $role->ID }}" name="roles[]" value="{{ $role->ID }}"
+                                                   @if(in_array($role->ID, old('roles', []))) checked @endif>
+                                            <label class="form-check-label" for="role_{{ $role->ID }}">
+                                                {{ $role->Name }}
+                                                <small class="text-muted d-block">{{ $role->Description }}</small>
+                                                <span class="badge bg-secondary">{{ $role->GuardName }}</span>
                                             </label>
                                         </div>
                                     </div>
-                                    {{end}}
+                                    @endforeach
                                 </div>
-                                {{else}}
+                                @else
                                 <div class="alert alert-info">
                                     <i class="bi bi-info-circle me-2"></i>
                                     No roles available. Create roles first to assign permissions.
                                 </div>
-                                {{end}}
+                                @endif
                             </div>
                         </div>
-                        {{if .errors.roles}}
+                        @error('roles')
                         <div class="invalid-feedback d-block">
-                            {{range .errors.roles}}{{.}}<br>{{end}}
+                            {{ $message }}
                         </div>
-                        {{end}}
+                        @enderror
                     </div>
                     
                     <div class="d-flex justify-content-between">
@@ -231,20 +233,20 @@
                 <h6 class="card-title mb-0">Common Groups</h6>
             </div>
             <div class="card-body">
-                {{if .existing_groups}}
-                {{range .existing_groups}}
-                <span class="badge bg-info me-1 mb-1">{{.}}</span>
-                {{end}}
-                {{else}}
+                @if(isset($existing_groups) && count($existing_groups) > 0)
+                @foreach($existing_groups as $group)
+                <span class="badge bg-info me-1 mb-1">{{ $group }}</span>
+                @endforeach
+                @else
                 <p class="text-muted">No existing groups</p>
-                {{end}}
+                @endif
             </div>
         </div>
     </div>
 </div>
 @endsection
 
-@section("scripts")
+@section('scripts')
 <script>
     $(document).ready(function() {
         // Real-time preview updates
@@ -338,4 +340,4 @@
         }, false);
     })();
 </script>
-@endsection
+@endsection 

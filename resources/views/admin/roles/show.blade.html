@@ -1,0 +1,334 @@
+@extends('layouts.admin')
+
+@section('title', 'Role Details - GoLaravel Admin')
+
+@section('page_actions')
+<div class="btn-group" role="group">
+    <a href="/admin/roles" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-2"></i>
+        Back to Roles
+    </a>
+    <a href="/admin/roles/{{ $role->ID }}/edit" class="btn btn-outline-primary">
+        <i class="bi bi-pencil me-2"></i>
+        Edit Role
+    </a>
+    <button type="button" class="btn btn-outline-danger" onclick="deleteRole()">
+        <i class="bi bi-trash me-2"></i>
+        Delete Role
+    </button>
+</div>
+@endsection
+
+@section('admin_content')
+<div class="row">
+    <div class="col-lg-8">
+        <!-- Role Overview -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-shield-check me-2"></i>
+                    Role Overview
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-8">
+                        <h4>{{ $role->Name }}</h4>
+                        <p class="text-muted mb-3">{{ $role->Description ?? 'No description provided' }}</p>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <table class="table table-sm">
+                                    <tr>
+                                        <td><strong>Role ID:</strong></td>
+                                        <td><code>{{ $role->ID }}</code></td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Guard Name:</strong></td>
+                                        <td><span class="badge bg-secondary">{{ $role->GuardName }}</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Created:</strong></td>
+                                        <td>{{ $role->CreatedAt->format('Y-m-d H:i:s') }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Updated:</strong></td>
+                                        <td>{{ $role->UpdatedAt->format('Y-m-d H:i:s') }}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="row text-center">
+                                    <div class="col-6">
+                                        <div class="mb-3">
+                                            <div class="h3 mb-0">{{ $role->UsersCount ?? 0 }}</div>
+                                            <small class="text-muted">Users</small>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="mb-3">
+                                            <div class="h3 mb-0">{{ count($role->Permissions ?? []) }}</div>
+                                            <small class="text-muted">Permissions</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4 text-center">
+                        <div class="role-icon">
+                            <i class="bi bi-shield-check"></i>
+                        </div>
+                        <div class="mt-3">
+                            <span class="badge bg-info">{{ $role->GuardName }} Guard</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Permissions -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-key me-2"></i>
+                    Permissions ({{ count($role->Permissions ?? []) }})
+                </h6>
+                <a href="/admin/roles/{{ $role->ID }}/edit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-pencil me-1"></i>Manage Permissions
+                </a>
+            </div>
+            <div class="card-body">
+                @if(isset($role->Permissions) && count($role->Permissions) > 0)
+                @if(isset($permission_groups))
+                <div class="accordion" id="permissionAccordion">
+                    @foreach($permission_groups as $group => $permissions)
+                    <div class="accordion-item">
+                        <h2 class="accordion-header" id="heading{{ $group }}">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                    data-bs-target="#collapse{{ $group }}" aria-expanded="false" 
+                                    aria-controls="collapse{{ $group }}">
+                                {{ ucfirst($group) }} ({{ count($permissions) }})
+                            </button>
+                        </h2>
+                        <div id="collapse{{ $group }}" class="accordion-collapse collapse" 
+                             aria-labelledby="heading{{ $group }}" data-bs-parent="#permissionAccordion">
+                            <div class="accordion-body">
+                                <div class="row">
+                                    @foreach($permissions as $permission)
+                                    <div class="col-md-6 mb-2">
+                                        <div class="permission-item">
+                                            <i class="bi bi-check-circle text-success me-2"></i>
+                                            <strong>{{ $permission->Name }}</strong>
+                                            @if($permission->Description)
+                                            <br><small class="text-muted">{{ $permission->Description }}</small>
+                                            @endif
+                                        </div>
+                                    </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    @endforeach
+                </div>
+                @else
+                <div class="row">
+                    @foreach($role->Permissions as $permission)
+                    <div class="col-md-6 mb-2">
+                        <div class="permission-item">
+                            <i class="bi bi-check-circle text-success me-2"></i>
+                            <strong>{{ $permission->Name }}</strong>
+                            @if($permission->Description)
+                            <br><small class="text-muted">{{ $permission->Description }}</small>
+                            @endif
+                        </div>
+                    </div>
+                    @endforeach
+                </div>
+                @endif
+                @else
+                <div class="text-center py-4">
+                    <i class="bi bi-key text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3">No permissions assigned</h5>
+                    <p class="text-muted">This role has no permissions assigned to it</p>
+                    <a href="/admin/roles/{{ $role->ID }}/edit" class="btn btn-primary">
+                        <i class="bi bi-plus me-2"></i>Assign Permissions
+                    </a>
+                </div>
+                @endif
+            </div>
+        </div>
+        
+        <!-- Users with this Role -->
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-people me-2"></i>
+                    Users with this Role ({{ $role->UsersCount ?? 0 }})
+                </h6>
+                <a href="/admin/users?role={{ $role->ID }}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-eye me-1"></i>View All Users
+                </a>
+            </div>
+            <div class="card-body">
+                @if(isset($role->Users) && count($role->Users) > 0)
+                <div class="row">
+                    @foreach($role->Users as $user)
+                    <div class="col-md-6 mb-3">
+                        <div class="user-item">
+                            <div class="d-flex align-items-center">
+                                <img src="{{ $user->Avatar ?? '/images/default-avatar.png' }}" 
+                                     class="rounded-circle me-3" width="40" height="40" alt="Avatar">
+                                <div class="flex-grow-1">
+                                    <div class="fw-bold">{{ $user->Name }}</div>
+                                    <div class="text-muted">{{ $user->Email }}</div>
+                                    <small class="text-muted">
+                                        @if($user->LastLoginAt)
+                                        Last login: {{ $user->LastLoginAt->format('Y-m-d H:i:s') }}
+                                        @else
+                                        Never logged in
+                                        @endif
+                                    </small>
+                                </div>
+                                <div class="ms-auto">
+                                    @if($user->IsActive)
+                                    <span class="badge bg-success">Active</span>
+                                    @else
+                                    <span class="badge bg-secondary">Inactive</span>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    @endforeach
+                </div>
+                @else
+                <div class="text-center py-4">
+                    <i class="bi bi-people text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3">No users assigned</h5>
+                    <p class="text-muted">No users have been assigned this role yet</p>
+                    <a href="/admin/users" class="btn btn-primary">
+                        <i class="bi bi-plus me-2"></i>Assign Users
+                    </a>
+                </div>
+                @endif
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Quick Actions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-lightning me-2"></i>
+                    Quick Actions
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="/admin/roles/{{ $role->ID }}/edit" class="btn btn-outline-primary">
+                        <i class="bi bi-pencil me-2"></i>Edit Role
+                    </a>
+                    <a href="/admin/roles/{{ $role->ID }}/permissions" class="btn btn-outline-info">
+                        <i class="bi bi-key me-2"></i>Manage Permissions
+                    </a>
+                    <a href="/admin/users?role={{ $role->ID }}" class="btn btn-outline-success">
+                        <i class="bi bi-people me-2"></i>View Users
+                    </a>
+                    <button type="button" class="btn btn-outline-danger" onclick="deleteRole()">
+                        <i class="bi bi-trash me-2"></i>Delete Role
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Role Statistics -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">
+                    <i class="bi bi-bar-chart me-2"></i>
+                    Role Statistics
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-12 mb-3">
+                        <div class="h4 mb-0">{{ $role->UsersCount ?? 0 }}</div>
+                        <small class="text-muted">Total Users</small>
+                    </div>
+                    <div class="col-12 mb-3">
+                        <div class="h4 mb-0">{{ count($role->Permissions ?? []) }}</div>
+                        <small class="text-muted">Permissions</small>
+                    </div>
+                    <div class="col-12">
+                        <div class="h4 mb-0">{{ $role->CreatedAt->format('Y-m-d') }}</div>
+                        <small class="text-muted">Created Date</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+    function deleteRole() {
+        Swal.fire({
+            title: 'Are you sure?',
+            text: "This will permanently delete the role and remove it from all users!",
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+            confirmButtonText: 'Yes, delete it!'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                fetch(`/admin/roles/{{ $role->ID }}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'X-CSRF-Token': '{{ csrf_token() }}'
+                    }
+                })
+                .then(response => {
+                    if (response.ok) {
+                        Swal.fire('Deleted!', 'Role has been deleted.', 'success');
+                        window.location.href = '/admin/roles';
+                    } else {
+                        Swal.fire('Error!', 'Failed to delete role.', 'error');
+                    }
+                });
+            }
+        });
+    }
+</script>
+@endpush
+
+@push('styles')
+<style>
+    .role-icon {
+        font-size: 4rem;
+        color: #6c757d;
+    }
+    
+    .permission-item {
+        padding: 0.5rem;
+        border-left: 3px solid #28a745;
+        background-color: #f8f9fa;
+        border-radius: 0.25rem;
+    }
+    
+    .user-item {
+        padding: 1rem;
+        border: 1px solid #dee2e6;
+        border-radius: 0.375rem;
+        background-color: #fff;
+    }
+    
+    .user-item:hover {
+        background-color: #f8f9fa;
+    }
+</style>
+@endpush 

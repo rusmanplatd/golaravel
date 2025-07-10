@@ -1,0 +1,36 @@
+@php
+    $classes = [
+        'form',
+        $class ?? ''
+    ];
+    
+    $method = strtoupper($method ?? 'POST');
+    $actualMethod = in_array($method, ['GET', 'POST']) ? $method : 'POST';
+@endphp
+
+<form class="{{ implode(' ', array_filter($classes)) }}" 
+      method="{{ $actualMethod }}" 
+      action="{{ $action ?? '#' }}"
+      @if($enctype ?? false) enctype="{{ $enctype }}" @endif
+      @if($novalidate ?? false) novalidate @endif>
+    
+    @if($actualMethod === 'POST')
+        @csrf
+    @endif
+    
+    @if($method && !in_array($method, ['GET', 'POST']))
+        @method($method)
+    @endif
+    
+    @if($errors ?? false)
+        <div class="alert alert-danger">
+            <ul class="mb-0">
+                @foreach($errors as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+    
+    {{ $slot ?? $content ?? '' }}
+</form> 

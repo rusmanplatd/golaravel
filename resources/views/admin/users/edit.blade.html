@@ -1,12 +1,12 @@
-@extends("layouts.admin")
+@extends('layouts.admin')
 
-@section("page_actions")
+@section('page_actions')
 <div class="btn-group" role="group">
     <a href="/admin/users" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-left me-2"></i>
         Back to Users
     </a>
-    <a href="/admin/users/{{.user.ID}}" class="btn btn-outline-info">
+    <a href="/admin/users/{{ $user->ID }}" class="btn btn-outline-info">
         <i class="bi bi-eye me-2"></i>
         View User
     </a>
@@ -17,42 +17,42 @@
 </div>
 @endsection
 
-@section("admin_content")
+@section('admin_content')
 <div class="row">
     <div class="col-lg-8">
         <div class="card">
             <div class="card-header">
                 <h5 class="card-title mb-0">
                     <i class="bi bi-pencil me-2"></i>
-                    Edit User: {{.user.Name}}
+                    Edit User: {{ $user->Name }}
                 </h5>
             </div>
             <div class="card-body">
-                <form action="/admin/users/{{.user.ID}}" method="POST" class="needs-validation" novalidate>
-                    <input type="hidden" name="_token" value="{{.csrf_token}}">
-                    <input type="hidden" name="_method" value="PUT">
+                <form action="/admin/users/{{ $user->ID }}" method="POST" class="needs-validation" novalidate>
+                    @csrf
+                    @method('PUT')
                     
                     <!-- Basic Information -->
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label for="name" class="form-label">Full Name *</label>
                             <input type="text" class="form-control" id="name" name="name" 
-                                   value="{{.old.name | default .user.Name}}" required>
-                            {{if .errors.name}}
+                                   value="{{ old('name', $user->Name) }}" required>
+                            @error('name')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.name}}{{.}}<br>
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label for="email" class="form-label">Email Address *</label>
                             <input type="email" class="form-control" id="email" name="email" 
-                                   value="{{.old.email | default .user.Email}}" required>
-                            {{if .errors.email}}
+                                   value="{{ old('email', $user->Email) }}" required>
+                            @error('email')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.email}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                     </div>
                     
@@ -62,11 +62,11 @@
                             <label for="password" class="form-label">New Password</label>
                             <input type="password" class="form-control" id="password" name="password">
                             <div class="form-text">Leave blank to keep current password</div>
-                            {{if .errors.password}}
+                            @error('password')
                             <div class="invalid-feedback d-block">
-                                {{range .errors.password}}{{.}}<br>{{end}}
+                                {{ $message }}
                             </div>
-                            {{end}}
+                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label for="password_confirmation" class="form-label">Confirm New Password</label>
@@ -79,19 +79,19 @@
                     <div class="mb-3">
                         <label class="form-label">Roles</label>
                         <div class="row">
-                            {{range .roles}}
+                            @foreach($roles as $role)
                             <div class="col-md-4 mb-2">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" 
-                                           id="role_{{.ID}}" name="roles" value="{{.ID}}"
-                                                                                                      >
-                                    <label class="form-check-label" for="role_{{.ID}}">
-                                        {{.Name}}
-                                        <small class="text-muted d-block">{{.Description}}</small>
+                                           id="role_{{ $role->ID }}" name="roles[]" value="{{ $role->ID }}"
+                                           {{ in_array($role->ID, old('roles', $user->Roles->pluck('ID')->toArray())) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="role_{{ $role->ID }}">
+                                        {{ $role->Name }}
+                                        <small class="text-muted d-block">{{ $role->Description }}</small>
                                     </label>
                                 </div>
                             </div>
-                            {{end}}
+                            @endforeach
                         </div>
                     </div>
                     
@@ -99,19 +99,19 @@
                     <div class="mb-3">
                         <label class="form-label">Tenants</label>
                         <div class="row">
-                            {{range .tenants}}
+                            @foreach($tenants as $tenant)
                             <div class="col-md-4 mb-2">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" 
-                                           id="tenant_{{.ID}}" name="tenants" value="{{.ID}}"
-                                           {{if $.user.Tenants}}checked{{end}}>
-                                    <label class="form-check-label" for="tenant_{{.ID}}">
-                                        {{.Name}}
-                                        <small class="text-muted d-block">{{.Domain}}</small>
+                                           id="tenant_{{ $tenant->ID }}" name="tenants[]" value="{{ $tenant->ID }}"
+                                           {{ in_array($tenant->ID, old('tenants', $user->Tenants->pluck('ID')->toArray())) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="tenant_{{ $tenant->ID }}">
+                                        {{ $tenant->Name }}
+                                        <small class="text-muted d-block">{{ $tenant->Domain }}</small>
                                     </label>
                                 </div>
                             </div>
-                            {{end}}
+                            @endforeach
                         </div>
                     </div>
                     
@@ -120,14 +120,14 @@
                         <label class="form-label">Account Status</label>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="is_active" 
-                                   name="is_active" value="1" {{if .user.IsActive}}checked{{end}}>
+                                   name="is_active" value="1" {{ old('is_active', $user->IsActive) ? 'checked' : '' }}>
                             <label class="form-check-label" for="is_active">
                                 Account is active
                             </label>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="email_verified" 
-                                   name="email_verified" value="1" {{if .user.EmailVerifiedAt}}checked{{end}}>
+                                   name="email_verified" value="1" {{ old('email_verified', $user->EmailVerifiedAt) ? 'checked' : '' }}>
                             <label class="form-check-label" for="email_verified">
                                 Email is verified
                             </label>
@@ -157,30 +157,30 @@
             </div>
             <div class="card-body">
                 <div class="text-center mb-3">
-                    <img src="{{.user.Avatar | default "/images/default-avatar.png"}}" 
+                    <img src="{{ $user->Avatar ?? '/images/default-avatar.png' }}" 
                          class="rounded-circle" width="80" height="80" alt="Avatar">
                 </div>
                 <table class="table table-sm">
                     <tr>
                         <td><strong>ID:</strong></td>
-                        <td><code>{{.user.ID}}</code></td>
+                        <td><code>{{ $user->ID }}</code></td>
                     </tr>
                     <tr>
                         <td><strong>Created:</strong></td>
-                        <td>{{.user.CreatedAt | date "2006-01-02 15:04"}}</td>
+                        <td>{{ $user->CreatedAt->format('Y-m-d H:i') }}</td>
                     </tr>
                     <tr>
                         <td><strong>Updated:</strong></td>
-                        <td>{{.user.UpdatedAt | date "2006-01-02 15:04"}}</td>
+                        <td>{{ $user->UpdatedAt->format('Y-m-d H:i') }}</td>
                     </tr>
                     <tr>
                         <td><strong>Last Login:</strong></td>
                         <td>
-                            {{if .user.LastLoginAt}}
-                            {{.user.LastLoginAt | date "2006-01-02 15:04"}}
-                            {{else}}
+                            @if($user->LastLoginAt)
+                            {{ $user->LastLoginAt->format('Y-m-d H:i') }}
+                            @else
                             <span class="text-muted">Never</span>
-                            {{end}}
+                            @endif
                         </td>
                     </tr>
                 </table>
@@ -194,12 +194,12 @@
             </div>
             <div class="card-body">
                 <div class="d-grid gap-2">
-                    {{if not .user.EmailVerifiedAt}}
+                    @unless($user->EmailVerifiedAt)
                     <button type="button" class="btn btn-outline-success btn-sm" onclick="resendVerification()">
                         <i class="bi bi-envelope me-2"></i>
                         Resend Verification
                     </button>
-                    {{end}}
+                    @endunless
                     
                     <button type="button" class="btn btn-outline-warning btn-sm" onclick="resetPassword()">
                         <i class="bi bi-key me-2"></i>
@@ -225,47 +225,47 @@
                 <h6 class="card-title mb-0">Current Roles</h6>
             </div>
             <div class="card-body">
-                {{if .user.Roles}}
-                {{range .user.Roles}}
-                <span class="badge bg-primary me-1 mb-1">{{.Name}}</span>
-                {{end}}
-                {{else}}
+                @if($user->Roles ?? false)
+                @foreach($user->Roles as $role)
+                <span class="badge bg-primary me-1 mb-1">{{ $role->Name }}</span>
+                @endforeach
+                @else
                 <span class="text-muted">No roles assigned</span>
-                {{end}}
+                @endif
             </div>
         </div>
         
         <!-- Current Tenants -->
-        <div class="card">
+        <div class="card mb-4">
             <div class="card-header">
                 <h6 class="card-title mb-0">Current Tenants</h6>
             </div>
             <div class="card-body">
-                {{if .user.Tenants}}
-                {{range .user.Tenants}}
-                <span class="badge bg-info me-1 mb-1">{{.Name}}</span>
-                {{end}}
-                {{else}}
+                @if($user->Tenants ?? false)
+                @foreach($user->Tenants as $tenant)
+                <span class="badge bg-info me-1 mb-1">{{ $tenant->Name }}</span>
+                @endforeach
+                @else
                 <span class="text-muted">No tenants assigned</span>
-                {{end}}
+                @endif
             </div>
         </div>
     </div>
 </div>
 
-<!-- Delete User Form -->
-<form id="delete-form" method="POST" action="/admin/users/{{.user.ID}}" style="display: none;">
-    <input type="hidden" name="_token" value="{{.csrf_token}}">
-    <input type="hidden" name="_method" value="DELETE">
+<!-- Delete Form -->
+<form id="delete-form" method="POST" action="/admin/users/{{ $user->ID }}" style="display: none;">
+    @csrf
+    @method('DELETE')
 </form>
 @endsection
 
-@section("scripts")
+@section('scripts')
 <script>
     function deleteUser() {
         Swal.fire({
             title: 'Delete User',
-            text: 'Are you sure you want to delete user "{{.user.Name}}"? This action cannot be undone.',
+            text: 'Are you sure you want to delete user "{{ $user->Name }}"? This action cannot be undone.',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc3545',
@@ -280,8 +280,8 @@
     }
     
     function resendVerification() {
-        $.post('/admin/users/{{.user.ID}}/resend-verification', {
-            _token: '{{.csrf_token}}'
+        $.post('/admin/users/{{ $user->ID }}/resend-verification', {
+            _token: '{{ csrf_token() }}'
         }).done(function(response) {
             Swal.fire('Success', 'Verification email sent successfully', 'success');
         }).fail(function(xhr) {
@@ -292,15 +292,15 @@
     function resetPassword() {
         Swal.fire({
             title: 'Send Password Reset',
-            text: 'Send password reset email to {{.user.Email}}?',
+            text: 'Send password reset email to {{ $user->Email }}?',
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Send Email',
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                $.post('/admin/users/{{.user.ID}}/reset-password', {
-                    _token: '{{.csrf_token}}'
+                $.post('/admin/users/{{ $user->ID }}/reset-password', {
+                    _token: '{{ csrf_token() }}'
                 }).done(function(response) {
                     Swal.fire('Success', 'Password reset email sent successfully', 'success');
                 }).fail(function(xhr) {
@@ -313,32 +313,20 @@
     function impersonateUser() {
         Swal.fire({
             title: 'Impersonate User',
-            text: 'You will be logged in as {{.user.Name}}. Continue?',
+            text: 'You will be logged in as {{ $user->Name }}. Continue?',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Impersonate',
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                window.location.href = '/admin/users/{{.user.ID}}/impersonate';
+                window.location.href = '/admin/users/{{ $user->ID }}/impersonate';
             }
         });
     }
     
     function viewActivity() {
-        window.location.href = '/admin/activity?user_id={{.user.ID}}';
+        window.location.href = '/admin/activity?user_id={{ $user->ID }}';
     }
-    
-    // Password validation
-    $('#password, #password_confirmation').on('keyup', function() {
-        var password = $('#password').val();
-        var confirmation = $('#password_confirmation').val();
-        
-        if (password && confirmation && password !== confirmation) {
-            $('#password_confirmation')[0].setCustomValidity('Passwords do not match');
-        } else {
-            $('#password_confirmation')[0].setCustomValidity('');
-        }
-    });
 </script>
-@endsection
+@endsection 

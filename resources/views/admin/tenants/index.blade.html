@@ -1,6 +1,6 @@
-@extends("layouts.admin")
+@extends('layouts.admin')
 
-@section("page_actions")
+@section('page_actions')
 <div class="btn-group" role="group">
     <a href="/admin/tenants/create" class="btn btn-primary">
         <i class="bi bi-plus me-2"></i>
@@ -24,7 +24,7 @@
 </div>
 @endsection
 
-@section("admin_content")
+@section('admin_content')
 <!-- Statistics Cards -->
 <div class="row mb-4">
     <div class="col-md-3">
@@ -34,7 +34,7 @@
                     <i class="bi bi-building"></i>
                 </div>
                 <div>
-                    <div class="stats-value">{{.stats.total_tenants}}</div>
+                    <div class="stats-value">{{ $stats->total_tenants }}</div>
                     <div class="stats-label">Total Tenants</div>
                 </div>
             </div>
@@ -47,7 +47,7 @@
                     <i class="bi bi-check-circle"></i>
                 </div>
                 <div>
-                    <div class="stats-value">{{.stats.active_tenants}}</div>
+                    <div class="stats-value">{{ $stats->active_tenants }}</div>
                     <div class="stats-label">Active Tenants</div>
                 </div>
             </div>
@@ -60,7 +60,7 @@
                     <i class="bi bi-people"></i>
                 </div>
                 <div>
-                    <div class="stats-value">{{.stats.total_users}}</div>
+                    <div class="stats-value">{{ $stats->total_users }}</div>
                     <div class="stats-label">Total Users</div>
                 </div>
             </div>
@@ -73,7 +73,7 @@
                     <i class="bi bi-calendar-plus"></i>
                 </div>
                 <div>
-                    <div class="stats-value">{{.stats.new_tenants_month}}</div>
+                    <div class="stats-value">{{ $stats->new_tenants_month }}</div>
                     <div class="stats-label">New This Month</div>
                 </div>
             </div>
@@ -88,34 +88,34 @@
             <div class="col-md-4">
                 <label for="search" class="form-label">Search</label>
                 <input type="text" class="form-control" id="search" name="search" 
-                       value="{{.filters.search}}" placeholder="Name, domain, description...">
+                       value="{{ $filters->search }}" placeholder="Name, domain, description...">
             </div>
             <div class="col-md-2">
                 <label for="status" class="form-label">Status</label>
                 <select class="form-select" id="status" name="status">
                     <option value="">All</option>
-                    <option value="active" {{if eq .filters.status "active"}}selected>Active</option>
-                    <option value="inactive" {{if eq .filters.status "inactive"}}selected{{end}}>Inactive</option>
-                    <option value="suspended" {{if eq .filters.status "suspended"}}selected{{end}}>Suspended</option>
+                    <option value="active" {{ $filters->status == 'active' ? 'selected' : '' }}>Active</option>
+                    <option value="inactive" {{ $filters->status == 'inactive' ? 'selected' : '' }}>Inactive</option>
+                    <option value="suspended" {{ $filters->status == 'suspended' ? 'selected' : '' }}>Suspended</option>
                 </select>
             </div>
             <div class="col-md-2">
                 <label for="plan" class="form-label">Plan</label>
                 <select class="form-select" id="plan" name="plan">
                     <option value="">All Plans</option>
-                    <option value="free" {{if eq .filters.plan "free"}}selected{{end}}>Free</option>
-                    <option value="basic" {{if eq .filters.plan "basic"}}selected{{end}}>Basic</option>
-                    <option value="premium" {{if eq .filters.plan "premium"}}selected{{end}}>Premium</option>
-                    <option value="enterprise" {{if eq .filters.plan "enterprise"}}selected{{end}}>Enterprise</option>
+                    <option value="free" {{ $filters->plan == 'free' ? 'selected' : '' }}>Free</option>
+                    <option value="basic" {{ $filters->plan == 'basic' ? 'selected' : '' }}>Basic</option>
+                    <option value="premium" {{ $filters->plan == 'premium' ? 'selected' : '' }}>Premium</option>
+                    <option value="enterprise" {{ $filters->plan == 'enterprise' ? 'selected' : '' }}>Enterprise</option>
                 </select>
             </div>
             <div class="col-md-2">
                 <label for="sort" class="form-label">Sort By</label>
                 <select class="form-select" id="sort" name="sort">
-                    <option value="name" {{if eq .filters.sort "name"}}selected{{end}}>Name</option>
-                    <option value="created_at" {{if eq .filters.sort "created_at"}}selected{{end}}>Created</option>
-                    <option value="users_count" {{if eq .filters.sort "users_count"}}selected{{end}}>Users Count</option>
-                    <option value="last_activity" {{if eq .filters.sort "last_activity"}}selected{{end}}>Last Activity</option>
+                    <option value="name" {{ $filters->sort == 'name' ? 'selected' : '' }}>Name</option>
+                    <option value="created_at" {{ $filters->sort == 'created_at' ? 'selected' : '' }}>Created</option>
+                    <option value="users_count" {{ $filters->sort == 'users_count' ? 'selected' : '' }}>Users Count</option>
+                    <option value="last_activity" {{ $filters->sort == 'last_activity' ? 'selected' : '' }}>Last Activity</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -149,15 +149,15 @@
 
 <!-- Tenants Grid -->
 <div class="row">
-    {{range .tenants}}
+    @forelse($tenants as $tenant)
     <div class="col-lg-4 col-md-6 mb-4">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <div class="d-flex align-items-center">
-                    <input type="checkbox" class="form-check-input me-2 item-checkbox" value="{{.ID}}">
+                    <input type="checkbox" class="form-check-input me-2 item-checkbox" value="{{ $tenant->id }}">
                     <div>
-                        <h6 class="card-title mb-0">{{.Name}}</h6>
-                        <small class="text-muted">{{.Domain}}</small>
+                        <h6 class="card-title mb-0">{{ $tenant->name }}</h6>
+                        <small class="text-muted">{{ $tenant->domain }}</small>
                     </div>
                 </div>
                 <div class="dropdown">
@@ -165,17 +165,17 @@
                         <i class="bi bi-three-dots"></i>
                     </button>
                     <ul class="dropdown-menu">
-                        <li><a class="dropdown-item" href="/admin/tenants/{{.ID}}">
+                        <li><a class="dropdown-item" href="/admin/tenants/{{ $tenant->id }}">
                             <i class="bi bi-eye me-2"></i>View
                         </a></li>
-                        <li><a class="dropdown-item" href="/admin/tenants/{{.ID}}/edit">
+                        <li><a class="dropdown-item" href="/admin/tenants/{{ $tenant->id }}/edit">
                             <i class="bi bi-pencil me-2"></i>Edit
                         </a></li>
-                        <li><a class="dropdown-item" href="/admin/tenants/{{.ID}}/impersonate">
+                        <li><a class="dropdown-item" href="/admin/tenants/{{ $tenant->id }}/impersonate">
                             <i class="bi bi-person-badge me-2"></i>Impersonate
                         </a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item text-danger" href="#" onclick="deleteTenant('{{.ID}}', '{{.Name}}')">
+                        <li><a class="dropdown-item text-danger" href="#" onclick="deleteTenant('{{ $tenant->id }}', '{{ $tenant->name }}')">
                             <i class="bi bi-trash me-2"></i>Delete
                         </a></li>
                     </ul>
@@ -183,33 +183,33 @@
             </div>
             <div class="card-body">
                 <div class="mb-3">
-                    {{if eq .Status "active"}}
+                    @if($tenant->status == 'active')
                     <span class="badge bg-success">Active</span>
-                    {{else if eq .Status "inactive"}}
+                    @elseif($tenant->status == 'inactive')
                     <span class="badge bg-secondary">Inactive</span>
-                    {{else if eq .Status "suspended"}}
+                    @elseif($tenant->status == 'suspended')
                     <span class="badge bg-warning">Suspended</span>
-                    {{else}}
-                    <span class="badge bg-info">{{.Status | title}}</span>
+                    @else
+                    <span class="badge bg-info">{{ ucfirst($tenant->status) }}</span>
+                    @endif
                     
-                    
-                    {{if .Plan}}
-                    <span class="badge bg-primary ms-1">{{.Plan | title}}</span>
-                    {{end}}
+                    @if($tenant->plan)
+                    <span class="badge bg-primary ms-1">{{ ucfirst($tenant->plan) }}</span>
+                    @endif
                 </div>
                 
-                <p class="text-muted mb-3">{{.Description | default "No description"}}</p>
+                <p class="text-muted mb-3">{{ $tenant->description ?? 'No description' }}</p>
                 
                 <div class="row mb-3">
                     <div class="col-6">
                         <div class="text-center">
-                            <div class="h5 mb-0">{{.UsersCount | default 0}}</div>
+                            <div class="h5 mb-0">{{ $tenant->users_count ?? 0 }}</div>
                             <small class="text-muted">Users</small>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="text-center">
-                            <div class="h5 mb-0">{{.StorageUsed | default 0}}MB</div>
+                            <div class="h5 mb-0">{{ $tenant->storage_used ?? 0 }}MB</div>
                             <small class="text-muted">Storage</small>
                         </div>
                     </div>
@@ -218,33 +218,33 @@
                 <div class="mb-3">
                     <small class="text-muted">Last Activity:</small>
                     <br>
-                    {{if .LastActivityAt}}
-                                            <span>{{.LastActivityAt.Format "2006-01-02 15:04:05"}}</span>
-                    {{else}}
+                    @if($tenant->last_activity_at)
+                    <span>{{ $tenant->last_activity_at->format('Y-m-d H:i:s') }}</span>
+                    @else
                     <span class="text-muted">Never</span>
-                    {{end}}
+                    @endif
                 </div>
                 
                 <div class="text-muted">
-                                            <small>Created: {{.CreatedAt.Format "2006-01-02 15:04:05"}}</small>
+                    <small>Created: {{ $tenant->created_at->format('Y-m-d H:i:s') }}</small>
                 </div>
             </div>
             <div class="card-footer">
                 <div class="btn-group w-100" role="group">
-                    <a href="/admin/tenants/{{.ID}}" class="btn btn-sm btn-outline-primary">
+                    <a href="/admin/tenants/{{ $tenant->id }}" class="btn btn-sm btn-outline-primary">
                         <i class="bi bi-eye me-1"></i>View
                     </a>
-                    <a href="/admin/tenants/{{.ID}}/edit" class="btn btn-sm btn-outline-secondary">
+                    <a href="/admin/tenants/{{ $tenant->id }}/edit" class="btn btn-sm btn-outline-secondary">
                         <i class="bi bi-pencil me-1"></i>Edit
                     </a>
-                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteTenant('{{.ID}}', '{{.Name}}')">
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteTenant('{{ $tenant->id }}', '{{ $tenant->name }}')">
                         <i class="bi bi-trash me-1"></i>Delete
                     </button>
                 </div>
             </div>
         </div>
     </div>
-    {{else}}
+    @empty
     <div class="col-12">
         <div class="card">
             <div class="card-body text-center py-5">
@@ -257,54 +257,54 @@
             </div>
         </div>
     </div>
-    
+    @endforelse
 </div>
 
 <!-- Pagination -->
-{{if .pagination}}
+@if($pagination)
 <nav aria-label="Tenants pagination" class="mt-4">
     <ul class="pagination justify-content-center">
-        {{if .pagination.HasPrev}}
+        @if($pagination->has_prev)
         <li class="page-item">
-            <a class="page-link" href="?page={{.pagination.PrevPage}}{{if .filters.search}}&search={{.filters.search}}{{end}}{{if .filters.status}}&status={{.filters.status}}{{end}}{{if .filters.plan}}&plan={{.filters.plan}}{{end}}{{if .filters.sort}}&sort={{.filters.sort}}{{end}}">
+            <a class="page-link" href="?page={{ $pagination->prev_page }}@if($filters->search)&search={{ $filters->search }}@endif@if($filters->status)&status={{ $filters->status }}@endif@if($filters->plan)&plan={{ $filters->plan }}@endif@if($filters->sort)&sort={{ $filters->sort }}@endif">
                 <i class="bi bi-chevron-left"></i>
             </a>
         </li>
-        {{end}}
+        @endif
         
-        {{range .pagination.Pages}}
-        <li class="page-item {{if .Current}}active{{end}}">
-            <a class="page-link" href="?page={{.Number}}{{if $.filters.search}}&search={{$.filters.search}}{{end}}{{if $.filters.status}}&status={{$.filters.status}}{{end}}{{if $.filters.plan}}&plan={{$.filters.plan}}{{end}}{{if $.filters.sort}}&sort={{$.filters.sort}}{{end}}">
-                {{.Number}}
+        @foreach($pagination->pages as $page)
+        <li class="page-item {{ $page->current ? 'active' : '' }}">
+            <a class="page-link" href="?page={{ $page->number }}@if($filters->search)&search={{ $filters->search }}@endif@if($filters->status)&status={{ $filters->status }}@endif@if($filters->plan)&plan={{ $filters->plan }}@endif@if($filters->sort)&sort={{ $filters->sort }}@endif">
+                {{ $page->number }}
             </a>
         </li>
-        {{end}}
+        @endforeach
         
-        {{if .pagination.HasNext}}
+        @if($pagination->has_next)
         <li class="page-item">
-            <a class="page-link" href="?page={{.pagination.NextPage}}{{if .filters.search}}&search={{.filters.search}}{{end}}{{if .filters.status}}&status={{.filters.status}}{{end}}{{if .filters.plan}}&plan={{.filters.plan}}{{end}}{{if .filters.sort}}&sort={{.filters.sort}}{{end}}">
+            <a class="page-link" href="?page={{ $pagination->next_page }}@if($filters->search)&search={{ $filters->search }}@endif@if($filters->status)&status={{ $filters->status }}@endif@if($filters->plan)&plan={{ $filters->plan }}@endif@if($filters->sort)&sort={{ $filters->sort }}@endif">
                 <i class="bi bi-chevron-right"></i>
             </a>
         </li>
-        {{end}}
+        @endif
     </ul>
 </nav>
-{{end}}
+@endif
 
 <!-- Bulk Delete Form -->
 <form id="bulk-delete-form" method="POST" action="/admin/tenants/bulk-delete" style="display: none;">
-    <input type="hidden" name="_token" value="{{.csrf_token}}">
+    @csrf
     <input type="hidden" name="ids" value="">
 </form>
 
 <!-- Delete Tenant Form -->
 <form id="delete-form" method="POST" action="" style="display: none;">
-    <input type="hidden" name="_token" value="{{.csrf_token}}">
-    <input type="hidden" name="_method" value="DELETE">
+    @csrf
+    @method('DELETE')
 </form>
 @endsection
 
-@section("styles")
+@section('styles')
 <style>
 .stats-card {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -363,7 +363,7 @@
 </style>
 @endsection
 
-@section("scripts")
+@section('scripts')
 <script>
     $(document).ready(function() {
         // Auto-submit filters on change
@@ -434,4 +434,4 @@
         });
     }
 </script>
-@endsection
+@endsection 

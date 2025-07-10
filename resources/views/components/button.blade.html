@@ -1,0 +1,47 @@
+@php
+    $type = $type ?? 'button';
+    $variant = $variant ?? 'primary';
+    $size = $size ?? '';
+    
+    $classes = [
+        'btn',
+        'btn-' . $variant,
+        $size ? 'btn-' . $size : '',
+        $outline ?? false ? 'btn-outline-' . $variant : '',
+        $disabled ?? false ? 'disabled' : '',
+        $loading ?? false ? 'disabled' : '',
+        $class ?? ''
+    ];
+    
+    // Remove duplicate btn-variant classes if outline is used
+    if ($outline ?? false) {
+        $classes = array_filter($classes, function($class) use ($variant) {
+            return $class !== 'btn-' . $variant;
+        });
+    }
+@endphp
+
+<button 
+    type="{{ $type }}"
+    class="{{ implode(' ', array_filter($classes)) }}"
+    @if($id ?? false) id="{{ $id }}" @endif
+    @if($name ?? false) name="{{ $name }}" @endif
+    @if($value ?? false) value="{{ $value }}" @endif
+    @if($disabled ?? false) disabled @endif
+    @if($loading ?? false) disabled @endif
+    @if($onclick ?? false) onclick="{{ $onclick }}" @endif
+    @if($href ?? false) onclick="window.location.href='{{ $href }}'" @endif
+    {!! $attributes ?? '' !!}
+>
+    @if($loading ?? false)
+    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+    @elseif($icon ?? false)
+    <i class="bi bi-{{ $icon }} me-2"></i>
+    @endif
+    
+    {{ $slot ?? $text ?? 'Button' }}
+    
+    @if($badge ?? false)
+    <span class="badge bg-{{ $badgeVariant ?? 'secondary' }} ms-2">{{ $badge }}</span>
+    @endif
+</button> 

@@ -1,0 +1,102 @@
+@php
+    $type = $type ?? 'text';
+    $inputClasses = [
+        'form-control',
+        $errors && isset($errors[$name ?? '']) ? 'is-invalid' : '',
+        $class ?? ''
+    ];
+    
+    $wrapperClasses = [
+        'form-group',
+        $floating ?? false ? 'form-floating' : '',
+        $wrapperClass ?? ''
+    ];
+@endphp
+
+<div class="{{ implode(' ', array_filter($wrapperClasses)) }}">
+    @if($label && !($floating ?? false))
+    <label for="{{ $id ?? $name }}" class="form-label {{ $labelClass ?? '' }}">
+        {{ $label }}
+        @if($required ?? false)
+        <span class="text-danger">*</span>
+        @endif
+    </label>
+    @endif
+    
+    @if($type === 'textarea')
+    <textarea 
+        class="{{ implode(' ', array_filter($inputClasses)) }}"
+        @if($name ?? false) name="{{ $name }}" @endif
+        @if($id ?? $name) id="{{ $id ?? $name }}" @endif
+        @if($placeholder ?? false) placeholder="{{ $placeholder }}" @endif
+        @if($required ?? false) required @endif
+        @if($readonly ?? false) readonly @endif
+        @if($disabled ?? false) disabled @endif
+        @if($rows ?? false) rows="{{ $rows }}" @endif
+        @if($cols ?? false) cols="{{ $cols }}" @endif
+        {!! $attributes ?? '' !!}
+    >{{ old($name ?? '', $value ?? '') }}</textarea>
+    @elseif($type === 'select')
+    <select 
+        class="{{ implode(' ', array_filter($inputClasses)) }}"
+        @if($name ?? false) name="{{ $name }}" @endif
+        @if($id ?? $name) id="{{ $id ?? $name }}" @endif
+        @if($required ?? false) required @endif
+        @if($disabled ?? false) disabled @endif
+        @if($multiple ?? false) multiple @endif
+        {!! $attributes ?? '' !!}
+    >
+        @if($placeholder ?? false)
+        <option value="">{{ $placeholder }}</option>
+        @endif
+        
+        @if($options ?? false)
+            @foreach($options as $optionValue => $optionLabel)
+            <option value="{{ $optionValue }}" 
+                    @if(old($name ?? '', $value ?? '') == $optionValue) selected @endif>
+                {{ $optionLabel }}
+            </option>
+            @endforeach
+        @endif
+        
+        {{ $slot ?? '' }}
+    </select>
+    @else
+    <input 
+        type="{{ $type }}"
+        class="{{ implode(' ', array_filter($inputClasses)) }}"
+        @if($name ?? false) name="{{ $name }}" @endif
+        @if($id ?? $name) id="{{ $id ?? $name }}" @endif
+        @if($placeholder ?? false) placeholder="{{ $placeholder }}" @endif
+        @if($value ?? false) value="{{ old($name ?? '', $value) }}" @endif
+        @if($required ?? false) required @endif
+        @if($readonly ?? false) readonly @endif
+        @if($disabled ?? false) disabled @endif
+        @if($min ?? false) min="{{ $min }}" @endif
+        @if($max ?? false) max="{{ $max }}" @endif
+        @if($step ?? false) step="{{ $step }}" @endif
+        @if($pattern ?? false) pattern="{{ $pattern }}" @endif
+        @if($accept ?? false) accept="{{ $accept }}" @endif
+        {!! $attributes ?? '' !!}
+    >
+    @endif
+    
+    @if($floating ?? false)
+    <label for="{{ $id ?? $name }}" class="form-label {{ $labelClass ?? '' }}">
+        {{ $label }}
+        @if($required ?? false)
+        <span class="text-danger">*</span>
+        @endif
+    </label>
+    @endif
+    
+    @if($help ?? false)
+    <div class="form-text">{{ $help }}</div>
+    @endif
+    
+    @if($errors && isset($errors[$name ?? '']))
+    <div class="invalid-feedback">
+        {{ $errors[$name] }}
+    </div>
+    @endif
+</div> 

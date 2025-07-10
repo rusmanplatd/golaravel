@@ -1,0 +1,401 @@
+@extends('layouts.admin')
+
+@section('page_actions')
+<div class="btn-group" role="group">
+    <a href="/admin/users/create" class="btn btn-primary">
+        <i class="bi bi-plus me-2"></i>
+        Add User
+    </a>
+    <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">
+        <i class="bi bi-three-dots"></i>
+    </button>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item" href="/admin/users/export">
+            <i class="bi bi-download me-2"></i>Export Users
+        </a></li>
+        <li><a class="dropdown-item" href="/admin/users/import">
+            <i class="bi bi-upload me-2"></i>Import Users
+        </a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item text-danger bulk-delete" href="#">
+            <i class="bi bi-trash me-2"></i>Delete Selected
+        </a></li>
+    </ul>
+</div>
+@endsection
+
+@section('admin_content')
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stats-card">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-people"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{ $stats->total_users ?? 0 }}</div>
+                    <div class="stats-label">Total Users</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card success">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-person-check"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{ $stats->active_users ?? 0 }}</div>
+                    <div class="stats-label">Active Users</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card warning">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-shield-check"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{ $stats->verified_users ?? 0 }}</div>
+                    <div class="stats-label">Verified Users</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card info">
+            <div class="d-flex align-items-center">
+                <div class="stats-icon">
+                    <i class="bi bi-calendar-plus"></i>
+                </div>
+                <div>
+                    <div class="stats-value">{{ $stats->new_users_month ?? 0 }}</div>
+                    <div class="stats-label">New This Month</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" action="/admin/users" class="row g-3">
+            <div class="col-md-3">
+                <label for="search" class="form-label">Search</label>
+                <input type="text" class="form-control" id="search" name="search" 
+                       value="{{ request('search') }}" placeholder="Name, email...">
+            </div>
+            <div class="col-md-2">
+                <label for="status" class="form-label">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">All</option>
+                    <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>Active</option>
+                    <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>Inactive</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="verification" class="form-label">Verification</label>
+                <select class="form-select" id="verification" name="verification">
+                    <option value="">All</option>
+                    <option value="verified" {{ request('verification') == 'verified' ? 'selected' : '' }}>Verified</option>
+                    <option value="unverified" {{ request('verification') == 'unverified' ? 'selected' : '' }}>Unverified</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="role" class="form-label">Role</label>
+                <select class="form-select" id="role" name="role">
+                    <option value="">All Roles</option>
+                    @foreach($roles as $role)
+                    <option value="{{ $role->ID }}" {{ request('role') == $role->ID ? 'selected' : '' }}>{{ $role->Name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="tenant" class="form-label">Tenant</label>
+                <select class="form-select" id="tenant" name="tenant">
+                    <option value="">All Tenants</option>
+                    @foreach($tenants as $tenant)
+                    <option value="{{ $tenant->ID }}" {{ request('tenant') == $tenant->ID ? 'selected' : '' }}>{{ $tenant->Name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-1">
+                <label class="form-label">&nbsp;</label>
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-search"></i>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Bulk Actions -->
+<div class="bulk-actions d-none mb-3">
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle me-2"></i>
+        <span class="bulk-count">0</span> users selected
+        <button type="button" class="btn btn-sm btn-outline-danger ms-3 bulk-delete">
+            <i class="bi bi-trash me-1"></i>Delete Selected
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" onclick="$('.item-checkbox').prop('checked', false); updateBulkActions();">
+            <i class="bi bi-x me-1"></i>Clear Selection
+        </button>
+    </div>
+</div>
+
+<!-- Users Table -->
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th width="50">
+                            <input type="checkbox" id="select-all" class="form-check-input">
+                        </th>
+                        <th>User</th>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th>Roles</th>
+                        <th>Tenants</th>
+                        <th>Last Login</th>
+                        <th>Created</th>
+                        <th width="150">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($users as $user)
+                    <tr>
+                        <td>
+                            <input type="checkbox" class="form-check-input item-checkbox" value="{{ $user->ID }}">
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <img src="{{ $user->Avatar ?? '/images/default-avatar.png' }}" 
+                                     class="rounded-circle me-2" width="32" height="32" alt="Avatar">
+                                <div>
+                                    <div class="fw-bold">{{ $user->Name }}</div>
+                                    <small class="text-muted">ID: {{ $user->ID }}</small>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div>{{ $user->Email }}</div>
+                            @if($user->EmailVerifiedAt)
+                            <small class="text-success">
+                                <i class="bi bi-check-circle me-1"></i>Verified
+                            </small>
+                            @else
+                            <small class="text-warning">
+                                <i class="bi bi-exclamation-triangle me-1"></i>Unverified
+                            </small>
+                            @endif
+                        </td>
+                        <td>
+                            @if($user->IsActive)
+                            <span class="badge bg-success">Active</span>
+                            @else
+                            <span class="badge bg-secondary">Inactive</span>
+                            @endif
+                        </td>
+                        <td>
+                            @if($user->Roles ?? false)
+                            @foreach($user->Roles as $role)
+                            <span class="badge bg-primary me-1">{{ $role->Name }}</span>
+                            @endforeach
+                            @else
+                            <span class="text-muted">No roles</span>
+                            @endif
+                        </td>
+                        <td>
+                            @if($user->Tenants ?? false)
+                            @foreach($user->Tenants as $tenant)
+                            <span class="badge bg-info me-1">{{ $tenant->Name }}</span>
+                            @endforeach
+                            @else
+                            <span class="text-muted">No tenants</span>
+                            @endif
+                        </td>
+                        <td>
+                            @if($user->LastLoginAt)
+                            <span title="{{ $user->LastLoginAt->format('Y-m-d H:i:s') }}">
+                                {{ $user->LastLoginAt->format('Y-m-d H:i:s') }}
+                            </span>
+                            @else
+                            <span class="text-muted">Never</span>
+                            @endif
+                        </td>
+                        <td>
+                            <span title="{{ $user->CreatedAt->format('Y-m-d H:i:s') }}">
+                                {{ $user->CreatedAt->format('Y-m-d H:i:s') }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="btn-group" role="group">
+                                <a href="/admin/users/{{ $user->ID }}" class="btn btn-sm btn-outline-primary" title="View">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <a href="/admin/users/{{ $user->ID }}/edit" class="btn btn-sm btn-outline-secondary" title="Edit">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                <form method="POST" action="/admin/users/{{ $user->ID }}" class="d-inline">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger btn-delete" 
+                                            title="Delete" data-message="Are you sure you want to delete user {{ $user->Name }}?">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    @empty
+                    <tr>
+                        <td colspan="9" class="text-center py-4">
+                            <i class="bi bi-people text-muted" style="font-size: 3rem;"></i>
+                            <h5 class="mt-3">No users found</h5>
+                            <p class="text-muted">Create your first user to get started</p>
+                            <a href="/admin/users/create" class="btn btn-primary">
+                                <i class="bi bi-plus me-2"></i>Create User
+                            </a>
+                        </td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Pagination -->
+@if(isset($pagination))
+<div class="d-flex justify-content-between align-items-center mt-4">
+    <div>
+        Showing {{ $pagination->from }} to {{ $pagination->to }} of {{ $pagination->total }} results
+    </div>
+    <nav>
+        <ul class="pagination mb-0">
+            @if($pagination->has_previous)
+            <li class="page-item">
+                <a class="page-link" href="{{ $pagination->previous_url }}">Previous</a>
+            </li>
+            @endif
+            
+            @foreach($pagination->pages as $page)
+            <li class="page-item {{ $page->is_current ? 'active' : '' }}">
+                <a class="page-link" href="{{ $page->url }}">{{ $page->number }}</a>
+            </li>
+            @endforeach
+            
+            @if($pagination->has_next)
+            <li class="page-item">
+                <a class="page-link" href="{{ $pagination->next_url }}">Next</a>
+            </li>
+            @endif
+        </ul>
+    </nav>
+</div>
+@endif
+@endsection
+
+@section('scripts')
+<script>
+    $(document).ready(function() {
+        // Select all checkbox
+        $('#select-all').change(function() {
+            $('.item-checkbox').prop('checked', this.checked);
+            updateBulkActions();
+        });
+        
+        // Individual checkboxes
+        $('.item-checkbox').change(function() {
+            updateBulkActions();
+            updateSelectAll();
+        });
+        
+        // Bulk delete
+        $('.bulk-delete').click(function() {
+            const selected = $('.item-checkbox:checked').map(function() {
+                return this.value;
+            }).get();
+            
+            if (selected.length === 0) {
+                Swal.fire('Warning', 'Please select users to delete', 'warning');
+                return;
+            }
+            
+            Swal.fire({
+                title: 'Delete Users',
+                text: `Are you sure you want to delete ${selected.length} selected users? This action cannot be undone.`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc3545',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete users',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    $.post('/admin/users/bulk-delete', {
+                        _token: '{{ csrf_token() }}',
+                        users: selected
+                    }).done(function(response) {
+                        Swal.fire('Success', 'Users deleted successfully', 'success').then(() => {
+                            location.reload();
+                        });
+                    }).fail(function(xhr) {
+                        Swal.fire('Error', 'Failed to delete users', 'error');
+                    });
+                }
+            });
+        });
+        
+        // Individual delete buttons
+        $('.btn-delete').click(function(e) {
+            e.preventDefault();
+            const message = $(this).data('message');
+            const form = $(this).closest('form');
+            
+            Swal.fire({
+                title: 'Delete User',
+                text: message,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc3545',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete user',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    form.submit();
+                }
+            });
+        });
+    });
+    
+    function updateBulkActions() {
+        const selectedCount = $('.item-checkbox:checked').length;
+        $('.bulk-count').text(selectedCount);
+        
+        if (selectedCount > 0) {
+            $('.bulk-actions').removeClass('d-none');
+        } else {
+            $('.bulk-actions').addClass('d-none');
+        }
+    }
+    
+    function updateSelectAll() {
+        const totalCheckboxes = $('.item-checkbox').length;
+        const checkedCheckboxes = $('.item-checkbox:checked').length;
+        
+        $('#select-all').prop('checked', totalCheckboxes === checkedCheckboxes);
+        $('#select-all').prop('indeterminate', checkedCheckboxes > 0 && checkedCheckboxes < totalCheckboxes);
+    }
+</script>
+@endsection 
