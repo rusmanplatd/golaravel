@@ -1098,19 +1098,18 @@ func (c *BladeCompiler) compileComponents(content string) string {
 		// Build component data with preserved order
 		var dataParams []string
 		for _, key := range keys {
-			// Convert attribute key to PascalCase for Go template access
-			pascalKey := toPascalCase(key)
-			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, pascalKey, attrMap[key]))
+			// Keep attribute key as-is for dict function
+			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, attrMap[key]))
 		}
 
 		if slot != "" {
 			// Clean up slot content
 			slot = strings.TrimSpace(slot)
-			dataParams = append(dataParams, fmt.Sprintf(`"Slot" "%s"`, slot))
+			dataParams = append(dataParams, fmt.Sprintf(`"slot" "%s"`, slot))
 		}
 
 		if len(dataParams) > 0 {
-			return fmt.Sprintf(`{{template "%s" (dict %s)}}`, templateName, strings.Join(dataParams, " "))
+			return fmt.Sprintf(`{{template "%s" (componentDict %s)}}`, templateName, strings.Join(dataParams, " "))
 		}
 
 		return fmt.Sprintf(`{{template "%s" .}}`, templateName)
@@ -1142,13 +1141,12 @@ func (c *BladeCompiler) compileComponents(content string) string {
 		// Build component data with preserved order
 		var dataParams []string
 		for _, key := range keys {
-			// Convert attribute key to PascalCase for Go template access
-			pascalKey := toPascalCase(key)
-			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, pascalKey, attrMap[key]))
+			// Keep attribute key as-is for componentDict function
+			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, attrMap[key]))
 		}
 
 		if len(dataParams) > 0 {
-			return fmt.Sprintf(`{{template "%s" (dict %s)}}`, templateName, strings.Join(dataParams, " "))
+			return fmt.Sprintf(`{{template "%s" (componentDict %s)}}`, templateName, strings.Join(dataParams, " "))
 		}
 
 		return fmt.Sprintf(`{{template "%s" .}}`, templateName)
@@ -1856,8 +1854,8 @@ func (c *BladeCompiler) compileEcho(content string) string {
 	return fmt.Sprintf("{{%s}}", converted)
 }
 
-// toPascalCase converts a string to PascalCase
-func toPascalCase(s string) string {
+// ToPascalCase converts a string to PascalCase
+func ToPascalCase(s string) string {
 	if s == "" {
 		return s
 	}

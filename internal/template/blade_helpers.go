@@ -92,6 +92,24 @@ func (e *BladeEngine) addBladeHelpers() {
 		return dict
 	}
 
+	// Component dictionary helper for creating maps with PascalCase keys
+	e.functions["componentDict"] = func(values ...interface{}) map[string]interface{} {
+		if len(values)%2 != 0 {
+			return make(map[string]interface{})
+		}
+		dict := make(map[string]interface{})
+		for i := 0; i < len(values); i += 2 {
+			key, ok := values[i].(string)
+			if !ok {
+				continue
+			}
+			// Convert key to PascalCase for component attribute access
+			pascalKey := ToPascalCase(key)
+			dict[pascalKey] = values[i+1]
+		}
+		return dict
+	}
+
 	// Class helper for conditional CSS classes
 	e.functions["class"] = func(base string, conditions map[string]interface{}) string {
 		classes := []string{base}
@@ -358,18 +376,6 @@ func (e *BladeEngine) addBladeHelpers() {
 			return fallback[0]
 		}
 		return nil
-	}
-
-	// Dictionary helper for component attributes
-	e.functions["dict"] = func(values ...interface{}) map[string]interface{} {
-		dict := make(map[string]interface{})
-		for i := 0; i < len(values); i += 2 {
-			if i+1 < len(values) {
-				key := fmt.Sprintf("%v", values[i])
-				dict[key] = values[i+1]
-			}
-		}
-		return dict
 	}
 
 	// Laravel-style conditional class helper

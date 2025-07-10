@@ -575,11 +575,17 @@ func (e *BladeEngine) getCompiledTemplate(name string) (*CompiledTemplate, error
 		Components:   bladeTemplate.Components,
 		Includes:     bladeTemplate.Includes,
 		Dependencies: bladeTemplate.Dependencies,
+		LineMap:      make(map[int]int), // Initialize LineMap for source map generation
 	}
 
 	compiledCode, err := compiler.compile(tempTemplate)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compile template %s: %w", name, err)
+	}
+
+	// Transfer source map data back to the original template
+	if e.compilerOpts.SourceMaps && tempTemplate.LineMap != nil {
+		bladeTemplate.LineMap = tempTemplate.LineMap
 	}
 
 	// Create master template with all templates for cross-references

@@ -120,17 +120,17 @@ func TestBladeCompiler_CompileComponents(t *testing.T) {
 		{
 			name:     "self-closing component",
 			input:    `<x-alert type="success" message="Hello" />`,
-			expected: `{{template "components.alert" (dict "type" "success" "message" "Hello")}}`,
+			expected: `{{template "components.alert" (componentDict "type" "success" "message" "Hello")}}`,
 		},
 		{
 			name:     "component with slot",
 			input:    `<x-card title="Test">Content here</x-card>`,
-			expected: `{{template "components.card" (dict "title" "Test" "slot" "Content here")}}`,
+			expected: `{{template "components.card" (componentDict "title" "Test" "slot" "Content here")}}`,
 		},
 		{
 			name:     "component with variable",
 			input:    `<x-button :disabled="$isDisabled" />`,
-			expected: `{{template "components.button" (dict "disabled" .IsDisabled)}}`,
+			expected: `{{template "components.button" (componentDict "disabled" .IsDisabled)}}`,
 		},
 	}
 
