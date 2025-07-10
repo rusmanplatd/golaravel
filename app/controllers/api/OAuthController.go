@@ -959,7 +959,7 @@ func (c *OAuthController) AuthorizeGET(ctx *gin.Context) {
 	}
 
 	// Show consent screen
-	ctx.HTML(http.StatusOK, "oauth/consent.html", gin.H{
+	ctx.HTML(http.StatusOK, "oauth.consent", gin.H{
 		"client":                client,
 		"user":                  userModel,
 		"scopes":                scopeList,

@@ -1,47 +1,43 @@
-@php
-    $type = $type ?? 'button';
-    $variant = $variant ?? 'primary';
-    $size = $size ?? '';
-    
-    $classes = [
-        'btn',
-        'btn-' . $variant,
-        $size ? 'btn-' . $size : '',
-        $outline ?? false ? 'btn-outline-' . $variant : '',
-        $disabled ?? false ? 'disabled' : '',
-        $loading ?? false ? 'disabled' : '',
-        $class ?? ''
-    ];
-    
-    // Remove duplicate btn-variant classes if outline is used
-    if ($outline ?? false) {
-        $classes = array_filter($classes, function($class) use ($variant) {
-            return $class !== 'btn-' . $variant;
-        });
-    }
-@endphp
+{{/* Button Component */}}
+{{$type := default "button" .type}}
+{{$variant := default "primary" .variant}}
+{{$size := default "" .size}}
+{{$outline := default false .outline}}
+{{$disabled := default false .disabled}}
+{{$loading := default false .loading}}
+{{$class := default "" .class}}
+{{$id := default "" .id}}
+{{$name := default "" .name}}
+{{$value := default "" .value}}
+{{$onclick := default "" .onclick}}
+{{$href := default "" .href}}
+{{$icon := default "" .icon}}
+{{$badge := default "" .badge}}
+{{$badgeVariant := default "secondary" .badgeVariant}}
+{{$text := default "Button" .text}}
+{{$attributes := default "" .attributes}}
 
 <button 
     type="{{ $type }}"
-    class="{{ implode(' ', array_filter($classes)) }}"
-    @if($id ?? false) id="{{ $id }}" @endif
-    @if($name ?? false) name="{{ $name }}" @endif
-    @if($value ?? false) value="{{ $value }}" @endif
-    @if($disabled ?? false) disabled @endif
-    @if($loading ?? false) disabled @endif
-    @if($onclick ?? false) onclick="{{ $onclick }}" @endif
-    @if($href ?? false) onclick="window.location.href='{{ $href }}'" @endif
-    {!! $attributes ?? '' !!}
+    class="btn btn-{{ $variant }}{{if $size}} btn-{{ $size }}{{end}}{{if $outline}} btn-outline-{{ $variant }}{{end}}{{if $disabled}} disabled{{end}}{{if $loading}} disabled{{end}}{{if $class}} {{ $class }}{{end}}"
+    {{if $id}}id="{{ $id }}"{{end}}
+    {{if $name}}name="{{ $name }}"{{end}}
+    {{if $value}}value="{{ $value }}"{{end}}
+    {{if $disabled}}disabled{{end}}
+    {{if $loading}}disabled{{end}}
+    {{if $onclick}}onclick="{{ $onclick }}"{{end}}
+    {{if $href}}onclick="window.location.href='{{ $href }}'"{{end}}
+    {{{ $attributes }}}
 >
-    @if($loading ?? false)
+    {{if $loading}}
     <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-    @elseif($icon ?? false)
+    {{else if $icon}}
     <i class="bi bi-{{ $icon }} me-2"></i>
-    @endif
+    {{end}}
     
-    {{ $slot ?? $text ?? 'Button' }}
+    {{ default $text .slot }}
     
-    @if($badge ?? false)
-    <span class="badge bg-{{ $badgeVariant ?? 'secondary' }} ms-2">{{ $badge }}</span>
-    @endif
+    {{if $badge}}
+    <span class="badge bg-{{ $badgeVariant }} ms-2">{{ $badge }}</span>
+    {{end}}
 </button> 

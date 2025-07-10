@@ -86,7 +86,7 @@ func (c *PermissionController) Index(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin/permissions/index", gin.H{
+	c.RenderTemplate(ctx, "admin.permissions.index", gin.H{
 		"permissions": permissions,
 		"stats":       stats,
 		"search":      search,
@@ -140,7 +140,7 @@ func (c *PermissionController) Show(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin/permissions/show", gin.H{
+	c.RenderTemplate(ctx, "admin.permissions.show", gin.H{
 		"permission": permission,
 		"roles":      rolesWithPermission,
 		"users":      users,
@@ -155,7 +155,7 @@ func (c *PermissionController) Create(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin/permissions/create", gin.H{})
+	c.RenderTemplate(ctx, "admin.permissions.create", gin.H{})
 }
 
 // Store handles the creation of a new permission
@@ -210,7 +210,7 @@ func (c *PermissionController) Edit(ctx *gin.Context) {
 	}
 
 	// Render template
-	ctx.HTML(http.StatusOK, "admin/permissions/edit", gin.H{
+	c.RenderTemplate(ctx, "admin.permissions.edit", gin.H{
 		"permission": permission,
 	})
 }
@@ -342,7 +342,7 @@ func (c *PermissionController) GetUsersWithPermission(ctx *gin.Context) {
 	}
 
 	// Render template for regular requests
-	ctx.HTML(http.StatusOK, "admin/permissions/users", gin.H{
+	c.RenderTemplate(ctx, "admin.permissions.users", gin.H{
 		"users":      users,
 		"permission": permission,
 	})
@@ -397,7 +397,7 @@ func (c *PermissionController) GetRolesWithPermission(ctx *gin.Context) {
 	}
 
 	// Render template for regular requests
-	ctx.HTML(http.StatusOK, "admin/permissions/roles", gin.H{
+	c.RenderTemplate(ctx, "admin.permissions.roles", gin.H{
 		"roles":      rolesWithPermission,
 		"permission": permission,
 	})

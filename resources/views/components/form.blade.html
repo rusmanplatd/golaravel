@@ -1,36 +1,35 @@
-@php
-    $classes = [
-        'form',
-        $class ?? ''
-    ];
-    
-    $method = strtoupper($method ?? 'POST');
-    $actualMethod = in_array($method, ['GET', 'POST']) ? $method : 'POST';
-@endphp
+{{/* Form Component */}}
+{{$class := default "" .class}}
+{{$method := default "POST" .method}}
+{{$action := default "#" .action}}
+{{$enctype := default "" .enctype}}
+{{$novalidate := default false .novalidate}}
+{{$content := default "" .content}}
+{{$errors := default nil .errors}}
 
-<form class="{{ implode(' ', array_filter($classes)) }}" 
-      method="{{ $actualMethod }}" 
-      action="{{ $action ?? '#' }}"
-      @if($enctype ?? false) enctype="{{ $enctype }}" @endif
-      @if($novalidate ?? false) novalidate @endif>
+<form class="form{{if $class}} {{ $class }}{{end}}" 
+      method="{{if or (eq $method "GET") (eq $method "POST")}}{{ $method }}{{else}}POST{{end}}" 
+      action="{{ $action }}"
+      {{if $enctype}}enctype="{{ $enctype }}"{{end}}
+      {{if $novalidate}}novalidate{{end}}>
     
-    @if($actualMethod === 'POST')
+    {{if ne $method "GET"}}
         @csrf
-    @endif
+    {{end}}
     
-    @if($method && !in_array($method, ['GET', 'POST']))
-        @method($method)
-    @endif
+    {{if and $method (not (or (eq $method "GET") (eq $method "POST")))}}
+        @method({{ $method }})
+    {{end}}
     
-    @if($errors ?? false)
+    {{if $errors}}
         <div class="alert alert-danger">
             <ul class="mb-0">
-                @foreach($errors as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
+                {{range $errors}}
+                    <li>{{ . }}</li>
+                {{end}}
             </ul>
         </div>
-    @endif
+    {{end}}
     
-    {{ $slot ?? $content ?? '' }}
+    {{ default $content .slot }}
 </form> 

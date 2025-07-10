@@ -1,0 +1,249 @@
+@extends('layouts.base')
+
+@section('title')Device Authorization@endsection
+
+@section('content')
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header text-center">
+                    <h4 class="mb-0">
+                        <i class="bi bi-device-hdd me-2"></i>
+                        Device Authorization
+                    </h4>
+                </div>
+                <div class="card-body">
+                    @if($device_code)
+                    <!-- Device Code Display -->
+                    <div class="text-center mb-4">
+                        <h5>Enter this code on your device:</h5>
+                        <div class="device-code-display">
+                            {{ $device_code }}
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm mt-2" onclick="copyDeviceCode()">
+                            <i class="bi bi-clipboard me-1"></i>
+                            Copy Code
+                        </button>
+                    </div>
+                    
+                    <!-- Instructions -->
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle me-2"></i>
+                        <strong>Instructions:</strong>
+                        <ol class="mb-0 mt-2">
+                            <li>Go to your device or application</li>
+                            <li>Enter the code shown above</li>
+                            <li>This page will automatically update when authorization is complete</li>
+                        </ol>
+                    </div>
+                    
+                    <!-- Status -->
+                    <div class="text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2 mb-0">Waiting for authorization...</p>
+                        <small class="text-muted">
+                            Code expires in <span id="countdown">{{ $expires_in }}</span> seconds
+                        </small>
+                    </div>
+                    @else
+                    <!-- Authorization Form -->
+                    <div class="text-center mb-4">
+                        <h5>Authorize Device</h5>
+                        <p class="text-muted">Enter the code displayed on your device</p>
+                    </div>
+                    
+                    <form method="POST" action="/oauth/device/authorize" class="needs-validation" novalidate>
+                        @csrf
+                        
+                        <div class="mb-3">
+                            <label for="user_code" class="form-label">Device Code</label>
+                            <input type="text" class="form-control text-center device-code-input" 
+                                   id="user_code" name="user_code" required 
+                                   placeholder="Enter device code" maxlength="8">
+                            <div class="invalid-feedback">
+                                Please enter a valid device code.
+                            </div>
+                        </div>
+                        
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg">
+                                <i class="bi bi-check-circle me-2"></i>
+                                Authorize Device
+                            </button>
+                        </div>
+                    </form>
+                    @endif
+                    
+                </div>
+            </div>
+            
+            <!-- Help Card -->
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="bi bi-question-circle me-2"></i>
+                        Need Help?
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="accordion" id="helpAccordion">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="headingOne">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                        data-bs-target="#collapseOne" aria-expanded="false" aria-controls="collapseOne">
+                                    What is device authorization?
+                                </button>
+                            </h2>
+                            <div id="collapseOne" class="accordion-collapse collapse" aria-labelledby="headingOne" 
+                                 data-bs-parent="#helpAccordion">
+                                <div class="accordion-body">
+                                    Device authorization allows devices with limited input capabilities (like smart TVs, 
+                                    game consoles, or IoT devices) to authenticate with your account by displaying a 
+                                    code that you enter on a more capable device.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="headingTwo">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                        data-bs-target="#collapseTwo" aria-expanded="false" aria-controls="collapseTwo">
+                                    How long is the code valid?
+                                </button>
+                            </h2>
+                            <div id="collapseTwo" class="accordion-collapse collapse" aria-labelledby="headingTwo" 
+                                 data-bs-parent="#helpAccordion">
+                                <div class="accordion-body">
+                                    Device codes are typically valid for 10-15 minutes. If your code expires, 
+                                    you'll need to request a new one from your device.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="headingThree">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" 
+                                        data-bs-target="#collapseThree" aria-expanded="false" aria-controls="collapseThree">
+                                    What if the code doesn't work?
+                                </button>
+                            </h2>
+                            <div id="collapseThree" class="accordion-collapse collapse" aria-labelledby="headingThree" 
+                                 data-bs-parent="#helpAccordion">
+                                <div class="accordion-body">
+                                    Make sure you're entering the code exactly as shown on your device. 
+                                    If it still doesn't work, try requesting a new code from your device 
+                                    or contact support if the problem persists.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@section('styles')
+<style>
+.device-code-display {
+    font-size: 2.5rem;
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+    background: #f8f9fa;
+    border: 2px solid #dee2e6;
+    border-radius: 8px;
+    padding: 1rem;
+    margin: 1rem 0;
+    letter-spacing: 0.5rem;
+    color: #495057;
+}
+
+.device-code-input {
+    font-size: 1.5rem;
+    font-family: 'Courier New', monospace;
+    letter-spacing: 0.25rem;
+    text-transform: uppercase;
+}
+
+.card {
+    border: none;
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.card-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-bottom: none;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border: none;
+}
+
+.btn-primary:hover {
+    background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+}
+
+.spinner-border {
+    width: 3rem;
+    height: 3rem;
+}
+
+.accordion-button {
+    background: #f8f9fa;
+}
+
+.accordion-button:not(.collapsed) {
+    background: #e9ecef;
+}
+</style>
+@endsection
+
+@section('scripts')
+<script>
+function copyDeviceCode() {
+    const deviceCode = document.querySelector('.device-code-display').textContent.trim();
+    navigator.clipboard.writeText(deviceCode).then(function() {
+        // Show success feedback
+        const button = document.querySelector('button[onclick="copyDeviceCode()"]');
+        const originalText = button.innerHTML;
+        button.innerHTML = '<i class="bi bi-check me-1"></i>Copied!';
+        button.classList.add('btn-success');
+        button.classList.remove('btn-outline-secondary');
+        
+        setTimeout(function() {
+            button.innerHTML = originalText;
+            button.classList.remove('btn-success');
+            button.classList.add('btn-outline-secondary');
+        }, 2000);
+    });
+}
+</script>
+
+@isset($expires_in)
+<script>
+// Countdown timer
+let expiresIn = {{ $expires_in }};
+const countdownElement = document.getElementById('countdown');
+
+function updateCountdown() {
+    if (expiresIn > 0) {
+        countdownElement.textContent = expiresIn;
+        expiresIn--;
+        setTimeout(updateCountdown, 1000);
+    } else {
+        countdownElement.textContent = '0';
+        // Optionally reload the page or show an expired message
+        setTimeout(function() {
+            window.location.reload();
+        }, 1000);
+    }
+}
+
+updateCountdown();
+</script>
+@endisset
+@endsection 

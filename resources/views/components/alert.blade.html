@@ -1,29 +1,29 @@
-@php
-    $classes = [
-        'alert',
-        'alert-' . ($type ?? 'primary'),
-        $dismissible ?? false ? 'alert-dismissible' : '',
-        $class ?? ''
-    ];
-@endphp
+{{/* Alert Component */}}
+{{$type := default "primary" .type}}
+{{$dismissible := default false .dismissible}}
+{{$class := default "" .class}}
+{{$icon := default "" .icon}}
+{{$title := default "" .title}}
+{{$message := default "" .message}}
+{{$footer := default "" .footer}}
 
-<div class="{{ implode(' ', array_filter($classes)) }}" role="alert">
-    @if($dismissible ?? false)
+<div class="alert alert-{{ $type }}{{if $dismissible}} alert-dismissible{{end}}{{if $class}} {{ $class }}{{end}}" role="alert">
+    {{if $dismissible}}
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    @endif
+    {{end}}
     
-    @if($icon ?? false)
+    {{if $icon}}
     <i class="bi bi-{{ $icon }} me-2"></i>
-    @endif
+    {{end}}
     
-    @if($title ?? false)
+    {{if $title}}
     <h4 class="alert-heading">{{ $title }}</h4>
-    @endif
+    {{end}}
     
-    {{ $slot ?? $message ?? '' }}
+    {{ default $message .slot }}
     
-    @if($footer ?? false)
+    {{if $footer}}
     <hr>
     <p class="mb-0">{{ $footer }}</p>
-    @endif
+    {{end}}
 </div> 

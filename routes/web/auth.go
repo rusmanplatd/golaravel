@@ -131,7 +131,7 @@ func AuthRoutes(router *gin.Engine,
 	device.Use(middleware.WebAuthenticationMiddleware())
 	{
 		device.GET("/", func(ctx *gin.Context) {
-			ctx.HTML(200, "oauth/device.html", gin.H{
+			ctx.HTML(200, "oauth.device", gin.H{
 				"title": "Device Authorization",
 			})
 		})

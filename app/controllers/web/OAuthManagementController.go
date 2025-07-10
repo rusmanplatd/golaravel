@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/rusman-plat-d/golaravel/app/controllers"
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
@@ -15,6 +16,7 @@ import (
 
 // OAuthManagementController handles OAuth app management for users
 type OAuthManagementController struct {
+	*controllers.BaseController
 	oauthService oauth.OAuthServiceInterface
 	userService  services.UserServiceInterface
 }
@@ -25,8 +27,9 @@ func NewOAuthManagementController(
 	userService services.UserServiceInterface,
 ) *OAuthManagementController {
 	return &OAuthManagementController{
-		oauthService: oauthService,
-		userService:  userService,
+		BaseController: controllers.NewBaseController(),
+		oauthService:   oauthService,
+		userService:    userService,
 	}
 }
 
@@ -57,7 +60,7 @@ func (c *OAuthManagementController) Index(ctx *gin.Context) {
 	// Get all user's OAuth tokens grouped by client
 	tokens, err := c.oauthService.GetUserTokens(userModel.ID)
 	if err != nil {
-		ctx.HTML(http.StatusInternalServerError, "error", gin.H{
+		c.RenderTemplate(ctx, "error", gin.H{
 			"error": "Failed to load OAuth authorizations",
 		})
 		return
@@ -139,7 +142,7 @@ func (c *OAuthManagementController) Index(ctx *gin.Context) {
 		authorizations = append(authorizations, authorization)
 	}
 
-	ctx.HTML(http.StatusOK, "oauth.tokens", gin.H{
+	c.RenderTemplate(ctx, "oauth.tokens", gin.H{
 		"user":           userModel,
 		"authorizations": authorizations,
 		"title":          "Manage App Permissions",
@@ -166,7 +169,7 @@ func (c *OAuthManagementController) Show(ctx *gin.Context) {
 	// Get client information
 	client, err := c.oauthService.GetClient(clientID)
 	if err != nil {
-		ctx.HTML(http.StatusNotFound, "error", gin.H{
+		c.RenderTemplate(ctx, "error", gin.H{
 			"error": "App not found",
 		})
 		return
@@ -175,14 +178,14 @@ func (c *OAuthManagementController) Show(ctx *gin.Context) {
 	// Get user's tokens for this client
 	tokens, err := c.oauthService.GetUserTokensForClient(userModel.ID, clientID)
 	if err != nil {
-		ctx.HTML(http.StatusInternalServerError, "error", gin.H{
+		c.RenderTemplate(ctx, "error", gin.H{
 			"error": "Failed to load app authorization details",
 		})
 		return
 	}
 
 	if len(tokens) == 0 {
-		ctx.HTML(http.StatusNotFound, "error", gin.H{
+		c.RenderTemplate(ctx, "error", gin.H{
 			"error": "No authorization found for this app",
 		})
 		return
@@ -251,7 +254,7 @@ func (c *OAuthManagementController) Show(ctx *gin.Context) {
 		TotalTokens:  len(tokens),
 	}
 
-	ctx.HTML(http.StatusOK, "oauth.app-detail", gin.H{
+	c.RenderTemplate(ctx, "oauth.app-detail", gin.H{
 		"user":          userModel,
 		"authorization": authorization,
 		"title":         "App Permissions - " + client.Name,

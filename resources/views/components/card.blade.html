@@ -1,45 +1,53 @@
-@php
-    $classes = [
-        'card',
-        $shadow ?? 'shadow-sm',
-        $class ?? ''
-    ];
-@endphp
+{{/* Card Component */}}
+{{$shadow := default "shadow-sm" .shadow}}
+{{$class := default "" .class}}
+{{$header := default "" .header}}
+{{$headerClass := default "" .headerClass}}
+{{$headerIcon := default "" .headerIcon}}
+{{$image := default "" .image}}
+{{$imageAlt := default "" .imageAlt}}
+{{$bodyClass := default "" .bodyClass}}
+{{$title := default "" .title}}
+{{$titleIcon := default "" .titleIcon}}
+{{$subtitle := default "" .subtitle}}
+{{$content := default "" .content}}
+{{$footer := default "" .footer}}
+{{$footerClass := default "" .footerClass}}
 
-<div class="{{ implode(' ', array_filter($classes)) }}">
-    @if($header ?? false)
-    <div class="card-header {{ $headerClass ?? '' }}">
-        @if($headerIcon ?? false)
+<div class="card {{ $shadow }}{{if $class}} {{ $class }}{{end}}">
+    {{if $header}}
+    <div class="card-header{{if $headerClass}} {{ $headerClass }}{{end}}">
+        {{if $headerIcon}}
         <i class="bi bi-{{ $headerIcon }} me-2"></i>
-        @endif
+        {{end}}
         {{ $header }}
     </div>
-    @endif
+    {{end}}
     
-    @if($image ?? false)
-    <img src="{{ $image }}" class="card-img-top" alt="{{ $imageAlt ?? '' }}">
-    @endif
+    {{if $image}}
+    <img src="{{ $image }}" class="card-img-top" alt="{{ $imageAlt }}">
+    {{end}}
     
-    <div class="card-body {{ $bodyClass ?? '' }}">
-        @if($title ?? false)
+    <div class="card-body{{if $bodyClass}} {{ $bodyClass }}{{end}}">
+        {{if $title}}
         <h5 class="card-title">
-            @if($titleIcon ?? false)
+            {{if $titleIcon}}
             <i class="bi bi-{{ $titleIcon }} me-2"></i>
-            @endif
+            {{end}}
             {{ $title }}
         </h5>
-        @endif
+        {{end}}
         
-        @if($subtitle ?? false)
+        {{if $subtitle}}
         <h6 class="card-subtitle mb-2 text-muted">{{ $subtitle }}</h6>
-        @endif
+        {{end}}
         
-        {{ $slot ?? $content ?? '' }}
+        {{ default $content .slot }}
     </div>
     
-    @if($footer ?? false)
-    <div class="card-footer {{ $footerClass ?? '' }}">
+    {{if $footer}}
+    <div class="card-footer{{if $footerClass}} {{ $footerClass }}{{end}}">
         {{ $footer }}
     </div>
-    @endif
+    {{end}}
 </div> 
