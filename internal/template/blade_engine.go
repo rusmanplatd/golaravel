@@ -3,12 +3,14 @@ package template
 import (
 	"bytes"
 	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -78,6 +80,9 @@ type BladeCompiler struct {
 	components           map[string]ComponentCompiler
 	verbatimPlaceholders map[string]string
 	loopVariables        map[string]string // Track loop variables for context-aware conversion
+	// Switch statement context
+	switchVariable    string
+	switchCaseHandled bool
 }
 
 // DirectiveCompiler compiles Blade directives to Go template syntax
@@ -777,14 +782,30 @@ func (e *BladeEngine) parseTemplateMetadata(template *BladeTemplate) {
 		template.Dependencies = append(template.Dependencies, matches[1])
 	}
 
-	// Extract @section directives
-	sectionRegex := regexp.MustCompile(`(?s)@section\s*\(\s*['"]([^'"]+)['"]\s*\)(.*?)@endsection`)
-	sectionMatches := sectionRegex.FindAllStringSubmatch(content, -1)
-	for _, match := range sectionMatches {
+	// Extract @section directives - handle both inline and block sections
+
+	// First, handle inline sections: @section('name', 'content')
+	inlineSectionRegex := regexp.MustCompile(`@section\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)`)
+	inlineSectionMatches := inlineSectionRegex.FindAllStringSubmatch(content, -1)
+	for _, match := range inlineSectionMatches {
+		if len(match) > 2 {
+			sectionName := match[1]
+			sectionContent := match[2]
+			template.Sections[sectionName] = sectionContent
+		}
+	}
+
+	// Then, handle block sections: @section('name')...@endsection
+	blockSectionRegex := regexp.MustCompile(`(?s)@section\s*\(\s*['"]([^'"]+)['"]\s*\)(.*?)@endsection`)
+	blockSectionMatches := blockSectionRegex.FindAllStringSubmatch(content, -1)
+	for _, match := range blockSectionMatches {
 		if len(match) > 2 {
 			sectionName := match[1]
 			sectionContent := strings.TrimSpace(match[2])
-			template.Sections[sectionName] = sectionContent
+			// Only add if not already set by inline section
+			if _, exists := template.Sections[sectionName]; !exists {
+				template.Sections[sectionName] = sectionContent
+			}
 		}
 	}
 
@@ -1044,6 +1065,135 @@ func (e *BladeEngine) addDefaultFunctions() {
 	e.functions["method_field"] = func(method string) template.HTML {
 		return template.HTML(fmt.Sprintf(`<input type="hidden" name="_method" value="%s">`, method))
 	}
+
+	// Authentication and authorization helpers
+	e.functions["auth"] = func(guard ...string) bool {
+		// This would integrate with authentication system
+		// For now, return false to avoid template errors
+		return false
+	}
+
+	e.functions["guest"] = func(guard ...string) bool {
+		// This would integrate with authentication system
+		// Return true if user is guest (not authenticated)
+		return true
+	}
+
+	e.functions["can"] = func(permission string, resource ...interface{}) bool {
+		// This would integrate with authorization system
+		// For now, return false to avoid template errors
+		return false
+	}
+
+	e.functions["cannot"] = func(permission string, resource ...interface{}) bool {
+		// This would integrate with authorization system
+		// Return opposite of can
+		return true
+	}
+
+	// Environment helpers
+	e.functions["env"] = func() string {
+		// This would get from environment variables
+		return "development"
+	}
+
+	// Component helpers
+	e.functions["componentDict"] = func(args ...interface{}) map[string]interface{} {
+		result := make(map[string]interface{})
+		for i := 0; i < len(args)-1; i += 2 {
+			if key, ok := args[i].(string); ok && i+1 < len(args) {
+				result[key] = args[i+1]
+			}
+		}
+		return result
+	}
+
+	// Helper functions for form elements
+	e.functions["selected"] = func(condition bool) template.HTML {
+		if condition {
+			return template.HTML(" selected")
+		}
+		return ""
+	}
+
+	e.functions["checked"] = func(condition bool) template.HTML {
+		if condition {
+			return template.HTML(" checked")
+		}
+		return ""
+	}
+
+	e.functions["disabled"] = func(condition bool) template.HTML {
+		if condition {
+			return template.HTML(" disabled")
+		}
+		return ""
+	}
+
+	e.functions["readonly"] = func(condition bool) template.HTML {
+		if condition {
+			return template.HTML(" readonly")
+		}
+		return ""
+	}
+
+	e.functions["required"] = func(condition bool) template.HTML {
+		if condition {
+			return template.HTML(" required")
+		}
+		return ""
+	}
+
+	// CSS class helper
+	e.functions["class"] = func(classes map[string]bool) string {
+		var result []string
+		for class, include := range classes {
+			if include {
+				result = append(result, class)
+			}
+		}
+		return strings.Join(result, " ")
+	}
+
+	// Money formatting helper
+	e.functions["money"] = func(amount interface{}) string {
+		switch v := amount.(type) {
+		case int:
+			return fmt.Sprintf("$%.2f", float64(v)/100)
+		case float64:
+			return fmt.Sprintf("$%.2f", v)
+		case string:
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				return fmt.Sprintf("$%.2f", f)
+			}
+		}
+		return "$0.00"
+	}
+
+	// JSON helper
+	e.functions["json"] = func(v interface{}) template.HTML {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return template.HTML("{}")
+		}
+		return template.HTML(string(b))
+	}
+
+	// Stack management helpers (placeholder implementations)
+	e.functions["stack"] = func(name string) template.HTML {
+		// This would integrate with stack management
+		return template.HTML(fmt.Sprintf("<!-- Stack: %s -->", name))
+	}
+
+	e.functions["push"] = func(name string, content string) template.HTML {
+		// This would integrate with stack management
+		return template.HTML(fmt.Sprintf("<!-- Push to %s: %s -->", name, content))
+	}
+
+	e.functions["prepend"] = func(name string, content string) template.HTML {
+		// This would integrate with stack management
+		return template.HTML(fmt.Sprintf("<!-- Prepend to %s: %s -->", name, content))
+	}
 }
 
 // SetGlobalBladeEngine sets the global Blade engine instance
@@ -1171,9 +1321,15 @@ func (e *BladeEngine) mergeTemplateChain(chain []*BladeTemplate) string {
 			// Handle @parent directive in section content
 			if strings.Contains(sectionContent, "@parent") {
 				parentContent := parentSections[sectionName]
+				if parentContent == "" {
+					// If no parent content, use default from @yield
+					parentContent = ""
+				}
 				sectionContent = strings.ReplaceAll(sectionContent, "@parent", parentContent)
 			}
 			allSections[sectionName] = sectionContent
+			// Update parent sections for next iteration
+			parentSections[sectionName] = sectionContent
 		}
 	}
 
@@ -1214,6 +1370,46 @@ func (e *BladeEngine) mergeTemplateChain(chain []*BladeTemplate) string {
 		}
 		return "" // Empty if section not found
 	})
+
+	// Collect all @push and @prepend content for stacks
+	stacks := make(map[string][]string)
+
+	// Extract @push content from all templates in the chain
+	for _, template := range chain {
+		content := template.Content
+
+		// Find @push blocks
+		pushRegex := regexp.MustCompile(`(?s)@push\s*\(\s*['"]([^'"]+)['"]\s*\)(.*?)@endpush`)
+		pushMatches := pushRegex.FindAllStringSubmatch(content, -1)
+		for _, match := range pushMatches {
+			if len(match) > 2 {
+				stackName := match[1]
+				stackContent := strings.TrimSpace(match[2])
+				if stacks[stackName] == nil {
+					stacks[stackName] = []string{}
+				}
+				stacks[stackName] = append(stacks[stackName], stackContent)
+			}
+		}
+	}
+
+	// Replace @stack directives with collected stack content
+	stackPattern := `@stack\s*\(\s*['"]([^'"]+)['"]\s*\)`
+	stackRegex := regexp.MustCompile(stackPattern)
+	result = stackRegex.ReplaceAllStringFunc(result, func(match string) string {
+		matches := stackRegex.FindStringSubmatch(match)
+		if len(matches) > 1 {
+			stackName := matches[1]
+			if stackContent, exists := stacks[stackName]; exists {
+				return strings.Join(stackContent, "\n")
+			}
+		}
+		return ""
+	})
+
+	// Remove @push blocks from the result since they've been processed
+	pushRemoveRegex := regexp.MustCompile(`(?s)@push\s*\([^)]+\).*?@endpush`)
+	result = pushRemoveRegex.ReplaceAllString(result, "")
 
 	return result
 }

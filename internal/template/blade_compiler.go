@@ -520,19 +520,39 @@ func (c *BladeCompiler) compileEndUnless(args string, content string) string {
 // Switch compilers
 
 func (c *BladeCompiler) compileSwitch(args string, content string) string {
-	return "{{switch .}}"
+	// Store the switch variable for case comparisons
+	c.switchVariable = c.convertPHPVariableToGo(args)
+	c.switchCaseHandled = false
+	return "" // No output needed for switch start
 }
 
 func (c *BladeCompiler) compileCase(args string, content string) string {
-	condition := c.convertPHPConditionToGo(args)
-	return fmt.Sprintf("{{case %s}}", condition)
+	if c.switchVariable == "" {
+		return "{{/* INVALID_CASE */}}"
+	}
+
+	condition := c.convertPHPVariableToGo(args)
+
+	if !c.switchCaseHandled {
+		c.switchCaseHandled = true
+		return fmt.Sprintf("{{if eq %s %s}}", c.switchVariable, condition)
+	} else {
+		return fmt.Sprintf("{{else if eq %s %s}}", c.switchVariable, condition)
+	}
 }
 
 func (c *BladeCompiler) compileDefault(args string, content string) string {
-	return "{{default}}"
+	if c.switchCaseHandled {
+		return "{{else}}"
+	} else {
+		return "{{/* DEFAULT_WITHOUT_CASES */}}"
+	}
 }
 
 func (c *BladeCompiler) compileEndSwitch(args string, content string) string {
+	// Clear switch context
+	c.switchVariable = ""
+	c.switchCaseHandled = false
 	return "{{end}}"
 }
 
@@ -705,11 +725,13 @@ func (c *BladeCompiler) compileEmpty(args string, content string) string {
 }
 
 func (c *BladeCompiler) compileBreak(args string, content string) string {
-	return "{{break}}"
+	// Go templates don't have break statements, so remove them entirely
+	return ""
 }
 
 func (c *BladeCompiler) compileContinue(args string, content string) string {
-	return "{{continue}}"
+	// Go templates don't have continue statements, so remove them entirely
+	return ""
 }
 
 // Template inheritance compilers

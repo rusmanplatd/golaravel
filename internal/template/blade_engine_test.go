@@ -1141,3 +1141,35 @@ func TestBladeEngine_DebugEchoIssue(t *testing.T) {
 		fmt.Printf("Unescaped result: %s\n", result)
 	}
 }
+
+func TestDebugCanDirectiveIssue(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Simple template with just @can directive
+	simpleTemplate := `@can('manage-users')
+<a href="/admin/users">Manage Users</a>
+@endcan`
+
+	err := engine.AddTemplate("debug-can", simpleTemplate)
+	require.NoError(t, err)
+
+	// Try to render and see what happens
+	result, err := engine.Render("debug-can", map[string]interface{}{})
+	if err != nil {
+		t.Logf("Error rendering template: %v", err)
+
+		// Let's check what was compiled by inspecting the compiled template
+		compiledTemplate, compileErr := engine.getCompiledTemplate("debug-can")
+		if compileErr != nil {
+			t.Logf("Error getting compiled template: %v", compileErr)
+		} else {
+			t.Logf("Compiled template exists: %v", compiledTemplate != nil)
+			if compiledTemplate != nil && compiledTemplate.Template != nil {
+				// Try to get the template definition
+				t.Logf("Template name: %s", compiledTemplate.Template.Name())
+			}
+		}
+	} else {
+		t.Logf("Render result: %s", result)
+	}
+}

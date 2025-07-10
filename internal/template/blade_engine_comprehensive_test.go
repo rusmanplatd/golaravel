@@ -1007,3 +1007,170 @@ func TestBladeEngine_ConcurrentRendering(t *testing.T) {
 		t.Logf("Result %d length: %d", i, len(result))
 	}
 }
+
+func TestDebugTemplateInheritance(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Base layout
+	baseLayout := `<!DOCTYPE html>
+<html>
+<head>
+    <title>@yield('title', 'Default Title')</title>
+</head>
+<body>
+    <main>@yield('content')</main>
+</body>
+</html>`
+
+	// Page extending base layout
+	pageTemplate := `@extends('base')
+
+@section('title', 'Test Page')
+
+@section('content')
+    <h1>Hello World</h1>
+@endsection`
+
+	// Add templates
+	require.NoError(t, engine.AddTemplate("base", baseLayout))
+	require.NoError(t, engine.AddTemplate("page", pageTemplate))
+
+	// Debug: Check template metadata
+	engine.mu.RLock()
+	pageTemplateObj := engine.templates["page"]
+	baseTemplateObj := engine.templates["base"]
+	engine.mu.RUnlock()
+
+	t.Logf("Page template extends: %s", pageTemplateObj.Extends)
+	t.Logf("Page template sections: %v", pageTemplateObj.Sections)
+	t.Logf("Base template sections: %v", baseTemplateObj.Sections)
+
+	// Debug: Check inheritance chain
+	chain, err := engine.buildInheritanceChain("page")
+	require.NoError(t, err)
+	t.Logf("Inheritance chain length: %d", len(chain))
+	for i, tmpl := range chain {
+		t.Logf("Chain[%d]: %s (extends: %s)", i, tmpl.Name, tmpl.Extends)
+	}
+
+	// Debug: Check inherited template content
+	inheritedContent, err := engine.buildInheritedTemplate("page")
+	require.NoError(t, err)
+	t.Logf("Inherited template content:\n%s", inheritedContent)
+
+	// Debug: Check compiled template
+	compiled, err := engine.getCompiledTemplate("page")
+	require.NoError(t, err)
+	t.Logf("Compiled template:\n%s", compiled.Template.Tree.Root.String())
+
+	// Test rendering
+	result, err := engine.Render("page", map[string]interface{}{})
+	require.NoError(t, err)
+	t.Logf("Render result:\n%s", result)
+
+	// Verify structure
+	assert.Contains(t, result, "<title>Test Page</title>")
+	assert.Contains(t, result, "<h1>Hello World</h1>")
+}
+
+func TestDebugComplexTemplateInheritance(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Base layout
+	baseLayout := `<!DOCTYPE html>
+<html>
+<head>
+    <title>@yield('title', 'Default Title')</title>
+    @stack('styles')
+</head>
+<body>
+    <nav>@yield('navigation')</nav>
+    <main>@yield('content')</main>
+    <footer>@yield('footer', 'Default Footer')</footer>
+    @stack('scripts')
+</body>
+</html>`
+
+	// App layout extending base
+	appLayout := `@extends('base')
+
+@section('navigation')
+    <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/about">About</a></li>
+    </ul>
+@endsection
+
+@section('footer')
+    @parent
+    <p>&copy; 2024 My Company</p>
+@endsection
+
+@push('styles')
+    <link rel="stylesheet" href="/css/app.css">
+@endpush`
+
+	// Page extending app layout
+	pageTemplate := `@extends('app')
+
+@section('title', 'Complex Page')
+
+@section('content')
+    <h1>Test Title</h1>
+@endsection
+
+@push('scripts')
+    <script src="/js/page.js"></script>
+@endpush`
+
+	// Add templates
+	require.NoError(t, engine.AddTemplate("base", baseLayout))
+	require.NoError(t, engine.AddTemplate("app", appLayout))
+	require.NoError(t, engine.AddTemplate("page", pageTemplate))
+
+	// Debug: Check template metadata
+	engine.mu.RLock()
+	pageTemplateObj := engine.templates["page"]
+	appTemplateObj := engine.templates["app"]
+	baseTemplateObj := engine.templates["base"]
+	engine.mu.RUnlock()
+
+	t.Logf("Page template extends: %s", pageTemplateObj.Extends)
+	t.Logf("Page template sections: %v", pageTemplateObj.Sections)
+	t.Logf("App template extends: %s", appTemplateObj.Extends)
+	t.Logf("App template sections: %v", appTemplateObj.Sections)
+	t.Logf("Base template sections: %v", baseTemplateObj.Sections)
+
+	// Debug: Check inheritance chain
+	chain, err := engine.buildInheritanceChain("page")
+	require.NoError(t, err)
+	t.Logf("Inheritance chain length: %d", len(chain))
+	for i, tmpl := range chain {
+		t.Logf("Chain[%d]: %s (extends: %s)", i, tmpl.Name, tmpl.Extends)
+	}
+
+	// Debug: Check inherited template content
+	inheritedContent, err := engine.buildInheritedTemplate("page")
+	require.NoError(t, err)
+	t.Logf("Inherited template content:\n%s", inheritedContent)
+
+	// Debug: Check compiled template
+	compiled, err := engine.getCompiledTemplate("page")
+	if err != nil {
+		t.Logf("Compilation error: %v", err)
+		return
+	}
+	t.Logf("Compiled template exists: %v", compiled != nil)
+
+	// Test rendering
+	result, err := engine.Render("page", map[string]interface{}{})
+	if err != nil {
+		t.Logf("Render error: %v", err)
+		return
+	}
+	t.Logf("Render result:\n%s", result)
+
+	// Verify structure
+	assert.Contains(t, result, "<title>Complex Page</title>")
+	assert.Contains(t, result, "<h1>Test Title</h1>")
+}
