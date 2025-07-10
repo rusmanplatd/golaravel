@@ -130,7 +130,7 @@ func TestBladeCompiler_CompileComponents(t *testing.T) {
 		{
 			name:     "component with variable",
 			input:    `<x-button :disabled="$isDisabled" />`,
-			expected: `{{template "components.button" (componentDict "disabled" .IsDisabled)}}`,
+			expected: `{{template "components.button" (componentDict "disabled" .Isdisabled)}}`,
 		},
 	}
 

@@ -1381,7 +1381,15 @@ func (c *BladeCompiler) isGoTemplateExpression(expression string) bool {
 	}
 
 	// Check for Go template variable access patterns (starts with .)
+	// But exclude expressions with operators like ??, ?:, etc.
 	if strings.HasPrefix(expression, ".") && !strings.Contains(expression, "$") {
+		// Don't treat expressions with operators as Go template expressions
+		if strings.Contains(expression, "??") ||
+			strings.Contains(expression, "?") ||
+			strings.Contains(expression, "||") ||
+			strings.Contains(expression, "&&") {
+			return false
+		}
 		return true
 	}
 
@@ -1457,10 +1465,16 @@ func (c *BladeCompiler) convertPHPVariableToGo(phpVar string) string {
 	// Remove leading and trailing whitespace
 	phpVar = strings.TrimSpace(phpVar)
 
-	// Handle quoted strings - return as is
-	if (strings.HasPrefix(phpVar, `"`) && strings.HasSuffix(phpVar, `"`)) ||
-		(strings.HasPrefix(phpVar, `'`) && strings.HasSuffix(phpVar, `'`)) {
-		return phpVar
+	// Handle quoted strings - convert single quotes to double quotes for Go templates
+	if strings.HasPrefix(phpVar, `"`) && strings.HasSuffix(phpVar, `"`) {
+		return phpVar // Already double quoted
+	}
+	if strings.HasPrefix(phpVar, `'`) && strings.HasSuffix(phpVar, `'`) {
+		// Convert single quotes to double quotes for Go templates
+		content := phpVar[1 : len(phpVar)-1] // Remove surrounding quotes
+		// Escape any existing double quotes in the content
+		content = strings.ReplaceAll(content, `"`, `\"`)
+		return `"` + content + `"`
 	}
 
 	// Handle numbers - return as is
