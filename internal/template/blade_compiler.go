@@ -420,8 +420,18 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 		// Compile the foreach directive to set up loop variables
 		startTag := c.compileForeach(args, "")
 
-		// Now compile echoes within the block content with loop variable context
+		// Now compile echoes, conditional attributes, and other directives within the block content with loop variable context
+		blockContent = c.compileConditionalAttributes(blockContent)
 		blockContent = c.compileEchos(blockContent)
+		blockContent = c.compileSwitchStatementsInBlock(blockContent)
+
+		// Process other directives that might use loop variables (if, unless, etc.)
+		blockContent = c.processDirective(blockContent, "if", c.compileIf)
+		blockContent = c.processDirective(blockContent, "unless", c.compileUnless)
+		blockContent = c.processDirective(blockContent, "isset", c.compileIsset)
+
+		// Recursively process nested block directives (foreach, forelse) within this block
+		blockContent = c.compileBlockDirectives(blockContent)
 
 		// Compile the end directive and clear loop variables
 		endTag := c.compileEndForeach("", "")
@@ -443,8 +453,18 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 		// Compile the forelse directive to set up loop variables
 		startTag := c.compileForelse(args, "")
 
-		// Now compile echoes within the block content with loop variable context
+		// Now compile echoes, conditional attributes, and other directives within the block content with loop variable context
+		blockContent = c.compileConditionalAttributes(blockContent)
 		blockContent = c.compileEchos(blockContent)
+		blockContent = c.compileSwitchStatementsInBlock(blockContent)
+
+		// Process other directives that might use loop variables (if, unless, etc.)
+		blockContent = c.processDirective(blockContent, "if", c.compileIf)
+		blockContent = c.processDirective(blockContent, "unless", c.compileUnless)
+		blockContent = c.processDirective(blockContent, "isset", c.compileIsset)
+
+		// Recursively process nested block directives (foreach, forelse) within this block
+		blockContent = c.compileBlockDirectives(blockContent)
 
 		// Compile the end directive and clear loop variables
 		endTag := c.compileEndForelse("", "")
@@ -452,7 +472,7 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 		return startTag + blockContent + endTag
 	})
 
-	// Handle @switch...@endswitch blocks
+	// Handle @switch...@endswitch blocks that are NOT inside loops
 	switchRegex := regexp.MustCompile(`(?s)@switch\s*\(([^)]+)\)(.*?)@endswitch`)
 	content = switchRegex.ReplaceAllStringFunc(content, func(match string) string {
 		matches := switchRegex.FindStringSubmatch(match)
@@ -478,6 +498,34 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 	})
 
 	return content
+}
+
+// compileSwitchStatementsInBlock handles switch statements within foreach/forelse blocks
+func (c *BladeCompiler) compileSwitchStatementsInBlock(content string) string {
+	// Handle @switch...@endswitch blocks within loop contexts
+	switchRegex := regexp.MustCompile(`(?s)@switch\s*\(([^)]+)\)(.*?)@endswitch`)
+	return switchRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := switchRegex.FindStringSubmatch(match)
+		if len(matches) != 3 {
+			return match
+		}
+
+		args := strings.TrimSpace(matches[1])
+		blockContent := matches[2]
+
+		// Initialize switch context - this will use current loop variable context
+		c.switchVariable = c.convertPHPVariableToGo(args)
+		c.switchCaseHandled = false
+
+		// Process the block content to handle @case, @default, and @break directives
+		blockContent = c.compileSwitchBlock(blockContent)
+
+		// Clear switch context
+		c.switchVariable = ""
+		c.switchCaseHandled = false
+
+		return blockContent + "{{end}}"
+	})
 }
 
 // compileSwitchBlock processes the content within a switch statement
@@ -676,10 +724,11 @@ func (c *BladeCompiler) compileForeach(args string, content string) string {
 			// Simple $item syntax - use simple range where current item is accessible as .
 			itemVar := strings.TrimPrefix(itemPart, "$")
 
-			// Store loop variable for context-aware conversion
-			c.loopVariables = map[string]string{
+			// Store loop variable for context-aware conversion using stack
+			newVariables := map[string]string{
 				"$" + itemVar: ".",
 			}
+			c.pushLoopVariables(newVariables)
 
 			return fmt.Sprintf("{{range %s}}", goArrayVar)
 		}
@@ -689,8 +738,8 @@ func (c *BladeCompiler) compileForeach(args string, content string) string {
 }
 
 func (c *BladeCompiler) compileEndForeach(args string, content string) string {
-	// Clear loop variables when exiting foreach
-	c.loopVariables = nil
+	// Pop loop variables when exiting foreach
+	c.popLoopVariables()
 	return "{{end}}"
 }
 
@@ -776,10 +825,11 @@ func (c *BladeCompiler) compileForelse(args string, content string) string {
 				// Simple iteration: $items as $item
 				value := strings.TrimSpace(strings.TrimPrefix(variable, "$"))
 
-				// Store loop variable for context-aware conversion
-				c.loopVariables = map[string]string{
+				// Store loop variable for context-aware conversion using stack
+				newVariables := map[string]string{
 					"$" + value: ".",
 				}
+				c.pushLoopVariables(newVariables)
 
 				return fmt.Sprintf("{{range %s}}", collection)
 			}
@@ -987,7 +1037,12 @@ func (c *BladeCompiler) compileEnv(args string, content string) string {
 		env = strings.Trim(env, `"' `)
 		conditions = append(conditions, fmt.Sprintf(`eq .env "%s"`, env))
 	}
-	return fmt.Sprintf("{{if or %s}}", strings.Join(conditions, " "))
+
+	if len(conditions) == 1 {
+		return fmt.Sprintf("{{if %s}}", conditions[0])
+	} else {
+		return fmt.Sprintf("{{if or %s}}", strings.Join(conditions, " "))
+	}
 }
 
 func (c *BladeCompiler) compileEndEnv(args string, content string) string {
@@ -2117,5 +2172,27 @@ func (c *BladeCompiler) compileConditionalClassAttribute(attrValue string) strin
 	} else {
 		// Handle @if...@endif case - use single conditionalClass call
 		return fmt.Sprintf(`class="{{conditionalClass %s "%s"}}"`, goCondition, trueClass)
+	}
+}
+
+// pushLoopVariables pushes current loop variables onto the stack and sets new ones
+func (c *BladeCompiler) pushLoopVariables(newVariables map[string]string) {
+	// Push current loop variables onto the stack
+	if c.loopVariables != nil {
+		c.loopVariablesStack = append(c.loopVariablesStack, c.loopVariables)
+	}
+	// Set new loop variables
+	c.loopVariables = newVariables
+}
+
+// popLoopVariables pops loop variables from the stack
+func (c *BladeCompiler) popLoopVariables() {
+	if len(c.loopVariablesStack) > 0 {
+		// Pop the last entry from the stack
+		c.loopVariables = c.loopVariablesStack[len(c.loopVariablesStack)-1]
+		c.loopVariablesStack = c.loopVariablesStack[:len(c.loopVariablesStack)-1]
+	} else {
+		// No more entries in the stack, clear loop variables
+		c.loopVariables = nil
 	}
 }

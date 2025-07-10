@@ -79,7 +79,8 @@ type BladeCompiler struct {
 	directives           map[string]DirectiveCompiler
 	components           map[string]ComponentCompiler
 	verbatimPlaceholders map[string]string
-	loopVariables        map[string]string // Track loop variables for context-aware conversion
+	loopVariables        map[string]string   // Track loop variables for context-aware conversion
+	loopVariablesStack   []map[string]string // Stack to handle nested loops
 	// Switch statement context
 	switchVariable    string
 	switchCaseHandled bool
