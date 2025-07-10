@@ -588,6 +588,9 @@ func (e *BladeEngine) getCompiledTemplate(name string) (*CompiledTemplate, error
 		return nil, fmt.Errorf("failed to compile template %s: %w", name, err)
 	}
 
+	// Store the compiled code in the original template for debugging
+	bladeTemplate.CompiledCode = compiledCode
+
 	// Transfer source map data back to the original template
 	if e.compilerOpts.SourceMaps && tempTemplate.LineMap != nil {
 		bladeTemplate.LineMap = tempTemplate.LineMap
@@ -1153,6 +1156,14 @@ func (e *BladeEngine) addDefaultFunctions() {
 			}
 		}
 		return strings.Join(result, " ")
+	}
+
+	// Conditional class helper for single conditions
+	e.functions["conditionalClass"] = func(condition bool, className string) string {
+		if condition {
+			return className
+		}
+		return ""
 	}
 
 	// Money formatting helper

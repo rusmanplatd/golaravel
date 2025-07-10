@@ -302,7 +302,10 @@ func (c *BladeCompiler) compileInheritance(template *BladeTemplate, content stri
 
 // compileDirectives compiles all Blade directives
 func (c *BladeCompiler) compileDirectives(content string) string {
-	// First handle block directives that need special content processing
+	// First handle conditional attributes (like class="@if(...) active @endif")
+	content = c.compileConditionalAttributes(content)
+
+	// Then handle block directives that need special content processing
 	content = c.compileBlockDirectives(content)
 
 	// Then handle all other directives in a specific order for proper precedence
@@ -393,7 +396,10 @@ func (c *BladeCompiler) isBlockDirective(directiveName string) bool {
 		"forelse":    true,
 		"endforelse": true,
 		"switch":     true,
+		"case":       true,
+		"default":    true,
 		"endswitch":  true,
+		"break":      true,
 	}
 	return blockDirectives[directiveName]
 }
@@ -2055,4 +2061,61 @@ func ToPascalCase(s string) string {
 	}
 
 	return result.String()
+}
+
+// compileConditionalAttributes handles @if directives inside HTML attributes
+func (c *BladeCompiler) compileConditionalAttributes(content string) string {
+	// Pattern to match HTML attributes that contain @if directives
+	// This matches: attribute="@if(condition) class1 @endif" or attribute="@if(condition) class1 @else class2 @endif"
+	attrPattern := regexp.MustCompile(`(\w+)="([^"]*@if\([^)]+\)[^"]*@endif[^"]*)"`)
+
+	content = attrPattern.ReplaceAllStringFunc(content, func(match string) string {
+		matches := attrPattern.FindStringSubmatch(match)
+		if len(matches) != 3 {
+			return match
+		}
+
+		attrName := matches[1]
+		attrValue := matches[2]
+
+		// Only handle class attributes for now (can be extended for other attributes)
+		if attrName == "class" {
+			return c.compileConditionalClassAttribute(attrValue)
+		}
+
+		return match
+	})
+
+	return content
+}
+
+// compileConditionalClassAttribute converts @if directives in class attributes to use the conditionalClass function
+func (c *BladeCompiler) compileConditionalClassAttribute(attrValue string) string {
+	// Pattern to match @if(condition) class1 @endif or @if(condition) class1 @else class2 @endif
+	ifPattern := regexp.MustCompile(`@if\s*\(([^)]+)\)\s*([^@]+?)(?:\s*@else\s*([^@]+?))?\s*@endif`)
+
+	matches := ifPattern.FindStringSubmatch(attrValue)
+	if len(matches) < 3 {
+		return fmt.Sprintf(`class="%s"`, attrValue) // Return as-is if pattern doesn't match
+	}
+
+	condition := strings.TrimSpace(matches[1])
+	trueClass := strings.TrimSpace(matches[2])
+	falseClass := ""
+	if len(matches) > 3 && matches[3] != "" {
+		falseClass = strings.TrimSpace(matches[3])
+	}
+
+	// Convert PHP condition to Go
+	goCondition := c.convertPHPConditionToGo(condition)
+
+	// Build the conditionalClass function call
+	if falseClass != "" {
+		// Handle @if...@else...@endif case - use two conditionalClass calls
+		return fmt.Sprintf(`class="{{conditionalClass %s "%s"}}{{conditionalClass (not %s) "%s"}}"`,
+			goCondition, trueClass, goCondition, falseClass)
+	} else {
+		// Handle @if...@endif case - use single conditionalClass call
+		return fmt.Sprintf(`class="{{conditionalClass %s "%s"}}"`, goCondition, trueClass)
+	}
 }
