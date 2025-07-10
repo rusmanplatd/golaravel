@@ -1098,13 +1098,15 @@ func (c *BladeCompiler) compileComponents(content string) string {
 		// Build component data with preserved order
 		var dataParams []string
 		for _, key := range keys {
-			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, attrMap[key]))
+			// Convert attribute key to PascalCase for Go template access
+			pascalKey := toPascalCase(key)
+			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, pascalKey, attrMap[key]))
 		}
 
 		if slot != "" {
 			// Clean up slot content
 			slot = strings.TrimSpace(slot)
-			dataParams = append(dataParams, fmt.Sprintf(`"slot" "%s"`, slot))
+			dataParams = append(dataParams, fmt.Sprintf(`"Slot" "%s"`, slot))
 		}
 
 		if len(dataParams) > 0 {
@@ -1140,7 +1142,9 @@ func (c *BladeCompiler) compileComponents(content string) string {
 		// Build component data with preserved order
 		var dataParams []string
 		for _, key := range keys {
-			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, attrMap[key]))
+			// Convert attribute key to PascalCase for Go template access
+			pascalKey := toPascalCase(key)
+			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, pascalKey, attrMap[key]))
 		}
 
 		if len(dataParams) > 0 {
@@ -1850,4 +1854,28 @@ func (c *BladeCompiler) compileEcho(content string) string {
 	}
 
 	return fmt.Sprintf("{{%s}}", converted)
+}
+
+// toPascalCase converts a string to PascalCase
+func toPascalCase(s string) string {
+	if s == "" {
+		return s
+	}
+
+	// Split by common separators (dash, underscore, space)
+	words := strings.FieldsFunc(s, func(r rune) bool {
+		return r == '-' || r == '_' || r == ' '
+	})
+
+	var result strings.Builder
+	for _, word := range words {
+		if len(word) > 0 {
+			result.WriteString(strings.ToUpper(word[:1]))
+			if len(word) > 1 {
+				result.WriteString(strings.ToLower(word[1:]))
+			}
+		}
+	}
+
+	return result.String()
 }
