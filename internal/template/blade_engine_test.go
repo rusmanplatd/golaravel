@@ -1,0 +1,787 @@
+package template
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rusman-plat-d/golaravel/internal/logger"
+)
+
+// MockLogger implements logger.Logger for testing
+type MockLogger struct {
+	logs []string
+}
+
+func (m *MockLogger) Debug(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "DEBUG: "+msg)
+}
+
+func (m *MockLogger) Info(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "INFO: "+msg)
+}
+
+func (m *MockLogger) Warn(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "WARN: "+msg)
+}
+
+func (m *MockLogger) Error(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "ERROR: "+msg)
+}
+
+func (m *MockLogger) Fatal(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "FATAL: "+msg)
+}
+
+func (m *MockLogger) Emergency(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "EMERGENCY: "+msg)
+}
+
+func (m *MockLogger) Alert(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "ALERT: "+msg)
+}
+
+func (m *MockLogger) Critical(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "CRITICAL: "+msg)
+}
+
+func (m *MockLogger) Notice(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "NOTICE: "+msg)
+}
+
+func (m *MockLogger) Log(level logger.LogLevel, msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, fmt.Sprintf("LOG[%d]: %s", level, msg))
+}
+
+func (m *MockLogger) WithContext(ctx context.Context) logger.Logger {
+	return m
+}
+
+func (m *MockLogger) WithFields(fields ...logger.Field) logger.Logger {
+	return m
+}
+
+func (m *MockLogger) WithChannel(channel string) logger.Logger {
+	return m
+}
+
+func (m *MockLogger) Channel(name string) logger.Logger {
+	return m
+}
+
+func (m *MockLogger) Stack(channels ...string) logger.Logger {
+	return m
+}
+
+func (m *MockLogger) Write(level logger.LogLevel, msg string, context map[string]interface{}) {
+	m.logs = append(m.logs, fmt.Sprintf("WRITE[%d]: %s", level, msg))
+}
+
+func (m *MockLogger) Listen(callback func(logger.LogEntry)) {
+	// No-op for testing
+}
+
+func (m *MockLogger) Profile(name string) func() {
+	return func() {
+		m.logs = append(m.logs, "PROFILE: "+name)
+	}
+}
+
+func (m *MockLogger) Deprecation(msg string, fields ...logger.Field) {
+	m.logs = append(m.logs, "DEPRECATION: "+msg)
+}
+
+func (m *MockLogger) When(condition bool) logger.ConditionalLogger {
+	return &mockConditionalLogger{m, condition}
+}
+
+func (m *MockLogger) Unless(condition bool) logger.ConditionalLogger {
+	return &mockConditionalLogger{m, !condition}
+}
+
+func (m *MockLogger) Sync() error {
+	return nil
+}
+
+// mockConditionalLogger implements logger.ConditionalLogger for testing
+type mockConditionalLogger struct {
+	logger    *MockLogger
+	condition bool
+}
+
+func (c *mockConditionalLogger) Debug(msg string, fields ...logger.Field) {
+	if c.condition {
+		c.logger.Debug(msg, fields...)
+	}
+}
+
+func (c *mockConditionalLogger) Info(msg string, fields ...logger.Field) {
+	if c.condition {
+		c.logger.Info(msg, fields...)
+	}
+}
+
+func (c *mockConditionalLogger) Warn(msg string, fields ...logger.Field) {
+	if c.condition {
+		c.logger.Warn(msg, fields...)
+	}
+}
+
+func (c *mockConditionalLogger) Error(msg string, fields ...logger.Field) {
+	if c.condition {
+		c.logger.Error(msg, fields...)
+	}
+}
+
+func (c *mockConditionalLogger) Fatal(msg string, fields ...logger.Field) {
+	if c.condition {
+		c.logger.Fatal(msg, fields...)
+	}
+}
+
+func (c *mockConditionalLogger) Log(level logger.LogLevel, msg string, fields ...logger.Field) {
+	if c.condition {
+		c.logger.Log(level, msg, fields...)
+	}
+}
+
+func (m *MockLogger) GetLogs() []string {
+	return m.logs
+}
+
+func (m *MockLogger) ClearLogs() {
+	m.logs = []string{}
+}
+
+// Test helper functions
+func createTestEngine(t *testing.T) (*BladeEngine, *MockLogger) {
+	mockLogger := &MockLogger{}
+	tempDir := t.TempDir()
+
+	engine := NewBladeEngine(tempDir, mockLogger, true)
+	return engine, mockLogger
+}
+
+func TestNewBladeEngine(t *testing.T) {
+	engine, logger := createTestEngine(t)
+
+	assert.NotNil(t, engine)
+	assert.NotNil(t, engine.templates)
+	assert.NotNil(t, engine.compiledCache)
+	assert.NotNil(t, engine.functions)
+	assert.NotNil(t, engine.composerMgr)
+	assert.NotNil(t, engine.globalData)
+	assert.NotNil(t, engine.directivesMgr)
+	assert.NotNil(t, engine.stackMgr)
+	assert.NotNil(t, engine.errorHandler)
+	assert.NotNil(t, engine.metrics)
+	assert.NotNil(t, engine.templateCache)
+	assert.NotNil(t, engine.compilerOpts)
+	assert.True(t, engine.debug)
+	assert.False(t, engine.cacheEnabled)
+	assert.Equal(t, logger, engine.logger)
+}
+
+func TestBladeEngine_AddTemplate(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	templateContent := `<h1>{{ .Title }}</h1>`
+	err := engine.AddTemplate("test", templateContent)
+
+	assert.NoError(t, err)
+	assert.True(t, engine.HasTemplate("test"))
+
+	template := engine.templates["test"]
+	assert.NotNil(t, template)
+	assert.Equal(t, "test", template.Name)
+	assert.Equal(t, templateContent, template.Content)
+	assert.NotEmpty(t, template.Hash)
+	assert.NotNil(t, template.Sections)
+	assert.NotNil(t, template.Dependencies)
+	assert.NotNil(t, template.Components)
+	assert.NotNil(t, template.Includes)
+}
+
+func TestBladeEngine_RenderSimpleTemplate(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	templateContent := `<h1>{{ .Title }}</h1>`
+	err := engine.AddTemplate("simple", templateContent)
+	require.NoError(t, err)
+
+	data := map[string]interface{}{
+		"Title": "Hello World",
+	}
+
+	result, err := engine.Render("simple", data)
+	assert.NoError(t, err)
+	assert.Contains(t, result, "<h1>Hello World</h1>")
+}
+
+func TestBladeEngine_RenderWithBladeDirectives(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	tests := []struct {
+		name     string
+		template string
+		data     map[string]interface{}
+		expected string
+	}{
+		{
+			name:     "if directive",
+			template: `@if(.Show)<p>Visible</p>@endif`,
+			data:     map[string]interface{}{"Show": true},
+			expected: "<p>Visible</p>",
+		},
+		{
+			name:     "unless directive",
+			template: `@unless(.Hide)<p>Visible</p>@endunless`,
+			data:     map[string]interface{}{"Hide": false},
+			expected: "<p>Visible</p>",
+		},
+		{
+			name:     "foreach directive",
+			template: `@foreach(.Items as $item)<li>{{ $item }}</li>@endforeach`,
+			data:     map[string]interface{}{"Items": []string{"one", "two", "three"}},
+			expected: "<li>one</li><li>two</li><li>three</li>",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := engine.AddTemplate(tt.name, tt.template)
+			require.NoError(t, err)
+
+			result, err := engine.Render(tt.name, tt.data)
+			assert.NoError(t, err)
+			assert.Contains(t, result, tt.expected)
+		})
+	}
+}
+
+func TestBladeEngine_RenderWithEchoStatements(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	tests := []struct {
+		name     string
+		template string
+		data     map[string]interface{}
+		expected string
+	}{
+		{
+			name:     "escaped echo",
+			template: `{{ .Name }}`,
+			data:     map[string]interface{}{"Name": "John <script>"},
+			expected: "John &lt;script&gt;",
+		},
+		{
+			name:     "unescaped echo",
+			template: `{!! .HTML !!}`,
+			data:     map[string]interface{}{"HTML": "<strong>Bold</strong>"},
+			expected: "<strong>Bold</strong>",
+		},
+		{
+			name:     "null coalescing",
+			template: `{{ .Name ?? "Guest" }}`,
+			data:     map[string]interface{}{},
+			expected: "Guest",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := engine.AddTemplate(tt.name, tt.template)
+			require.NoError(t, err)
+
+			result, err := engine.Render(tt.name, tt.data)
+			assert.NoError(t, err)
+			assert.Contains(t, result, tt.expected)
+		})
+	}
+}
+
+func TestBladeEngine_TemplateInheritance(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Add layout template
+	layoutContent := `
+<html>
+<head><title>@yield('title')</title></head>
+<body>
+@yield('content')
+</body>
+</html>`
+	err := engine.AddTemplate("layout", layoutContent)
+	require.NoError(t, err)
+
+	// Add child template
+	childContent := `
+@extends('layout')
+@section('title')Page Title@endsection
+@section('content')
+<h1>Hello World</h1>
+@endsection`
+	err = engine.AddTemplate("child", childContent)
+	require.NoError(t, err)
+
+	result, err := engine.Render("child", map[string]interface{}{})
+	assert.NoError(t, err)
+	assert.Contains(t, result, "<title>Page Title</title>")
+	assert.Contains(t, result, "<h1>Hello World</h1>")
+}
+
+func TestBladeEngine_Components(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Add component template
+	componentContent := `<div class="alert {{ .Type }}">{{ .Message }}</div>`
+	err := engine.AddTemplate("components.alert", componentContent)
+	require.NoError(t, err)
+
+	// Add template using component
+	templateContent := `<x-alert type="success" message="Success!" />`
+	err = engine.AddTemplate("test", templateContent)
+	require.NoError(t, err)
+
+	result, err := engine.Render("test", map[string]interface{}{})
+	assert.NoError(t, err)
+	assert.Contains(t, result, `class="alert success"`)
+	assert.Contains(t, result, "Success!")
+}
+
+func TestBladeEngine_CustomHelpers(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	tests := []struct {
+		name     string
+		template string
+		data     map[string]interface{}
+		expected string
+	}{
+		{
+			name:     "class helper",
+			template: `<div class="{{ class "btn" (dict "btn-primary" .Primary) }}">Button</div>`,
+			data:     map[string]interface{}{"Primary": true},
+			expected: `class="btn btn-primary"`,
+		},
+		{
+			name:     "selected helper",
+			template: `<option {{ selected .IsSelected }}>Option</option>`,
+			data:     map[string]interface{}{"IsSelected": true},
+			expected: `selected`,
+		},
+		{
+			name:     "money helper",
+			template: `Price: {{ money .Price }}`,
+			data:     map[string]interface{}{"Price": 99.99},
+			expected: `Price: $99.99`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := engine.AddTemplate(tt.name, tt.template)
+			require.NoError(t, err)
+
+			result, err := engine.Render(tt.name, tt.data)
+			assert.NoError(t, err)
+			assert.Contains(t, result, tt.expected)
+		})
+	}
+}
+
+func TestBladeEngine_LoadTemplatesFromDirectory(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Create test directory structure
+	testDir := t.TempDir()
+
+	// Create templates
+	templates := map[string]string{
+		"home.blade.html":              `<h1>Home</h1>`,
+		"auth/login.blade.html":        `<form>Login</form>`,
+		"components/button.blade.html": `<button>{{ .Text }}</button>`,
+	}
+
+	for path, content := range templates {
+		fullPath := filepath.Join(testDir, path)
+		err := os.MkdirAll(filepath.Dir(fullPath), 0755)
+		require.NoError(t, err)
+
+		err = os.WriteFile(fullPath, []byte(content), 0644)
+		require.NoError(t, err)
+	}
+
+	// Load templates
+	err := engine.LoadTemplates(testDir)
+	assert.NoError(t, err)
+
+	// Check templates were loaded
+	assert.True(t, engine.HasTemplate("home"))
+	assert.True(t, engine.HasTemplate("auth.login"))
+	assert.True(t, engine.HasTemplate("components.button"))
+}
+
+func TestBladeEngine_ErrorHandling(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test rendering non-existent template
+	_, err := engine.Render("nonexistent", map[string]interface{}{})
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "template error")
+
+	// Test template with syntax error
+	err = engine.AddTemplate("syntax_error", `{{ .Name`)
+	require.NoError(t, err)
+
+	_, err = engine.Render("syntax_error", map[string]interface{}{})
+	assert.Error(t, err)
+}
+
+func TestBladeEngine_Metrics(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	err := engine.AddTemplate("test", `<h1>{{ .Title }}</h1>`)
+	require.NoError(t, err)
+
+	data := map[string]interface{}{"Title": "Test"}
+
+	// Render template multiple times
+	for i := 0; i < 3; i++ {
+		_, err := engine.Render("test", data)
+		assert.NoError(t, err)
+	}
+
+	// Check metrics
+	metrics := engine.GetMetrics()
+	assert.NotNil(t, metrics)
+	assert.Equal(t, int64(3), metrics.renderCount["test"])
+	assert.True(t, metrics.renderTime["test"] > 0)
+	assert.True(t, metrics.cacheHits >= 0)
+	assert.True(t, metrics.cacheMisses >= 0)
+}
+
+func TestBladeEngine_ViewComposers(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Add a view composer
+	engine.ComposerFunc([]string{"test"}, func(data map[string]interface{}) map[string]interface{} {
+		data["ComposerData"] = "Added by composer"
+		return data
+	})
+
+	err := engine.AddTemplate("test", `<p>{{ .ComposerData }}</p>`)
+	require.NoError(t, err)
+
+	result, err := engine.Render("test", map[string]interface{}{})
+	assert.NoError(t, err)
+	assert.Contains(t, result, "Added by composer")
+}
+
+func TestBladeEngine_CustomDirectives(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Add custom directive
+	engine.directivesMgr.Directive("hello", func(args string) string {
+		return fmt.Sprintf("Hello %s!", args)
+	})
+
+	err := engine.AddTemplate("test", `@hello("World")`)
+	require.NoError(t, err)
+
+	result, err := engine.Render("test", map[string]interface{}{})
+	assert.NoError(t, err)
+	assert.Contains(t, result, "Hello World!")
+}
+
+func TestBladeEngine_TemplateValidation(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test validation of non-existent template
+	errors := engine.ValidateTemplate("nonexistent")
+	assert.Len(t, errors, 1)
+	assert.Equal(t, ErrorDependency, errors[0].Type)
+	assert.Equal(t, SeverityError, errors[0].Severity)
+
+	// Test validation of valid template
+	err := engine.AddTemplate("valid", `<h1>{{ .Title }}</h1>`)
+	require.NoError(t, err)
+
+	errors = engine.ValidateTemplate("valid")
+	assert.Len(t, errors, 0)
+}
+
+func TestBladeEngine_CompilerOptions(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test default options
+	opts := engine.GetCompilerOptions()
+	assert.NotNil(t, opts)
+	assert.False(t, opts.StrictMode)
+	assert.True(t, opts.OptimizeOutput)
+	assert.False(t, opts.PreserveComments)
+	assert.True(t, opts.SourceMaps)
+	assert.False(t, opts.MinifyOutput)
+	assert.False(t, opts.ValidateHTML)
+
+	// Test setting custom options
+	newOpts := &CompilerOptions{
+		StrictMode:       true,
+		OptimizeOutput:   false,
+		PreserveComments: true,
+		SourceMaps:       false,
+		MinifyOutput:     true,
+		ValidateHTML:     true,
+	}
+
+	engine.SetCompilerOptions(newOpts)
+	retrievedOpts := engine.GetCompilerOptions()
+	assert.Equal(t, newOpts, retrievedOpts)
+}
+
+func TestBladeEngine_CustomErrorHandler(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Custom error handler
+	customHandler := &CustomErrorHandler{
+		prefix: "CUSTOM ERROR: ",
+	}
+	engine.SetErrorHandler(customHandler)
+
+	// Test error handling
+	_, err := engine.Render("nonexistent", map[string]interface{}{})
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "CUSTOM ERROR:")
+}
+
+// Custom error handler for testing
+type CustomErrorHandler struct {
+	prefix string
+}
+
+func (h *CustomErrorHandler) HandleError(err error, template *BladeTemplate, context map[string]interface{}) error {
+	return fmt.Errorf("%s%w", h.prefix, err)
+}
+
+func TestBladeEngine_CacheManagement(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Enable caching
+	engine.cacheEnabled = true
+
+	err := engine.AddTemplate("cached", `<h1>{{ .Title }}</h1>`)
+	require.NoError(t, err)
+
+	data := map[string]interface{}{"Title": "Test"}
+
+	// First render (cache miss)
+	_, err = engine.Render("cached", data)
+	assert.NoError(t, err)
+
+	// Second render (cache hit)
+	_, err = engine.Render("cached", data)
+	assert.NoError(t, err)
+
+	// Clear cache
+	engine.ClearCache()
+
+	// Render after cache clear (cache miss again)
+	_, err = engine.Render("cached", data)
+	assert.NoError(t, err)
+
+	metrics := engine.GetMetrics()
+	assert.True(t, metrics.cacheHits > 0)
+	assert.True(t, metrics.cacheMisses > 0)
+}
+
+func TestBladeEngine_GlobalData(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Add global data
+	engine.Share("AppName", "Test App")
+	engine.Share("Version", "1.0.0")
+
+	err := engine.AddTemplate("global", `<h1>{{ .AppName }} v{{ .Version }}</h1>`)
+	require.NoError(t, err)
+
+	result, err := engine.Render("global", map[string]interface{}{})
+	assert.NoError(t, err)
+	assert.Contains(t, result, "Test App v1.0.0")
+}
+
+func TestBladeEngine_PerformanceMetrics(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	err := engine.AddTemplate("perf", `<h1>{{ .Title }}</h1>`)
+	require.NoError(t, err)
+
+	data := map[string]interface{}{"Title": "Performance Test"}
+
+	// Measure render time
+	start := time.Now()
+	_, err = engine.Render("perf", data)
+	duration := time.Since(start)
+
+	assert.NoError(t, err)
+	assert.True(t, duration > 0)
+
+	metrics := engine.GetMetrics()
+	assert.True(t, metrics.renderTime["perf"] > 0)
+	assert.Equal(t, int64(1), metrics.renderCount["perf"])
+}
+
+func TestBladeEngine_ThreadSafety(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	err := engine.AddTemplate("concurrent", `<h1>{{ .ID }}</h1>`)
+	require.NoError(t, err)
+
+	// Test concurrent rendering
+	done := make(chan bool, 10)
+
+	for i := 0; i < 10; i++ {
+		go func(id int) {
+			defer func() { done <- true }()
+
+			data := map[string]interface{}{"ID": id}
+			result, err := engine.Render("concurrent", data)
+
+			assert.NoError(t, err)
+			assert.Contains(t, result, fmt.Sprintf("<h1>%d</h1>", id))
+		}(i)
+	}
+
+	// Wait for all goroutines to complete
+	for i := 0; i < 10; i++ {
+		<-done
+	}
+}
+
+// Benchmark tests
+func BenchmarkBladeEngine_SimpleRender(b *testing.B) {
+	engine, _ := createTestEngine(&testing.T{})
+
+	err := engine.AddTemplate("bench", `<h1>{{ .Title }}</h1>`)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	data := map[string]interface{}{"Title": "Benchmark Test"}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := engine.Render("bench", data)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkBladeEngine_ComplexRender(b *testing.B) {
+	engine, _ := createTestEngine(&testing.T{})
+
+	template := `
+@extends('layout')
+@section('title'){{ .PageTitle }}@endsection
+@section('content')
+<div class="container">
+	@if(.ShowHeader)
+		<h1>{{ .Title }}</h1>
+	@endif
+	
+	@foreach(.Items as $item)
+		<div class="item">
+			<h3>{{ $item.Name }}</h3>
+			<p>{{ $item.Description }}</p>
+		</div>
+	@endforeach
+</div>
+@endsection`
+
+	err := engine.AddTemplate("complex", template)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	data := map[string]interface{}{
+		"PageTitle":  "Complex Page",
+		"Title":      "Complex Template",
+		"ShowHeader": true,
+		"Items": []map[string]interface{}{
+			{"Name": "Item 1", "Description": "First item"},
+			{"Name": "Item 2", "Description": "Second item"},
+			{"Name": "Item 3", "Description": "Third item"},
+		},
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := engine.Render("complex", data)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkBladeEngine_CachedRender(b *testing.B) {
+	engine, _ := createTestEngine(&testing.T{})
+	engine.cacheEnabled = true
+
+	err := engine.AddTemplate("cached", `<h1>{{ .Title }}</h1>`)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	data := map[string]interface{}{"Title": "Cached Test"}
+
+	// Warm up cache
+	_, err = engine.Render("cached", data)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := engine.Render("cached", data)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkBladeEngine_CompileTime(b *testing.B) {
+	engine, _ := createTestEngine(&testing.T{})
+
+	template := `
+<html>
+<head><title>{{ .Title }}</title></head>
+<body>
+	@if(.ShowNav)
+		<nav>{{ .NavItems }}</nav>
+	@endif
+	
+	<main>
+		@foreach(.Posts as $post)
+			<article>
+				<h2>{{ $post.Title }}</h2>
+				<p>{{ $post.Content }}</p>
+			</article>
+		@endforeach
+	</main>
+</body>
+</html>`
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		err := engine.AddTemplate(fmt.Sprintf("compile_%d", i), template)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}

@@ -32,6 +32,11 @@ type BladeEngine struct {
 	componentPaths []string
 	directivesMgr  *DirectiveManager
 	stackMgr       *StackManager
+	// New fields for improvements
+	errorHandler  ErrorHandler
+	metrics       *BladeMetrics
+	templateCache *TemplateCache
+	compilerOpts  *CompilerOptions
 }
 
 // BladeTemplate represents a Blade template
@@ -47,6 +52,11 @@ type BladeTemplate struct {
 	Sections     map[string]string
 	Components   []string
 	Includes     []string
+	// New fields for improvements
+	LineMap  map[int]int // Maps compiled line numbers to source line numbers
+	Errors   []TemplateError
+	Warnings []TemplateWarning
+	Metadata map[string]interface{}
 }
 
 // CompiledTemplate represents a compiled template
@@ -71,6 +81,100 @@ type DirectiveCompiler func(args string, content string) string
 // ComponentCompiler compiles Blade components
 type ComponentCompiler func(attributes map[string]string, slot string) string
 
+// ErrorHandler handles template errors
+type ErrorHandler interface {
+	HandleError(err error, template *BladeTemplate, context map[string]interface{}) error
+}
+
+// BladeMetrics tracks template performance metrics
+type BladeMetrics struct {
+	mu             sync.RWMutex
+	renderCount    map[string]int64
+	renderTime     map[string]time.Duration
+	compileCount   map[string]int64
+	compileTime    map[string]time.Duration
+	cacheHits      int64
+	cacheMisses    int64
+	errorCount     int64
+	lastRenderTime time.Time
+}
+
+// TemplateCache provides advanced caching capabilities
+type TemplateCache struct {
+	mu           sync.RWMutex
+	cache        map[string]*CacheEntry
+	maxSize      int
+	currentSize  int
+	evictionFunc func(key string, entry *CacheEntry)
+}
+
+// CacheEntry represents a cached template entry
+type CacheEntry struct {
+	Template   *CompiledTemplate
+	Size       int
+	AccessTime time.Time
+	HitCount   int64
+}
+
+// CompilerOptions provides compiler configuration
+type CompilerOptions struct {
+	StrictMode       bool
+	OptimizeOutput   bool
+	PreserveComments bool
+	SourceMaps       bool
+	MinifyOutput     bool
+	ValidateHTML     bool
+}
+
+// TemplateError represents a template compilation or runtime error
+type TemplateError struct {
+	Message    string
+	Line       int
+	Column     int
+	SourceLine string
+	Type       ErrorType
+	Severity   ErrorSeverity
+}
+
+// TemplateWarning represents a template warning
+type TemplateWarning struct {
+	Message    string
+	Line       int
+	Column     int
+	SourceLine string
+	Type       WarningType
+}
+
+// ErrorType represents the type of template error
+type ErrorType string
+
+const (
+	ErrorSyntax      ErrorType = "syntax"
+	ErrorCompilation ErrorType = "compilation"
+	ErrorRuntime     ErrorType = "runtime"
+	ErrorDependency  ErrorType = "dependency"
+	ErrorValidation  ErrorType = "validation"
+)
+
+// ErrorSeverity represents error severity levels
+type ErrorSeverity string
+
+const (
+	SeverityError   ErrorSeverity = "error"
+	SeverityWarning ErrorSeverity = "warning"
+	SeverityInfo    ErrorSeverity = "info"
+)
+
+// WarningType represents the type of template warning
+type WarningType string
+
+const (
+	WarningDeprecated    WarningType = "deprecated"
+	WarningPerformance   WarningType = "performance"
+	WarningBestPractice  WarningType = "best_practice"
+	WarningAccessibility WarningType = "accessibility"
+)
+
 // NewBladeEngine creates a new Blade template engine
 func NewBladeEngine(viewsPath string, logger logger.Logger, debug bool) *BladeEngine {
 	engine := &BladeEngine{
@@ -87,6 +191,11 @@ func NewBladeEngine(viewsPath string, logger logger.Logger, debug bool) *BladeEn
 		componentPaths: []string{filepath.Join(viewsPath, "components")},
 		directivesMgr:  NewDirectiveManager(),
 		stackMgr:       NewStackManager(),
+		// Initialize new fields
+		errorHandler:  NewDefaultErrorHandler(),
+		metrics:       NewBladeMetrics(),
+		templateCache: NewTemplateCache(1000), // 1000 templates max
+		compilerOpts:  NewDefaultCompilerOptions(),
 	}
 
 	// Add default template functions
@@ -103,11 +212,67 @@ func NewBladeEngine(viewsPath string, logger logger.Logger, debug bool) *BladeEn
 	return engine
 }
 
+// NewBladeMetrics creates a new metrics tracker
+func NewBladeMetrics() *BladeMetrics {
+	return &BladeMetrics{
+		renderCount:  make(map[string]int64),
+		renderTime:   make(map[string]time.Duration),
+		compileCount: make(map[string]int64),
+		compileTime:  make(map[string]time.Duration),
+	}
+}
+
+// NewTemplateCache creates a new template cache
+func NewTemplateCache(maxSize int) *TemplateCache {
+	return &TemplateCache{
+		cache:   make(map[string]*CacheEntry),
+		maxSize: maxSize,
+	}
+}
+
+// NewDefaultCompilerOptions creates default compiler options
+func NewDefaultCompilerOptions() *CompilerOptions {
+	return &CompilerOptions{
+		StrictMode:       false,
+		OptimizeOutput:   true,
+		PreserveComments: false,
+		SourceMaps:       true,
+		MinifyOutput:     false,
+		ValidateHTML:     false,
+	}
+}
+
+// NewDefaultErrorHandler creates a default error handler
+func NewDefaultErrorHandler() ErrorHandler {
+	return &DefaultErrorHandler{}
+}
+
+// DefaultErrorHandler provides default error handling
+type DefaultErrorHandler struct{}
+
+// HandleError handles template errors
+func (h *DefaultErrorHandler) HandleError(err error, template *BladeTemplate, context map[string]interface{}) error {
+	// Add context information to error
+	if template != nil {
+		return fmt.Errorf("template error in '%s': %w", template.Name, err)
+	}
+	return fmt.Errorf("template error: %w", err)
+}
+
 // Render renders a Blade template with data
 func (e *BladeEngine) Render(name string, data interface{}) (string, error) {
+	start := time.Now()
+	defer func() {
+		e.recordRenderTime(name, time.Since(start))
+	}()
+
 	var buf bytes.Buffer
 	if err := e.RenderToWriter(&buf, name, data); err != nil {
-		return "", err
+		e.recordError()
+		return "", e.errorHandler.HandleError(err, e.templates[name], map[string]interface{}{
+			"template": name,
+			"data":     data,
+		})
 	}
 	return buf.String(), nil
 }
@@ -154,8 +319,12 @@ func (e *BladeEngine) getCompiledTemplate(name string) (*CompiledTemplate, error
 		if compiled, exists := e.compiledCache[name]; exists {
 			// Check if cache is still valid
 			if compiled.Hash == bladeTemplate.Hash {
+				e.recordCacheHit()
 				return compiled, nil
 			}
+			e.recordCacheMiss()
+		} else {
+			e.recordCacheMiss()
 		}
 	}
 
@@ -815,4 +984,136 @@ func (e *BladeEngine) mergeTemplateChain(chain []*BladeTemplate) string {
 	})
 
 	return result
+}
+
+// recordRenderTime records render time metrics
+func (e *BladeEngine) recordRenderTime(name string, duration time.Duration) {
+	e.metrics.mu.Lock()
+	defer e.metrics.mu.Unlock()
+
+	e.metrics.renderCount[name]++
+	e.metrics.renderTime[name] += duration
+	e.metrics.lastRenderTime = time.Now()
+}
+
+// recordCompileTime records compile time metrics
+func (e *BladeEngine) recordCompileTime(name string, duration time.Duration) {
+	e.metrics.mu.Lock()
+	defer e.metrics.mu.Unlock()
+
+	e.metrics.compileCount[name]++
+	e.metrics.compileTime[name] += duration
+}
+
+// recordError records error metrics
+func (e *BladeEngine) recordError() {
+	e.metrics.mu.Lock()
+	defer e.metrics.mu.Unlock()
+
+	e.metrics.errorCount++
+}
+
+// recordCacheHit records cache hit metrics
+func (e *BladeEngine) recordCacheHit() {
+	e.metrics.mu.Lock()
+	defer e.metrics.mu.Unlock()
+
+	e.metrics.cacheHits++
+}
+
+// recordCacheMiss records cache miss metrics
+func (e *BladeEngine) recordCacheMiss() {
+	e.metrics.mu.Lock()
+	defer e.metrics.mu.Unlock()
+
+	e.metrics.cacheMisses++
+}
+
+// GetMetrics returns template metrics
+func (e *BladeEngine) GetMetrics() *BladeMetrics {
+	e.metrics.mu.RLock()
+	defer e.metrics.mu.RUnlock()
+
+	// Return a copy to prevent race conditions
+	return &BladeMetrics{
+		renderCount:    copyInt64Map(e.metrics.renderCount),
+		renderTime:     copyDurationMap(e.metrics.renderTime),
+		compileCount:   copyInt64Map(e.metrics.compileCount),
+		compileTime:    copyDurationMap(e.metrics.compileTime),
+		cacheHits:      e.metrics.cacheHits,
+		cacheMisses:    e.metrics.cacheMisses,
+		errorCount:     e.metrics.errorCount,
+		lastRenderTime: e.metrics.lastRenderTime,
+	}
+}
+
+// SetErrorHandler sets a custom error handler
+func (e *BladeEngine) SetErrorHandler(handler ErrorHandler) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	e.errorHandler = handler
+}
+
+// SetCompilerOptions sets compiler options
+func (e *BladeEngine) SetCompilerOptions(opts *CompilerOptions) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	e.compilerOpts = opts
+}
+
+// GetCompilerOptions returns current compiler options
+func (e *BladeEngine) GetCompilerOptions() *CompilerOptions {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	return e.compilerOpts
+}
+
+// ValidateTemplate validates a template without rendering
+func (e *BladeEngine) ValidateTemplate(name string) []TemplateError {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	template, exists := e.templates[name]
+	if !exists {
+		return []TemplateError{{
+			Message:  fmt.Sprintf("Template '%s' not found", name),
+			Type:     ErrorDependency,
+			Severity: SeverityError,
+		}}
+	}
+
+	return template.Errors
+}
+
+// GetTemplateWarnings returns warnings for a template
+func (e *BladeEngine) GetTemplateWarnings(name string) []TemplateWarning {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	template, exists := e.templates[name]
+	if !exists {
+		return nil
+	}
+
+	return template.Warnings
+}
+
+// Helper functions for metrics
+func copyInt64Map(m map[string]int64) map[string]int64 {
+	copy := make(map[string]int64)
+	for k, v := range m {
+		copy[k] = v
+	}
+	return copy
+}
+
+func copyDurationMap(m map[string]time.Duration) map[string]time.Duration {
+	copy := make(map[string]time.Duration)
+	for k, v := range m {
+		copy[k] = v
+	}
+	return copy
 }

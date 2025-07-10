@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"html/template"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
+	"unicode"
 )
 
 // addBladeHelpers adds Laravel Blade-specific helper functions
@@ -201,75 +205,343 @@ func (e *BladeEngine) addBladeHelpers() {
 		return dict
 	}
 
-	// Array helpers
-	e.functions["in_array"] = func(needle interface{}, haystack interface{}) bool {
-		haystackValue := reflect.ValueOf(haystack)
-		if haystackValue.Kind() != reflect.Slice && haystackValue.Kind() != reflect.Array {
-			return false
-		}
-
-		for i := 0; i < haystackValue.Len(); i++ {
-			if reflect.DeepEqual(needle, haystackValue.Index(i).Interface()) {
-				return true
+	// Laravel-style conditional class helper
+	e.functions["class"] = func(classes ...interface{}) string {
+		var result []string
+		for _, class := range classes {
+			switch v := class.(type) {
+			case string:
+				if v != "" {
+					result = append(result, v)
+				}
+			case map[string]interface{}:
+				for className, condition := range v {
+					if isTruthy(condition) {
+						result = append(result, className)
+					}
+				}
+			case []interface{}:
+				for _, item := range v {
+					if str, ok := item.(string); ok && str != "" {
+						result = append(result, str)
+					}
+				}
 			}
 		}
-		return false
+		return strings.Join(result, " ")
 	}
 
-	// Stack helpers
-	e.functions["stack"] = func(stackName string) template.HTML {
-		return template.HTML(e.stackMgr.Get(stackName))
+	// Laravel-style style helper
+	e.functions["style"] = func(styles ...interface{}) template.HTMLAttr {
+		var result []string
+		for _, style := range styles {
+			switch v := style.(type) {
+			case string:
+				if v != "" {
+					result = append(result, v)
+				}
+			case map[string]interface{}:
+				for property, value := range v {
+					if value != nil && value != "" {
+						result = append(result, fmt.Sprintf("%s: %v", property, value))
+					}
+				}
+			}
+		}
+		return template.HTMLAttr(strings.Join(result, "; "))
 	}
 
-	e.functions["push"] = func(stackName string) string {
-		return fmt.Sprintf("{{/* push %s */}}", stackName)
+	// Laravel-style selected helper
+	e.functions["selected"] = func(condition bool) template.HTMLAttr {
+		if condition {
+			return template.HTMLAttr("selected")
+		}
+		return template.HTMLAttr("")
 	}
 
-	e.functions["endpush"] = func() string {
-		return "{{/* endpush */}}"
+	// Laravel-style checked helper
+	e.functions["checked"] = func(condition bool) template.HTMLAttr {
+		if condition {
+			return template.HTMLAttr("checked")
+		}
+		return template.HTMLAttr("")
 	}
 
-	e.functions["prepend"] = func(stackName string) string {
-		return fmt.Sprintf("{{/* prepend %s */}}", stackName)
+	// Laravel-style disabled helper
+	e.functions["disabled"] = func(condition bool) template.HTMLAttr {
+		if condition {
+			return template.HTMLAttr("disabled")
+		}
+		return template.HTMLAttr("")
 	}
 
-	e.functions["endprepend"] = func() string {
-		return "{{/* endprepend */}}"
+	// Laravel-style readonly helper
+	e.functions["readonly"] = func(condition bool) template.HTMLAttr {
+		if condition {
+			return template.HTMLAttr("readonly")
+		}
+		return template.HTMLAttr("")
 	}
 
-	e.functions["hasStack"] = func(stackName string) bool {
-		return e.stackMgr.Has(stackName)
+	// Laravel-style required helper
+	e.functions["required"] = func(condition bool) template.HTMLAttr {
+		if condition {
+			return template.HTMLAttr("required")
+		}
+		return template.HTMLAttr("")
 	}
 
-	e.functions["array_keys"] = func(data interface{}) []interface{} {
-		value := reflect.ValueOf(data)
-		if value.Kind() != reflect.Map {
-			return []interface{}{}
+	// Enhanced string manipulation helpers
+	e.functions["e"] = func(str string) template.HTML {
+		return template.HTML(template.HTMLEscapeString(str))
+	}
+
+	e.functions["nl2br"] = func(str string) template.HTML {
+		escaped := template.HTMLEscapeString(str)
+		return template.HTML(strings.ReplaceAll(escaped, "\n", "<br>"))
+	}
+
+	e.functions["str_repeat"] = func(str string, count int) string {
+		return strings.Repeat(str, count)
+	}
+
+	e.functions["str_random"] = func(length int) string {
+		const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+		result := make([]byte, length)
+		for i := range result {
+			result[i] = charset[time.Now().UnixNano()%int64(len(charset))]
+		}
+		return string(result)
+	}
+
+	e.functions["ucfirst"] = func(str string) string {
+		if len(str) == 0 {
+			return str
+		}
+		return strings.ToUpper(str[:1]) + str[1:]
+	}
+
+	e.functions["ucwords"] = func(str string) string {
+		return strings.Title(str)
+	}
+
+	e.functions["camel_case"] = func(str string) string {
+		words := strings.Fields(str)
+		if len(words) == 0 {
+			return str
+		}
+		result := strings.ToLower(words[0])
+		for i := 1; i < len(words); i++ {
+			result += strings.Title(words[i])
+		}
+		return result
+	}
+
+	e.functions["snake_case"] = func(str string) string {
+		re := regexp.MustCompile(`([a-z])([A-Z])`)
+		snake := re.ReplaceAllString(str, "${1}_${2}")
+		return strings.ToLower(snake)
+	}
+
+	e.functions["kebab_case"] = func(str string) string {
+		re := regexp.MustCompile(`([a-z])([A-Z])`)
+		kebab := re.ReplaceAllString(str, "${1}-${2}")
+		return strings.ToLower(kebab)
+	}
+
+	e.functions["studly_case"] = func(str string) string {
+		words := strings.FieldsFunc(str, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+		})
+		result := ""
+		for _, word := range words {
+			if len(word) > 0 {
+				result += strings.ToUpper(word[:1]) + strings.ToLower(word[1:])
+			}
+		}
+		return result
+	}
+
+	// Number formatting helpers
+	e.functions["number_format"] = func(number interface{}, decimals ...int) string {
+		var f float64
+		switch v := number.(type) {
+		case int:
+			f = float64(v)
+		case int64:
+			f = float64(v)
+		case float64:
+			f = v
+		case float32:
+			f = float64(v)
+		default:
+			return "0"
 		}
 
-		keys := make([]interface{}, 0, value.Len())
-		for _, key := range value.MapKeys() {
-			keys = append(keys, key.Interface())
+		precision := 2
+		if len(decimals) > 0 {
+			precision = decimals[0]
 		}
-		return keys
+
+		return fmt.Sprintf("%."+strconv.Itoa(precision)+"f", f)
 	}
 
-	e.functions["array_values"] = func(data interface{}) []interface{} {
-		value := reflect.ValueOf(data)
-		if value.Kind() != reflect.Map {
-			return []interface{}{}
+	e.functions["money"] = func(amount interface{}, currency ...string) string {
+		var f float64
+		switch v := amount.(type) {
+		case int:
+			f = float64(v)
+		case int64:
+			f = float64(v)
+		case float64:
+			f = v
+		case float32:
+			f = float64(v)
+		default:
+			return "$0.00"
 		}
 
-		values := make([]interface{}, 0, value.Len())
-		for _, key := range value.MapKeys() {
-			values = append(values, value.MapIndex(key).Interface())
+		symbol := "$"
+		if len(currency) > 0 {
+			symbol = currency[0]
 		}
-		return values
+
+		return fmt.Sprintf("%s%.2f", symbol, f)
 	}
 
-	// Loop helpers
-	e.functions["loop"] = func(data interface{}) *LoopVariable {
-		return NewLoopVariable(data)
+	e.functions["percentage"] = func(value interface{}, decimals ...int) string {
+		var f float64
+		switch v := value.(type) {
+		case int:
+			f = float64(v)
+		case int64:
+			f = float64(v)
+		case float64:
+			f = v
+		case float32:
+			f = float64(v)
+		default:
+			return "0%"
+		}
+
+		precision := 2
+		if len(decimals) > 0 {
+			precision = decimals[0]
+		}
+
+		return fmt.Sprintf("%."+strconv.Itoa(precision)+"f%%", f)
+	}
+
+	// Laravel-style translation helpers
+	e.functions["trans"] = func(key string, params ...interface{}) string {
+		// This should be integrated with localization system
+		return key
+	}
+
+	e.functions["trans_choice"] = func(key string, count int, params ...interface{}) string {
+		// This should be integrated with localization system
+		return key
+	}
+
+	e.functions["__"] = func(key string, params ...interface{}) string {
+		// This should be integrated with localization system
+		return key
+	}
+
+	e.functions["lang"] = func(key string, params ...interface{}) string {
+		// This should be integrated with localization system
+		return key
+	}
+
+	// Laravel-style utility helpers
+	e.functions["optional"] = func(value interface{}) *OptionalValue {
+		return &OptionalValue{value: value}
+	}
+
+	e.functions["blank"] = func(value interface{}) bool {
+		if value == nil {
+			return true
+		}
+		switch v := value.(type) {
+		case string:
+			return strings.TrimSpace(v) == ""
+		case []interface{}:
+			return len(v) == 0
+		case map[string]interface{}:
+			return len(v) == 0
+		default:
+			return false
+		}
+	}
+
+	e.functions["filled"] = func(value interface{}) bool {
+		return !e.functions["blank"].(func(interface{}) bool)(value)
+	}
+
+	e.functions["tap"] = func(value interface{}, callback func(interface{}) interface{}) interface{} {
+		callback(value)
+		return value
+	}
+
+	e.functions["with"] = func(value interface{}, callback func(interface{}) interface{}) interface{} {
+		return callback(value)
+	}
+
+	e.functions["rescue"] = func(callback func() interface{}, rescue interface{}) interface{} {
+		defer func() {
+			if r := recover(); r != nil {
+				// Return rescue value on panic
+			}
+		}()
+		return callback()
+	}
+
+	e.functions["retry"] = func(times int, callback func() interface{}) interface{} {
+		for i := 0; i < times; i++ {
+			defer func() {
+				if r := recover(); r != nil && i < times-1 {
+					// Continue to next iteration
+				}
+			}()
+			return callback()
+		}
+		return nil
+	}
+
+	e.functions["throw_if"] = func(condition bool, message string) interface{} {
+		if condition {
+			panic(message)
+		}
+		return nil
+	}
+
+	e.functions["throw_unless"] = func(condition bool, message string) interface{} {
+		if !condition {
+			panic(message)
+		}
+		return nil
+	}
+
+	e.functions["abort"] = func(code int, message ...string) interface{} {
+		msg := "Aborted"
+		if len(message) > 0 {
+			msg = message[0]
+		}
+		panic(fmt.Sprintf("HTTP %d: %s", code, msg))
+	}
+
+	e.functions["abort_if"] = func(condition bool, code int, message ...string) interface{} {
+		if condition {
+			e.functions["abort"].(func(int, ...string) interface{})(code, message...)
+		}
+		return nil
+	}
+
+	e.functions["abort_unless"] = func(condition bool, code int, message ...string) interface{} {
+		if !condition {
+			e.functions["abort"].(func(int, ...string) interface{})(code, message...)
+		}
+		return nil
 	}
 }
 
@@ -406,4 +678,54 @@ func (l *LoopVariable) Parent() *LoopVariable {
 // Next increments the loop index
 func (l *LoopVariable) Next() {
 	l.index++
+}
+
+// OptionalValue represents a value that may be nil
+type OptionalValue struct {
+	value interface{}
+}
+
+// Get returns the value or default if nil
+func (o *OptionalValue) Get(defaultValue ...interface{}) interface{} {
+	if o.value == nil {
+		if len(defaultValue) > 0 {
+			return defaultValue[0]
+		}
+		return nil
+	}
+	return o.value
+}
+
+// isTruthy checks if a value is truthy
+func isTruthy(value interface{}) bool {
+	if value == nil {
+		return false
+	}
+	switch v := value.(type) {
+	case bool:
+		return v
+	case string:
+		return v != ""
+	case int, int8, int16, int32, int64:
+		return v != 0
+	case uint, uint8, uint16, uint32, uint64:
+		return v != 0
+	case float32, float64:
+		return v != 0
+	case []interface{}:
+		return len(v) > 0
+	case map[string]interface{}:
+		return len(v) > 0
+	default:
+		// Use reflection for other types
+		rv := reflect.ValueOf(value)
+		switch rv.Kind() {
+		case reflect.Slice, reflect.Array, reflect.Map, reflect.Chan:
+			return rv.Len() > 0
+		case reflect.Ptr, reflect.Interface:
+			return !rv.IsNil()
+		default:
+			return true
+		}
+	}
 }
