@@ -354,8 +354,8 @@ func (c *BladeCompiler) compileDirectives(content string) string {
 		// JSON
 		"json",
 
-		// Authorization
-		"can", "endcan", "cannot", "endcannot",
+		// Authorization (process longer names first to avoid partial matches)
+		"cannot", "endcannot", "can", "endcan",
 
 		// Form helpers
 		"selected", "checked", "disabled", "readonly", "required", "old",
@@ -392,6 +392,8 @@ func (c *BladeCompiler) isBlockDirective(directiveName string) bool {
 		"endforeach": true,
 		"forelse":    true,
 		"endforelse": true,
+		"switch":     true,
+		"endswitch":  true,
 	}
 	return blockDirectives[directiveName]
 }
@@ -443,6 +445,72 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 
 		return startTag + blockContent + endTag
 	})
+
+	// Handle @switch...@endswitch blocks
+	switchRegex := regexp.MustCompile(`(?s)@switch\s*\(([^)]+)\)(.*?)@endswitch`)
+	content = switchRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := switchRegex.FindStringSubmatch(match)
+		if len(matches) != 3 {
+			return match
+		}
+
+		args := strings.TrimSpace(matches[1])
+		blockContent := matches[2]
+
+		// Initialize switch context
+		c.switchVariable = c.convertPHPVariableToGo(args)
+		c.switchCaseHandled = false
+
+		// Process the block content to handle @case, @default, and @break directives
+		blockContent = c.compileSwitchBlock(blockContent)
+
+		// Clear switch context
+		c.switchVariable = ""
+		c.switchCaseHandled = false
+
+		return blockContent + "{{end}}"
+	})
+
+	return content
+}
+
+// compileSwitchBlock processes the content within a switch statement
+func (c *BladeCompiler) compileSwitchBlock(content string) string {
+	// First, handle @case directives
+	caseRegex := regexp.MustCompile(`@case\s*\(([^)]+)\)`)
+	content = caseRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := caseRegex.FindStringSubmatch(match)
+		if len(matches) != 2 {
+			return match
+		}
+
+		args := strings.TrimSpace(matches[1])
+		condition := c.convertPHPVariableToGo(args)
+
+		if !c.switchCaseHandled {
+			c.switchCaseHandled = true
+			return fmt.Sprintf("{{if eq %s %s}}", c.switchVariable, condition)
+		} else {
+			return fmt.Sprintf("{{else if eq %s %s}}", c.switchVariable, condition)
+		}
+	})
+
+	// Handle @default directive
+	defaultRegex := regexp.MustCompile(`@default`)
+	content = defaultRegex.ReplaceAllStringFunc(content, func(match string) string {
+		if c.switchCaseHandled {
+			return "{{else}}"
+		} else {
+			return "{{/* DEFAULT_WITHOUT_CASES */}}"
+		}
+	})
+
+	// Remove @break directives (Go templates don't support break)
+	breakRegex := regexp.MustCompile(`@break`)
+	content = breakRegex.ReplaceAllString(content, "")
+
+	// Compile echoes and other directives within the switch block
+	content = c.compileEchos(content)
 
 	return content
 }

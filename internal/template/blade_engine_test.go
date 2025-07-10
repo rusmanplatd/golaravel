@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -1171,5 +1173,357 @@ func TestDebugCanDirectiveIssue(t *testing.T) {
 		}
 	} else {
 		t.Logf("Render result: %s", result)
+	}
+}
+
+func TestDebugCompiledOutput(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Template similar to the failing one but smaller
+	template := `<div class="dashboard">
+    @auth('admin')
+        <div class="admin-panel">
+            <h2>Admin Panel</h2>
+            @can('manage-users')
+                <a href="/admin/users">Manage Users</a>
+            @endcan
+        </div>
+    @endauth
+</div>`
+
+	err := engine.AddTemplate("debug-compiled", template)
+	require.NoError(t, err)
+
+	// Get the compiled template to see what was actually generated
+	compiledTemplate, err := engine.getCompiledTemplate("debug-compiled")
+	require.NoError(t, err)
+
+	// Check if we can access the template definition
+	if compiledTemplate != nil && compiledTemplate.Template != nil {
+		// Try to get the template text (this might not work directly)
+		t.Logf("Template name: %s", compiledTemplate.Template.Name())
+
+		// Let's try to render with debug enabled
+		engine.debug = true
+		result, err := engine.Render("debug-compiled", map[string]interface{}{})
+		if err != nil {
+			t.Logf("Render error: %v", err)
+		} else {
+			t.Logf("Render result: %s", result)
+		}
+	}
+}
+
+func TestDebugFailingTemplate(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Use the exact template from the failing test
+	template := `<div class="dashboard">
+    @auth('admin')
+        <div class="admin-panel">
+            <h2>Admin Panel</h2>
+            @can('manage-users')
+                <a href="/admin/users">Manage Users</a>
+            @endcan
+            @cannot('manage-settings')
+                <p>You don't have permission to manage settings.</p>
+            @endcannot
+        </div>
+    @endauth
+    
+    @guest
+        <div class="login-prompt">
+            <p>Please log in to access your dashboard.</p>
+        </div>
+    @endguest
+    
+    @isset(.Projects)
+        <div class="projects">
+            <h3>Your Projects</h3>
+            @forelse(.Projects as $project)
+                <div class="project">
+                    <h4>{{ $project.Name }}</h4>
+                    <p>Status: 
+                        @switch($project.Status)
+                            @case('active')
+                                <span class="badge badge-success">Active</span>
+                                @break
+                            @case('pending')
+                                <span class="badge badge-warning">Pending</span>
+                                @break
+                            @case('inactive')
+                                <span class="badge badge-danger">Inactive</span>
+                                @break
+                            @default
+                                <span class="badge badge-secondary">Unknown</span>
+                        @endswitch
+                    </p>
+                    @if($project.Tasks)
+                        <ul class="tasks">
+                            @foreach($project.Tasks as $task)
+                                <li class="@if($task.Completed) completed @endif">
+                                    {{ $task.Title }}
+                                    @unless($task.Completed)
+                                        <button class="btn-complete">Mark Complete</button>
+                                    @endunless
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            @empty
+                <p>No projects found.</p>
+            @endforelse
+        </div>
+    @endisset
+    
+    @env('production')
+        <div class="production-notice">
+            <p>You are viewing the production environment.</p>
+        </div>
+    @endenv
+    
+    @production
+        <script>
+            // Production analytics
+            gtag('config', 'GA_TRACKING_ID');
+        </script>
+    @endproduction
+</div>`
+
+	err := engine.AddTemplate("failing-dashboard", template)
+	require.NoError(t, err)
+
+	// Try to get the blade template to see the compiled content
+	bladeTemplate := engine.templates["failing-dashboard"]
+	if bladeTemplate != nil {
+		t.Logf("Blade template content length: %d", len(bladeTemplate.Content))
+		t.Logf("Blade template compiled code length: %d", len(bladeTemplate.CompiledCode))
+		if bladeTemplate.CompiledCode != "" {
+			t.Logf("Compiled code:\n%s", bladeTemplate.CompiledCode)
+		}
+	}
+
+	// Test data with projects
+	dataWithProjects := map[string]interface{}{
+		"Projects": []map[string]interface{}{
+			{
+				"Name":   "Project Alpha",
+				"Status": "active",
+				"Tasks": []map[string]interface{}{
+					{"Title": "Task 1", "Completed": true},
+					{"Title": "Task 2", "Completed": false},
+				},
+			},
+		},
+	}
+
+	result, err := engine.Render("failing-dashboard", dataWithProjects)
+	if err != nil {
+		t.Logf("Render error: %v", err)
+	} else {
+		t.Logf("Render successful, result length: %d", len(result))
+	}
+}
+
+func TestDebugManualCompilation(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Start with just the problematic part
+	template := `@can('manage-users')
+<a href="/admin/users">Manage Users</a>
+@endcan`
+
+	// Create a blade template
+	bladeTemplate := &BladeTemplate{
+		Name:         "manual-test",
+		Content:      template,
+		Sections:     make(map[string]string),
+		Dependencies: []string{},
+		Components:   []string{},
+		Includes:     []string{},
+	}
+
+	// Manually compile
+	compiled, err := compiler.compile(bladeTemplate)
+	require.NoError(t, err)
+
+	t.Logf("Original template:\n%s", template)
+	t.Logf("Compiled template:\n%s", compiled)
+
+	// Now try with more context
+	complexTemplate := `@auth('admin')
+@can('manage-users')
+<a href="/admin/users">Manage Users</a>
+@endcan
+@endauth`
+
+	bladeTemplate2 := &BladeTemplate{
+		Name:         "manual-test-2",
+		Content:      complexTemplate,
+		Sections:     make(map[string]string),
+		Dependencies: []string{},
+		Components:   []string{},
+		Includes:     []string{},
+	}
+
+	compiled2, err := compiler.compile(bladeTemplate2)
+	require.NoError(t, err)
+
+	t.Logf("Complex template:\n%s", complexTemplate)
+	t.Logf("Complex compiled:\n%s", compiled2)
+}
+
+func TestDebugIncrementalTemplate(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test 1: Just the auth and can section
+	template1 := `<div class="dashboard">
+    @auth('admin')
+        <div class="admin-panel">
+            <h2>Admin Panel</h2>
+            @can('manage-users')
+                <a href="/admin/users">Manage Users</a>
+            @endcan
+            @cannot('manage-settings')
+                <p>You don't have permission to manage settings.</p>
+            @endcannot
+        </div>
+    @endauth
+</div>`
+
+	err := engine.AddTemplate("test1", template1)
+	require.NoError(t, err)
+
+	_, err = engine.Render("test1", map[string]interface{}{})
+	if err != nil {
+		t.Logf("Test 1 failed: %v", err)
+	} else {
+		t.Logf("Test 1 passed")
+	}
+
+	// Test 2: Add guest section
+	template2 := `<div class="dashboard">
+    @auth('admin')
+        <div class="admin-panel">
+            <h2>Admin Panel</h2>
+            @can('manage-users')
+                <a href="/admin/users">Manage Users</a>
+            @endcan
+            @cannot('manage-settings')
+                <p>You don't have permission to manage settings.</p>
+            @endcannot
+        </div>
+    @endauth
+    
+    @guest
+        <div class="login-prompt">
+            <p>Please log in to access your dashboard.</p>
+        </div>
+    @endguest
+</div>`
+
+	err = engine.AddTemplate("test2", template2)
+	require.NoError(t, err)
+
+	_, err = engine.Render("test2", map[string]interface{}{})
+	if err != nil {
+		t.Logf("Test 2 failed: %v", err)
+	} else {
+		t.Logf("Test 2 passed")
+	}
+
+	// Test 3: Add isset section (this might be where the issue is)
+	template3 := `<div class="dashboard">
+    @auth('admin')
+        <div class="admin-panel">
+            <h2>Admin Panel</h2>
+            @can('manage-users')
+                <a href="/admin/users">Manage Users</a>
+            @endcan
+            @cannot('manage-settings')
+                <p>You don't have permission to manage settings.</p>
+            @endcannot
+        </div>
+    @endauth
+    
+    @guest
+        <div class="login-prompt">
+            <p>Please log in to access your dashboard.</p>
+        </div>
+    @endguest
+    
+    @isset(.Projects)
+        <div class="projects">
+            <h3>Your Projects</h3>
+        </div>
+    @endisset
+</div>`
+
+	err = engine.AddTemplate("test3", template3)
+	require.NoError(t, err)
+
+	_, err = engine.Render("test3", map[string]interface{}{})
+	if err != nil {
+		t.Logf("Test 3 failed: %v", err)
+	} else {
+		t.Logf("Test 3 passed")
+	}
+}
+
+func TestDebugCompiledTemplateContent(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Use the exact failing template
+	template := `<div class="dashboard">
+    @auth('admin')
+        <div class="admin-panel">
+            <h2>Admin Panel</h2>
+            @can('manage-users')
+                <a href="/admin/users">Manage Users</a>
+            @endcan
+            @cannot('manage-settings')
+                <p>You don't have permission to manage settings.</p>
+            @endcannot
+        </div>
+    @endauth
+</div>`
+
+	// Create a blade template
+	bladeTemplate := &BladeTemplate{
+		Name:         "failing-test",
+		Content:      template,
+		Sections:     make(map[string]string),
+		Dependencies: []string{},
+		Components:   []string{},
+		Includes:     []string{},
+	}
+
+	// Manually compile to see the exact output
+	compiled, err := compiler.compile(bladeTemplate)
+	require.NoError(t, err)
+
+	t.Logf("Original template:\n%s", template)
+	t.Logf("Compiled template:\n%s", compiled)
+
+	// Count lines to find line 7
+	lines := strings.Split(compiled, "\n")
+	for i, line := range lines {
+		t.Logf("Line %d: %s", i+1, line)
+	}
+
+	// Try to find any occurrence of "can" in the compiled template
+	canOccurrences := strings.Count(compiled, "can")
+	t.Logf("Number of 'can' occurrences in compiled template: %d", canOccurrences)
+
+	// Find all matches of {{can...}}
+	canRegex := regexp.MustCompile(`\{\{[^}]*can[^}]*\}\}`)
+	canMatches := canRegex.FindAllString(compiled, -1)
+	for i, match := range canMatches {
+		t.Logf("Can match %d: %s", i+1, match)
 	}
 }
