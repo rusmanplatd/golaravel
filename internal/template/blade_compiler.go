@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
 // compile compiles a Blade template to Go template syntax
@@ -20,10 +22,8 @@ func (c *BladeCompiler) compile(template *BladeTemplate) (string, error) {
 	content = c.handleVerbatimBlocks(content)
 	content = c.handleOnceBlocks(content)
 
-	// Step 1: Handle template inheritance
-	if template.Extends != "" {
-		content = c.compileInheritance(template, content)
-	}
+	// Step 1: Handle template inheritance - REMOVED as it should be handled at engine level
+	// Template inheritance is handled by the engine's buildInheritedTemplate method
 
 	// Step 2: Compile Blade directives (this now also handles echoes within directives)
 	content = c.compileDirectives(content)
@@ -323,7 +323,7 @@ func (c *BladeCompiler) compileDirectives(content string) string {
 		"break", "continue",
 		"empty", "endempty",
 
-		// Template inheritance
+		// Template inheritance - IMPORTANT: These should be processed
 		"extends", "section", "endsection", "yield", "parent", "show", "stop", "overwrite",
 		"hasSection", "sectionMissing", "yieldContent",
 
@@ -375,6 +375,11 @@ func (c *BladeCompiler) compileDirectives(content string) string {
 			}
 			content = c.processDirective(content, directiveName, compiler)
 		}
+	}
+
+	// Process custom directives from DirectiveManager
+	if c.engine.directivesMgr != nil {
+		content = c.engine.directivesMgr.CompileDirectives(content)
 	}
 
 	return content
@@ -445,8 +450,8 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 // processDirective processes a specific directive in the content
 func (c *BladeCompiler) processDirective(content, directiveName string, compiler DirectiveCompiler) string {
 	// Pattern to match @directiveName or @directiveName(args)
-	// Better regex that handles balanced parentheses correctly
-	pattern := fmt.Sprintf(`@%s(?:\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\))?`, directiveName)
+	// Improved regex that handles balanced parentheses and various argument formats
+	pattern := fmt.Sprintf(`@%s(?:\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\))?`, regexp.QuoteMeta(directiveName))
 	re := regexp.MustCompile(pattern)
 
 	return re.ReplaceAllStringFunc(content, func(match string) string {
@@ -459,7 +464,18 @@ func (c *BladeCompiler) processDirective(content, directiveName string, compiler
 		}
 
 		// Call the compiler
-		return compiler(args, "")
+		compiled := compiler(args, "")
+
+		// Debug logging for troubleshooting
+		if c.engine.debug && c.engine.logger != nil {
+			c.engine.logger.Debug("Compiled directive",
+				logger.String("directive", directiveName),
+				logger.String("args", args),
+				logger.String("original", match),
+				logger.String("compiled", compiled))
+		}
+
+		return compiled
 	})
 }
 
@@ -586,8 +602,36 @@ func (c *BladeCompiler) compileEndForeach(args string, content string) string {
 
 func (c *BladeCompiler) compileFor(args string, content string) string {
 	// Convert PHP for loop to Go template range
-	// This is a simplified implementation
-	return "{{/* @for not directly supported, use @foreach instead */}}"
+	// Parse: $i = 0; $i < 10; $i++
+	if args == "" {
+		return "{{range seq 0 10}}"
+	}
+
+	// Try to parse PHP for loop syntax
+	parts := strings.Split(args, ";")
+	if len(parts) == 3 {
+		// Extract start, condition, and increment
+		start := strings.TrimSpace(parts[0])
+		condition := strings.TrimSpace(parts[1])
+		_ = strings.TrimSpace(parts[2]) // increment - not used in Go template conversion
+
+		// Simple parsing for common patterns like $i = 0; $i < 10; $i++
+		if strings.Contains(start, "=") && strings.Contains(condition, "<") {
+			startParts := strings.Split(start, "=")
+			if len(startParts) == 2 {
+				startValue := strings.TrimSpace(startParts[1])
+
+				conditionParts := strings.Split(condition, "<")
+				if len(conditionParts) == 2 {
+					endValue := strings.TrimSpace(conditionParts[1])
+					return fmt.Sprintf("{{range seq %s %s}}", startValue, endValue)
+				}
+			}
+		}
+	}
+
+	// Fallback to simple range
+	return "{{range seq 0 10}}"
 }
 
 func (c *BladeCompiler) compileEndFor(args string, content string) string {
@@ -595,9 +639,14 @@ func (c *BladeCompiler) compileEndFor(args string, content string) string {
 }
 
 func (c *BladeCompiler) compileWhile(args string, content string) string {
-	// Go templates don't have while loops, convert to range with condition
+	// Go templates don't have while loops, convert to conditional range
+	if args == "" {
+		return "{{if .}}"
+	}
+
 	condition := c.convertPHPConditionToGo(args)
-	return fmt.Sprintf("{{/* @while %s - use @foreach with condition instead */}}", condition)
+	// Use a conditional approach since Go templates don't have while loops
+	return fmt.Sprintf("{{if %s}}{{/* while loop - check condition in template */}}", condition)
 }
 
 func (c *BladeCompiler) compileEndWhile(args string, content string) string {
@@ -666,12 +715,36 @@ func (c *BladeCompiler) compileContinue(args string, content string) string {
 // Template inheritance compilers
 
 func (c *BladeCompiler) compileExtends(args string, content string) string {
-	// @extends is handled during template loading
-	return ""
+	// @extends is handled during template loading and inheritance building
+	// Return a placeholder that can be processed by the engine
+	if args == "" {
+		return "{{/* LAYOUT_PLACEHOLDER */}}"
+	}
+	layoutName := strings.Trim(args, `"' `)
+	return fmt.Sprintf("{{/* LAYOUT_%s */}}", layoutName)
 }
 
 func (c *BladeCompiler) compileSection(args string, content string) string {
-	sectionName := strings.Trim(args, `"'`)
+	// Parse section arguments - can be @section('name') or @section('name', 'content')
+	if args == "" {
+		return ""
+	}
+
+	// Handle both quoted and unquoted section names
+	sectionName := strings.Trim(args, `"' `)
+
+	// Check if it's an inline section: @section('name', 'content')
+	if strings.Contains(args, ",") {
+		parts := strings.SplitN(args, ",", 2)
+		if len(parts) == 2 {
+			sectionName = strings.Trim(parts[0], `"' `)
+			sectionContent := strings.Trim(parts[1], `"' `)
+			// For inline sections, return the content directly
+			return fmt.Sprintf(`{{define "%s"}}%s{{end}}`, sectionName, sectionContent)
+		}
+	}
+
+	// For block sections, return the opening define
 	return fmt.Sprintf(`{{define "%s"}}`, sectionName)
 }
 
@@ -883,11 +956,11 @@ func (c *BladeCompiler) compileStack(args string, content string) string {
 
 func (c *BladeCompiler) compilePush(args string, content string) string {
 	stackName := strings.Trim(args, `"'`)
-	return fmt.Sprintf("{{push %s}}", stackName)
+	return fmt.Sprintf("{{/* PUSH_%s */}}", stackName)
 }
 
 func (c *BladeCompiler) compileEndPush(args string, content string) string {
-	return "{{endpush}}"
+	return "{{/* ENDPUSH */}}"
 }
 
 func (c *BladeCompiler) compilePrepend(args string, content string) string {
@@ -1019,13 +1092,13 @@ func (c *BladeCompiler) compileComponents(content string) string {
 			templateName = templateName + ".blade"
 		}
 
-		// Parse attributes
-		attrMap := c.parseComponentAttributes(attributes)
+		// Parse attributes preserving order
+		keys, attrMap := c.parseComponentAttributesOrdered(attributes)
 
-		// Build component data
+		// Build component data with preserved order
 		var dataParams []string
-		for key, value := range attrMap {
-			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, value))
+		for _, key := range keys {
+			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, attrMap[key]))
 		}
 
 		if slot != "" {
@@ -1061,13 +1134,13 @@ func (c *BladeCompiler) compileComponents(content string) string {
 			templateName = templateName + ".blade"
 		}
 
-		// Parse attributes
-		attrMap := c.parseComponentAttributes(attributes)
+		// Parse attributes preserving order
+		keys, attrMap := c.parseComponentAttributesOrdered(attributes)
 
-		// Build component data
+		// Build component data with preserved order
 		var dataParams []string
-		for key, value := range attrMap {
-			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, value))
+		for _, key := range keys {
+			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, attrMap[key]))
 		}
 
 		if len(dataParams) > 0 {
@@ -1097,7 +1170,7 @@ func (c *BladeCompiler) parseComponentAttributes(attributes string) map[string]s
 			if strings.HasPrefix(value, "$") {
 				value = c.convertPHPVariableToGo(value)
 			} else {
-				// Quote string literals
+				// Quote string literals properly
 				value = fmt.Sprintf(`"%s"`, value)
 			}
 			attrMap[key] = value
@@ -1119,7 +1192,97 @@ func (c *BladeCompiler) parseComponentAttributes(attributes string) map[string]s
 		}
 	}
 
+	// Handle simple attributes without values (e.g., disabled, readonly)
+	simpleAttrRegex := regexp.MustCompile(`\b([a-zA-Z0-9\-]+)(?:\s|$|>)`)
+	simpleMatches := simpleAttrRegex.FindAllStringSubmatch(attributes, -1)
+
+	for _, match := range simpleMatches {
+		if len(match) >= 2 {
+			key := match[1]
+			// Skip if already processed as key=value
+			if _, exists := attrMap[key]; !exists {
+				// Check if it's not a reserved word or already processed
+				if key != "x" && !strings.Contains(attributes, key+"=") {
+					attrMap[key] = "true"
+				}
+			}
+		}
+	}
+
 	return attrMap
+}
+
+// parseComponentAttributesOrdered parses component attributes preserving order
+func (c *BladeCompiler) parseComponentAttributesOrdered(attributes string) ([]string, map[string]string) {
+	attrMap := make(map[string]string)
+	var keys []string
+
+	// Handle :attribute="$variable" syntax (Vue-style binding) FIRST to avoid conflicts
+	bindingRegex := regexp.MustCompile(`:([a-zA-Z0-9\-]+)=["']([^"']*)["']`)
+	bindingMatches := bindingRegex.FindAllStringSubmatch(attributes, -1)
+
+	for _, match := range bindingMatches {
+		if len(match) >= 3 {
+			key := match[1]
+			value := match[2]
+
+			// Convert PHP variables to Go template variables
+			value = c.convertPHPVariableToGo(value)
+			attrMap[key] = value
+			keys = append(keys, key)
+		}
+	}
+
+	// Simple attribute parsing for quoted values (exclude Vue-style bindings)
+	attrRegex := regexp.MustCompile(`(?::)?\b([a-zA-Z0-9\-]+)=["']([^"']*)["']`)
+	matches := attrRegex.FindAllStringSubmatch(attributes, -1)
+
+	for _, match := range matches {
+		if len(match) >= 3 {
+			key := match[1]
+			value := match[2]
+
+			// Skip if this is a Vue-style binding (already processed)
+			if strings.HasPrefix(match[0], ":") {
+				continue
+			}
+
+			// Skip if already processed
+			if _, exists := attrMap[key]; exists {
+				continue
+			}
+
+			// Convert PHP variables to Go template variables
+			if strings.HasPrefix(value, "$") {
+				value = c.convertPHPVariableToGo(value)
+			} else {
+				// Quote string literals properly
+				value = fmt.Sprintf(`"%s"`, value)
+			}
+			attrMap[key] = value
+			keys = append(keys, key)
+		}
+	}
+
+	// Handle simple attributes without values (e.g., disabled, readonly)
+	simpleAttrRegex := regexp.MustCompile(`\b([a-zA-Z0-9\-]+)(?:\s|$|>)`)
+	simpleMatches := simpleAttrRegex.FindAllStringSubmatch(attributes, -1)
+
+	for _, match := range simpleMatches {
+		if len(match) >= 2 {
+			key := match[1]
+			// Skip if already processed as key=value
+			if _, exists := attrMap[key]; !exists {
+				// Check if it's not a reserved word or already processed
+				if key != "x" && !strings.Contains(attributes, key+"=") && !strings.Contains(attributes, ":"+key+"=") {
+					attrMap[key] = "true"
+					keys = append(keys, key)
+				}
+			}
+		}
+	}
+
+	return keys, attrMap
 }
 
 // compileEchos compiles Blade echo statements

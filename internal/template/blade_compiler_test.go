@@ -546,6 +546,7 @@ func TestBladeCompiler_CompileAuthorization(t *testing.T) {
 func TestBladeCompiler_CompileCustomDirectives(t *testing.T) {
 	engine, _ := createTestEngine(t)
 	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives() // Add this line to initialize directives
 
 	tests := []struct {
 		name     string
@@ -592,6 +593,7 @@ func TestBladeCompiler_CompileCustomDirectives(t *testing.T) {
 func TestBladeCompiler_CompileComplexTemplate(t *testing.T) {
 	engine, _ := createTestEngine(t)
 	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives() // Add this line to initialize directives
 
 	template := `
 @extends('layouts.app')

@@ -104,11 +104,23 @@ func (m *DirectiveManager) processDirective(content, name string, handler Direct
 		var args string
 		if argMatches := argRe.FindStringSubmatch(match); len(argMatches) > 1 {
 			args = strings.TrimSpace(argMatches[1])
+			// Strip quotes from arguments for custom directives
+			args = stripQuotes(args)
 		}
 
 		// Call the handler
 		return handler(args)
 	})
+}
+
+// stripQuotes removes surrounding quotes from a string
+func stripQuotes(s string) string {
+	if len(s) >= 2 {
+		if (s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'') {
+			return s[1 : len(s)-1]
+		}
+	}
+	return s
 }
 
 // registerBuiltinDirectives registers built-in custom directives

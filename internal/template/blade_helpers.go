@@ -191,6 +191,28 @@ func (e *BladeEngine) addBladeHelpers() {
 		}
 	}
 
+	// Sequence helper for @for loops
+	e.functions["seq"] = func(start, end interface{}) []int {
+		startInt, err1 := convertToInt(start)
+		endInt, err2 := convertToInt(end)
+
+		if err1 != nil || err2 != nil {
+			return []int{}
+		}
+
+		var result []int
+		if startInt <= endInt {
+			for i := startInt; i < endInt; i++ {
+				result = append(result, i)
+			}
+		} else {
+			for i := startInt; i > endInt; i-- {
+				result = append(result, i)
+			}
+		}
+		return result
+	}
+
 	// Authorization helpers (placeholders)
 	e.functions["can"] = func(permission string, resource ...interface{}) bool {
 		// This should be integrated with authorization system
@@ -842,6 +864,26 @@ func (o *OptionalValue) Get(defaultValue ...interface{}) interface{} {
 }
 
 // isTruthy checks if a value is truthy
+// convertToInt converts various types to int
+func convertToInt(value interface{}) (int, error) {
+	switch v := value.(type) {
+	case int:
+		return v, nil
+	case int64:
+		return int(v), nil
+	case int32:
+		return int(v), nil
+	case float64:
+		return int(v), nil
+	case float32:
+		return int(v), nil
+	case string:
+		return strconv.Atoi(v)
+	default:
+		return 0, fmt.Errorf("cannot convert %T to int", value)
+	}
+}
+
 func isTruthy(value interface{}) bool {
 	if value == nil {
 		return false
