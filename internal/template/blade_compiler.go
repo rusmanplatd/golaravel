@@ -185,7 +185,7 @@ func (c *BladeCompiler) registerDirectives() {
 		"endwhile":   c.compileEndWhile,
 		"forelse":    c.compileForelse,
 		"endforelse": c.compileEndForelse,
-		"empty":      c.compileEmpty,
+		"empty":      c.compileEmptyCondition, // Use standalone empty condition, not forelse empty
 
 		// Loop controls
 		"break":    c.compileBreak,
@@ -394,6 +394,10 @@ func (c *BladeCompiler) isBlockDirective(directiveName string) bool {
 		"endforeach": true,
 		"forelse":    true,
 		"endforelse": true,
+		"for":        true,
+		"endfor":     true,
+		"while":      true,
+		"endwhile":   true,
 		"switch":     true,
 		"case":       true,
 		"default":    true,
@@ -452,6 +456,9 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 		// Compile the forelse directive to set up loop variables
 		startTag := c.compileForelse(args, "")
 
+		// Handle @empty directive within forelse as {{else}}
+		blockContent = strings.ReplaceAll(blockContent, "@empty", "{{else}}")
+
 		// Now compile echoes, conditional attributes, and other directives within the block content with loop variable context
 		blockContent = c.compileConditionalAttributes(blockContent)
 		blockContent = c.compileEchos(blockContent)
@@ -467,6 +474,91 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 
 		// Compile the end directive and clear loop variables
 		endTag := c.compileEndForelse("", "")
+
+		return startTag + blockContent + endTag
+	})
+
+	// Handle @for...@endfor blocks
+	forRegex := regexp.MustCompile(`(?s)@for\s*\(([^)]+)\)(.*?)@endfor`)
+	content = forRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := forRegex.FindStringSubmatch(match)
+		if len(matches) != 3 {
+			return match
+		}
+
+		args := strings.TrimSpace(matches[1])
+		blockContent := matches[2]
+
+		// Parse the for loop arguments to set up loop variables manually
+		parts := strings.Split(args, ";")
+		if len(parts) == 3 {
+			start := strings.TrimSpace(parts[0])
+			if strings.Contains(start, "=") {
+				startParts := strings.Split(start, "=")
+				if len(startParts) == 2 {
+					loopVar := strings.TrimSpace(startParts[0])
+					varName := strings.TrimPrefix(loopVar, "$")
+
+					// Set up loop variables for the block content processing
+					newVariables := map[string]string{
+						loopVar: "$" + varName,
+					}
+					c.pushLoopVariables(newVariables)
+				}
+			}
+		}
+
+		// Compile the for directive to get the start tag
+		startTag := c.compileFor(args, "")
+
+		// Now compile echoes, conditional attributes, and other directives within the block content with loop variable context
+		blockContent = c.compileConditionalAttributes(blockContent)
+		blockContent = c.compileEchos(blockContent)
+		blockContent = c.compileSwitchStatementsInBlock(blockContent)
+
+		// Process other directives that might use loop variables (if, unless, etc.)
+		blockContent = c.processDirective(blockContent, "if", c.compileIf)
+		blockContent = c.processDirective(blockContent, "unless", c.compileUnless)
+		blockContent = c.processDirective(blockContent, "isset", c.compileIsset)
+
+		// Recursively process nested block directives within this block
+		blockContent = c.compileBlockDirectives(blockContent)
+
+		// Compile the end directive and clear loop variables
+		endTag := c.compileEndFor("", "")
+
+		return startTag + blockContent + endTag
+	})
+
+	// Handle @while...@endwhile blocks
+	whileRegex := regexp.MustCompile(`(?s)@while\s*\(([^)]+)\)(.*?)@endwhile`)
+	content = whileRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := whileRegex.FindStringSubmatch(match)
+		if len(matches) != 3 {
+			return match
+		}
+
+		args := strings.TrimSpace(matches[1])
+		blockContent := matches[2]
+
+		// Compile the while directive - simplified to conditional block
+		startTag := c.compileWhile(args, "")
+
+		// Now compile echoes, conditional attributes, and other directives within the block content
+		blockContent = c.compileConditionalAttributes(blockContent)
+		blockContent = c.compileEchos(blockContent)
+		blockContent = c.compileSwitchStatementsInBlock(blockContent)
+
+		// Process other directives
+		blockContent = c.processDirective(blockContent, "if", c.compileIf)
+		blockContent = c.processDirective(blockContent, "unless", c.compileUnless)
+		blockContent = c.processDirective(blockContent, "isset", c.compileIsset)
+
+		// Recursively process nested block directives within this block
+		blockContent = c.compileBlockDirectives(blockContent)
+
+		// Compile the end directive
+		endTag := c.compileEndWhile("", "")
 
 		return startTag + blockContent + endTag
 	})
@@ -761,12 +853,19 @@ func (c *BladeCompiler) compileFor(args string, content string) string {
 		if strings.Contains(start, "=") && strings.Contains(condition, "<") {
 			startParts := strings.Split(start, "=")
 			if len(startParts) == 2 {
+				// Extract loop variable name
+				loopVar := strings.TrimSpace(startParts[0])
 				startValue := strings.TrimSpace(startParts[1])
 
 				conditionParts := strings.Split(condition, "<")
 				if len(conditionParts) == 2 {
 					endValue := strings.TrimSpace(conditionParts[1])
-					return fmt.Sprintf("{{range seq %s %s}}", startValue, endValue)
+					endValue = c.convertPHPVariableToGo(endValue)
+
+					// Loop variables are now set up in compileBlockDirectives
+					varName := strings.TrimPrefix(loopVar, "$")
+
+					return fmt.Sprintf("{{range $%s := seq %s %s}}", varName, startValue, endValue)
 				}
 			}
 		}
@@ -777,6 +876,7 @@ func (c *BladeCompiler) compileFor(args string, content string) string {
 }
 
 func (c *BladeCompiler) compileEndFor(args string, content string) string {
+	// Loop variables are now managed in compileBlockDirectives
 	return "{{end}}"
 }
 
@@ -1713,15 +1813,15 @@ func (c *BladeCompiler) convertPHPVariableToGo(phpVar string) string {
 
 // convertPHPVariableAccess converts PHP variable access to Go template access
 func (c *BladeCompiler) convertPHPVariableAccess(phpVar string) string {
-	// Remove $ prefix
-	varName := strings.TrimPrefix(phpVar, "$")
-
-	// Handle loop variables
+	// Handle loop variables first (before removing $ prefix)
 	if c.loopVariables != nil {
-		if goVar, exists := c.loopVariables[varName]; exists {
+		if goVar, exists := c.loopVariables[phpVar]; exists {
 			return goVar
 		}
 	}
+
+	// Remove $ prefix
+	varName := strings.TrimPrefix(phpVar, "$")
 
 	// Convert to PascalCase for Go template access
 	return "." + ToPascalCase(varName)
@@ -1756,6 +1856,25 @@ func (c *BladeCompiler) convertPHPConditionToGo(condition string) string {
 	condition = strings.ReplaceAll(condition, "&&", " and ")
 	condition = strings.ReplaceAll(condition, "||", " or ")
 	condition = strings.ReplaceAll(condition, "!", "not ")
+
+	// Handle comparison operators
+	condition = strings.ReplaceAll(condition, "==", " eq ")
+	condition = strings.ReplaceAll(condition, "!=", " ne ")
+	condition = strings.ReplaceAll(condition, "<=", " le ")
+	condition = strings.ReplaceAll(condition, ">=", " ge ")
+	condition = strings.ReplaceAll(condition, "<", " lt ")
+	condition = strings.ReplaceAll(condition, ">", " gt ")
+
+	// Handle modulo operator - do this before comparison operators
+	condition = regexp.MustCompile(`(\S+)\s*%\s*(\S+)`).ReplaceAllStringFunc(condition, func(match string) string {
+		parts := regexp.MustCompile(`(\S+)\s*%\s*(\S+)`).FindStringSubmatch(match)
+		if len(parts) == 3 {
+			left := c.convertPHPVariableToGo(parts[1])
+			right := c.convertPHPVariableToGo(parts[2])
+			return fmt.Sprintf("mod %s %s", left, right)
+		}
+		return match
+	})
 
 	// Convert PHP variables
 	varRegex := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)`)
@@ -1820,9 +1939,9 @@ func (c *BladeCompiler) cleanupWhitespace(content string) string {
 	// Remove extra newlines
 	content = regexp.MustCompile(`\n\s*\n`).ReplaceAllString(content, "\n")
 
-	// Clean up spaces around template tags
-	content = regexp.MustCompile(`\s*\{\{\s*`).ReplaceAllString(content, "{{")
-	content = regexp.MustCompile(`\s*\}\}\s*`).ReplaceAllString(content, "}}")
+	// Only clean up spaces INSIDE template tags, not around them
+	content = regexp.MustCompile(`\{\{\s+`).ReplaceAllString(content, "{{")
+	content = regexp.MustCompile(`\s+\}\}`).ReplaceAllString(content, "}}")
 
 	return content
 }

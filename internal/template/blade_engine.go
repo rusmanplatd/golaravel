@@ -984,6 +984,12 @@ func (e *BladeEngine) addDefaultFunctions() {
 		}
 		return a / b
 	}
+	e.functions["mod"] = func(a, b int) int {
+		if b == 0 {
+			return 0
+		}
+		return a % b
+	}
 
 	// Comparison functions
 	e.functions["eq"] = func(a, b interface{}) bool { return a == b }

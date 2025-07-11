@@ -1,10 +1,12 @@
 package template
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBladeCompiler_CompileDirectives(t *testing.T) {
@@ -661,6 +663,170 @@ func TestBladeCompiler_CompileComplexTemplate(t *testing.T) {
 	// Check that Go template syntax is present
 	assert.Contains(t, result, "{{")
 	assert.Contains(t, result, "}}")
+}
+
+func TestBladeCompiler_DebugIssetEmpty(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Test the exact template from the failing test
+	template := `@isset(.Value)Value is set: {{ .Value }}@endisset @empty(.EmptyValue)Empty value@endempty`
+
+	fmt.Printf("Original template: %s\n", template)
+
+	compiled, err := compiler.compile(&BladeTemplate{
+		Name:    "test",
+		Content: template,
+	})
+
+	fmt.Printf("Compiled template: %s\n", compiled)
+	fmt.Printf("Compilation error: %v\n", err)
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, compiled)
+
+	// Test full rendering
+	err = engine.AddTemplate("test-isset-empty", template)
+	require.NoError(t, err)
+
+	data := map[string]interface{}{
+		"Value":      "test",
+		"EmptyValue": "",
+	}
+
+	result, err := engine.Render("test-isset-empty", data)
+	fmt.Printf("Render result: '%s'\n", result)
+	fmt.Printf("Render error: %v\n", err)
+
+	require.NoError(t, err)
+}
+
+func TestBladeCompiler_DebugForLoop(t *testing.T) {
+	engine, _ := createTestEngine(t)
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	// Test the exact template from the failing test
+	template := `@for($i = 0; $i < .Count; $i++)
+				@if($i % 2 == 0)
+					Even: {{ $i }}
+				@else
+					Odd: {{ $i }}
+				@endif
+			@endfor`
+
+	fmt.Printf("Original template: %s\n", template)
+
+	compiled, err := compiler.compile(&BladeTemplate{
+		Name:    "test",
+		Content: template,
+	})
+
+	fmt.Printf("Compiled template: %s\n", compiled)
+	fmt.Printf("Compilation error: %v\n", err)
+
+	// Also test just the echo compilation with loop variables
+	compiler2 := &BladeCompiler{engine: engine}
+	compiler2.registerDirectives()
+	compiler2.loopVariables = map[string]string{
+		"$i": "$i",
+	}
+
+	echo := "{{ $i }}"
+	compiledEcho := compiler2.compileEchos(echo)
+	fmt.Printf("Echo '%s' compiled to: '%s'\n", echo, compiledEcho)
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, compiled)
+}
+
+func TestBladeCompiler_SimpleForLoop(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test simple for loop
+	template := `@for($i = 0; $i < 3; $i++)
+		{{ $i }}
+	@endfor`
+
+	fmt.Printf("Original template: %s\n", template)
+
+	// Manually compile to see the result
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	compiled, err := compiler.compile(&BladeTemplate{
+		Name:    "test",
+		Content: template,
+	})
+
+	fmt.Printf("Compiled template: %s\n", compiled)
+
+	// Test variable conversion directly
+	compiler2 := &BladeCompiler{engine: engine}
+	compiler2.registerDirectives()
+
+	// Simulate the loop variables that should be set
+	compiler2.loopVariables = map[string]string{
+		"$i": "$i",
+	}
+
+	fmt.Printf("Loop variables: %+v\n", compiler2.loopVariables)
+
+	// Test conversion
+	converted := compiler2.convertPHPVariableToGo("$i")
+	fmt.Printf("$i converts to: '%s'\n", converted)
+
+	err = engine.AddTemplate("simple-for", template)
+	require.NoError(t, err)
+
+	data := map[string]interface{}{}
+
+	result, err := engine.Render("simple-for", data)
+	fmt.Printf("Simple for result: '%s'\n", result)
+	fmt.Printf("Simple for error: %v\n", err)
+
+	require.NoError(t, err)
+}
+
+func TestBladeCompiler_ComplexForLoop(t *testing.T) {
+	engine, _ := createTestEngine(t)
+
+	// Test complex for loop with nested if
+	template := `@for($i = 0; $i < .Count; $i++)
+				@if($i % 2 == 0)
+					Even: {{ $i }}
+				@else
+					Odd: {{ $i }}
+				@endif
+			@endfor`
+
+	fmt.Printf("Original template: %s\n", template)
+
+	// Manually compile to see the result
+	compiler := &BladeCompiler{engine: engine}
+	compiler.registerDirectives()
+
+	compiled, err := compiler.compile(&BladeTemplate{
+		Name:    "test",
+		Content: template,
+	})
+
+	fmt.Printf("Compiled template: %s\n", compiled)
+	fmt.Printf("Compilation error: %v\n", err)
+
+	err = engine.AddTemplate("complex-for", template)
+	require.NoError(t, err)
+
+	data := map[string]interface{}{
+		"Count": 5,
+	}
+
+	result, err := engine.Render("complex-for", data)
+	fmt.Printf("Complex for result: '%s'\n", result)
+	fmt.Printf("Complex for error: %v\n", err)
+
+	require.NoError(t, err)
 }
 
 // Benchmark tests for compiler performance
