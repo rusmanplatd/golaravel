@@ -22,7 +22,7 @@ import (
 type BladeEngine struct {
 	mu             sync.RWMutex
 	templates      map[string]*BladeTemplate
-	compiledCache  map[string]*CompiledTemplate
+	templateCache  *TemplateCache
 	viewsPath      string
 	cachePath      string
 	functions      template.FuncMap
@@ -34,15 +34,12 @@ type BladeEngine struct {
 	componentPaths []string
 	directivesMgr  *DirectiveManager
 	stackMgr       *StackManager
-	// New fields for improvements
-	errorHandler  ErrorHandler
-	metrics       *BladeMetrics
-	templateCache *TemplateCache
-	compilerOpts  *CompilerOptions
-	// Hot reload functionality
-	hotReload     bool
-	watchedFiles  map[string]time.Time
-	reloadChannel chan string
+	errorHandler   ErrorHandler
+	metrics        *BladeMetrics
+	compilerOpts   *CompilerOptions
+	hotReload      bool
+	watchedFiles   map[string]time.Time
+	reloadChannel  chan string
 }
 
 // BladeTemplate represents a Blade template
@@ -190,7 +187,7 @@ const (
 func NewBladeEngine(viewsPath string, logger logger.Logger, debug bool) *BladeEngine {
 	engine := &BladeEngine{
 		templates:      make(map[string]*BladeTemplate),
-		compiledCache:  make(map[string]*CompiledTemplate),
+		templateCache:  NewTemplateCache(1000), // 1000 templates max
 		viewsPath:      viewsPath,
 		cachePath:      filepath.Join(viewsPath, "../cache/views"),
 		functions:      make(template.FuncMap),
@@ -203,10 +200,9 @@ func NewBladeEngine(viewsPath string, logger logger.Logger, debug bool) *BladeEn
 		directivesMgr:  NewDirectiveManager(),
 		stackMgr:       NewStackManager(),
 		// Initialize new fields
-		errorHandler:  NewDefaultErrorHandler(),
-		metrics:       NewBladeMetrics(),
-		templateCache: NewTemplateCache(1000), // 1000 templates max
-		compilerOpts:  NewDefaultCompilerOptions(),
+		errorHandler: NewDefaultErrorHandler(),
+		metrics:      NewBladeMetrics(),
+		compilerOpts: NewDefaultCompilerOptions(),
 		// Hot reload initialization
 		hotReload:     debug, // Enable hot reload in debug mode
 		watchedFiles:  make(map[string]time.Time),
@@ -542,17 +538,7 @@ func (e *BladeEngine) getCompiledTemplate(name string) (*CompiledTemplate, error
 			e.templateCache.Delete(name)
 		}
 
-		// Fallback to old cache for compatibility
-		if compiled, exists := e.compiledCache[name]; exists {
-			// Check if cache is still valid
-			if compiled.Hash == bladeTemplate.Hash {
-				e.recordCacheHit()
-				return compiled, nil
-			}
-			e.recordCacheMiss()
-		} else {
-			e.recordCacheMiss()
-		}
+		e.recordCacheMiss()
 	}
 
 	// Build inherited template content if template extends another
@@ -642,7 +628,6 @@ func (e *BladeEngine) getCompiledTemplate(name string) (*CompiledTemplate, error
 
 	// Cache if enabled
 	if e.cacheEnabled {
-		e.compiledCache[name] = compiled
 		e.templateCache.Set(name, compiled)
 	}
 
@@ -671,7 +656,7 @@ func (e *BladeEngine) AddTemplate(name, content string) error {
 	e.templates[name] = bladeTemplate
 
 	// Clear cache for this template
-	delete(e.compiledCache, name)
+	e.templateCache.Delete(name)
 
 	if e.debug && e.logger != nil {
 		e.logger.Debug("Blade template added",
@@ -694,7 +679,7 @@ func (e *BladeEngine) LoadTemplates(dir string) error {
 
 	// Clear existing templates
 	e.templates = make(map[string]*BladeTemplate)
-	e.compiledCache = make(map[string]*CompiledTemplate)
+	e.templateCache.Clear()
 
 	// Walk through directory and load templates
 	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
@@ -863,7 +848,7 @@ func (e *BladeEngine) AddFunction(name string, fn interface{}) {
 	e.functions[name] = fn
 
 	// Clear compiled cache since functions changed
-	e.compiledCache = make(map[string]*CompiledTemplate)
+	e.templateCache.Clear()
 }
 
 // ClearCache clears the template cache
@@ -872,7 +857,7 @@ func (e *BladeEngine) ClearCache() {
 	defer e.mu.Unlock()
 
 	// Clear compiled cache
-	e.compiledCache = make(map[string]*CompiledTemplate)
+	e.templateCache.Clear()
 
 	// Remove cache files if cache directory exists
 	if e.cacheEnabled && e.cachePath != "" {
@@ -1029,6 +1014,17 @@ func (e *BladeEngine) addDefaultFunctions() {
 			return "", err
 		}
 		return template.HTML(buf.String()), nil
+	}
+
+	// Component helper for attribute passing
+	e.functions["componentDict"] = func(args ...interface{}) map[string]interface{} {
+		result := make(map[string]interface{})
+		for i := 0; i < len(args)-1; i += 2 {
+			if key, ok := args[i].(string); ok && i+1 < len(args) {
+				result[key] = args[i+1]
+			}
+		}
+		return result
 	}
 
 	// HTML helper
@@ -1310,58 +1306,82 @@ func (e *BladeEngine) mergeTemplateChain(chain []*BladeTemplate) string {
 	// Start with the root parent template
 	result := chain[0].Content
 
-	// Collect all sections from child templates with @parent support
-	allSections := make(map[string]string)
-	parentSections := make(map[string]string)
+	// Build section hierarchy from parent to child
+	sectionHierarchy := make(map[string][]string) // section name -> list of content from parent to child
 
-	// First, collect parent sections
-	for i := 0; i < len(chain)-1; i++ {
-		template := chain[i]
+	// First, extract default content from @yield directives in the base template
+	yieldDefaults := e.extractYieldDefaults(chain[0].Content)
+
+	// Collect sections from all templates in order (parent to child)
+	for _, template := range chain {
 		for sectionName, sectionContent := range template.Sections {
-			if parentSections[sectionName] == "" {
-				parentSections[sectionName] = sectionContent
-			}
-		}
-	}
-
-	// Process templates from parent to child
-	for i := 1; i < len(chain); i++ {
-		template := chain[i]
-
-		// Add this template's sections to the collection
-		for sectionName, sectionContent := range template.Sections {
-			// Handle @parent directive in section content
-			if strings.Contains(sectionContent, "@parent") {
-				parentContent := parentSections[sectionName]
-				if parentContent == "" {
-					// If no parent content, use default from @yield
-					parentContent = ""
+			if sectionHierarchy[sectionName] == nil {
+				sectionHierarchy[sectionName] = []string{}
+				// Add default content from @yield if it exists
+				if defaultContent, exists := yieldDefaults[sectionName]; exists {
+					sectionHierarchy[sectionName] = append(sectionHierarchy[sectionName], defaultContent)
 				}
-				sectionContent = strings.ReplaceAll(sectionContent, "@parent", parentContent)
 			}
-			allSections[sectionName] = sectionContent
-			// Update parent sections for next iteration
-			parentSections[sectionName] = sectionContent
+			sectionHierarchy[sectionName] = append(sectionHierarchy[sectionName], sectionContent)
 		}
 	}
 
-	// Replace @yield directives with section content
-	for sectionName, sectionContent := range allSections {
-		yieldPattern := fmt.Sprintf(`@yield\s*\(\s*['"]%s['"]\s*(?:,\s*['"][^'"]*['"])?\s*\)`, regexp.QuoteMeta(sectionName))
-		yieldRegex := regexp.MustCompile(yieldPattern)
-		result = yieldRegex.ReplaceAllString(result, sectionContent)
+	// Process sections and handle @parent directives
+	finalSections := make(map[string]string)
+	for sectionName, contentList := range sectionHierarchy {
+		finalSections[sectionName] = e.processSectionHierarchy(contentList)
 	}
 
-	// Handle @yield with default content
+	// Replace @yield directives with final section content
+	result = e.replaceYieldDirectives(result, finalSections)
+
+	// Handle stack content (@push/@prepend)
+	result = e.processStackContent(result, chain)
+
+	return result
+}
+
+// processSectionHierarchy processes a section hierarchy and handles @parent directives
+func (e *BladeEngine) processSectionHierarchy(contentList []string) string {
+	if len(contentList) == 0 {
+		return ""
+	}
+
+	// Start with the last (child) content
+	result := contentList[len(contentList)-1]
+
+	// Work backwards through the hierarchy to resolve @parent directives
+	for i := len(contentList) - 2; i >= 0; i-- {
+		parentContent := contentList[i]
+
+		// Replace @parent with the actual parent content
+		if strings.Contains(result, "@parent") {
+			// If this is the first replacement and no parent content exists,
+			// we need to preserve any default content from @yield
+			if parentContent == "" && i == 0 {
+				// This means we're at the root and should preserve default content
+				result = strings.ReplaceAll(result, "@parent", "")
+			} else {
+				result = strings.ReplaceAll(result, "@parent", parentContent)
+			}
+		}
+	}
+
+	return result
+}
+
+// replaceYieldDirectives replaces @yield directives with section content
+func (e *BladeEngine) replaceYieldDirectives(content string, sections map[string]string) string {
+	// Handle @yield with default content: @yield('section', 'default')
 	yieldDefaultPattern := `@yield\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)`
 	yieldDefaultRegex := regexp.MustCompile(yieldDefaultPattern)
-	result = yieldDefaultRegex.ReplaceAllStringFunc(result, func(match string) string {
+	content = yieldDefaultRegex.ReplaceAllStringFunc(content, func(match string) string {
 		matches := yieldDefaultRegex.FindStringSubmatch(match)
 		if len(matches) >= 3 {
 			sectionName := matches[1]
 			defaultContent := matches[2]
 
-			if sectionContent, exists := allSections[sectionName]; exists {
+			if sectionContent, exists := sections[sectionName]; exists && sectionContent != "" {
 				return sectionContent
 			}
 			return defaultContent
@@ -1369,30 +1389,34 @@ func (e *BladeEngine) mergeTemplateChain(chain []*BladeTemplate) string {
 		return match
 	})
 
-	// Handle simple @yield without defaults
+	// Handle simple @yield: @yield('section')
 	simpleYieldPattern := `@yield\s*\(\s*['"]([^'"]+)['"]\s*\)`
 	simpleYieldRegex := regexp.MustCompile(simpleYieldPattern)
-	result = simpleYieldRegex.ReplaceAllStringFunc(result, func(match string) string {
+	content = simpleYieldRegex.ReplaceAllStringFunc(content, func(match string) string {
 		matches := simpleYieldRegex.FindStringSubmatch(match)
 		if len(matches) >= 2 {
 			sectionName := matches[1]
-			if sectionContent, exists := allSections[sectionName]; exists {
+			if sectionContent, exists := sections[sectionName]; exists {
 				return sectionContent
 			}
 		}
 		return "" // Empty if section not found
 	})
 
-	// Collect all @push and @prepend content for stacks
+	return content
+}
+
+// processStackContent processes @push/@prepend and @stack directives
+func (e *BladeEngine) processStackContent(content string, chain []*BladeTemplate) string {
 	stacks := make(map[string][]string)
 
-	// Extract @push content from all templates in the chain
+	// Collect @push content from all templates
 	for _, template := range chain {
-		content := template.Content
+		templateContent := template.Content
 
 		// Find @push blocks
 		pushRegex := regexp.MustCompile(`(?s)@push\s*\(\s*['"]([^'"]+)['"]\s*\)(.*?)@endpush`)
-		pushMatches := pushRegex.FindAllStringSubmatch(content, -1)
+		pushMatches := pushRegex.FindAllStringSubmatch(templateContent, -1)
 		for _, match := range pushMatches {
 			if len(match) > 2 {
 				stackName := match[1]
@@ -1403,27 +1427,65 @@ func (e *BladeEngine) mergeTemplateChain(chain []*BladeTemplate) string {
 				stacks[stackName] = append(stacks[stackName], stackContent)
 			}
 		}
+
+		// Find @prepend blocks (prepend to beginning)
+		prependRegex := regexp.MustCompile(`(?s)@prepend\s*\(\s*['"]([^'"]+)['"]\s*\)(.*?)@endprepend`)
+		prependMatches := prependRegex.FindAllStringSubmatch(templateContent, -1)
+		for _, match := range prependMatches {
+			if len(match) > 2 {
+				stackName := match[1]
+				stackContent := strings.TrimSpace(match[2])
+				if stacks[stackName] == nil {
+					stacks[stackName] = []string{}
+				}
+				// Prepend to beginning
+				stacks[stackName] = append([]string{stackContent}, stacks[stackName]...)
+			}
+		}
 	}
 
-	// Replace @stack directives with collected stack content
+	// Replace @stack directives with collected content
 	stackPattern := `@stack\s*\(\s*['"]([^'"]+)['"]\s*\)`
 	stackRegex := regexp.MustCompile(stackPattern)
-	result = stackRegex.ReplaceAllStringFunc(result, func(match string) string {
+	content = stackRegex.ReplaceAllStringFunc(content, func(match string) string {
 		matches := stackRegex.FindStringSubmatch(match)
 		if len(matches) > 1 {
 			stackName := matches[1]
-			if stackContent, exists := stacks[stackName]; exists {
+			if stackContent, exists := stacks[stackName]; exists && len(stackContent) > 0 {
 				return strings.Join(stackContent, "\n")
 			}
 		}
 		return ""
 	})
 
-	// Remove @push blocks from the result since they've been processed
+	// Remove @push and @prepend blocks from the result
 	pushRemoveRegex := regexp.MustCompile(`(?s)@push\s*\([^)]+\).*?@endpush`)
-	result = pushRemoveRegex.ReplaceAllString(result, "")
+	content = pushRemoveRegex.ReplaceAllString(content, "")
 
-	return result
+	prependRemoveRegex := regexp.MustCompile(`(?s)@prepend\s*\([^)]+\).*?@endprepend`)
+	content = prependRemoveRegex.ReplaceAllString(content, "")
+
+	return content
+}
+
+// extractYieldDefaults extracts default content from @yield directives
+func (e *BladeEngine) extractYieldDefaults(content string) map[string]string {
+	defaults := make(map[string]string)
+
+	// Extract @yield with default content: @yield('section', 'default')
+	yieldDefaultPattern := `@yield\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)`
+	yieldDefaultRegex := regexp.MustCompile(yieldDefaultPattern)
+
+	matches := yieldDefaultRegex.FindAllStringSubmatch(content, -1)
+	for _, match := range matches {
+		if len(match) >= 3 {
+			sectionName := match[1]
+			defaultContent := match[2]
+			defaults[sectionName] = defaultContent
+		}
+	}
+
+	return defaults
 }
 
 // recordRenderTime records render time metrics
@@ -1800,7 +1862,6 @@ func (e *BladeEngine) reloadTemplate(name string) {
 	e.validateTemplate(template)
 
 	// Clear cache for this template
-	delete(e.compiledCache, name)
 	e.templateCache.Delete(name)
 
 	e.logger.Debug("Template reloaded successfully", logger.String("template", name))

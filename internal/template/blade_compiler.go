@@ -1,7 +1,6 @@
 package template
 
 import (
-	"crypto/md5"
 	"fmt"
 	"regexp"
 	"strings"
@@ -1222,900 +1221,246 @@ func (c *BladeCompiler) compileDump(args string, content string) string {
 
 // compileComponents compiles Blade component syntax
 func (c *BladeCompiler) compileComponents(content string) string {
-	// Match <x-component-name attributes>content</x-component-name>
+	// Handle nested components by processing multiple passes
+	// This is a simplified approach since Go doesn't support negative lookahead
+	maxPasses := 10 // Prevent infinite loops
+	for pass := 0; pass < maxPasses; pass++ {
+		// Find components and process them
+		componentRegex := regexp.MustCompile(`(?s)<x-([a-zA-Z0-9\-\.]+)([^>]*)>([^<]*)</x-[a-zA-Z0-9\-\.]+>`)
+		if !componentRegex.MatchString(content) {
+			break
+		}
+
+		content = componentRegex.ReplaceAllStringFunc(content, func(match string) string {
+			return c.processComponent(match, false)
+		})
+	}
+
+	// Handle remaining components with content
 	componentRegex := regexp.MustCompile(`(?s)<x-([a-zA-Z0-9\-\.]+)([^>]*)>(.*?)</x-[a-zA-Z0-9\-\.]+>`)
-
 	content = componentRegex.ReplaceAllStringFunc(content, func(match string) string {
-		matches := componentRegex.FindStringSubmatch(match)
-		if len(matches) < 4 {
-			return match
-		}
-
-		componentName := matches[1]
-		attributes := matches[2]
-		slot := matches[3]
-
-		// Convert component name to template name
-		templateName := "components." + strings.ReplaceAll(componentName, "-", "_")
-
-		// Check if the engine has a .blade version of the template
-		if c.engine.HasTemplate(templateName + ".blade") {
-			templateName = templateName + ".blade"
-		}
-
-		// Parse attributes preserving order
-		keys, attrMap := c.parseComponentAttributesOrdered(attributes)
-
-		// Build component data with preserved order
-		var dataParams []string
-		for _, key := range keys {
-			// Keep attribute key as-is for dict function
-			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, attrMap[key]))
-		}
-
-		if slot != "" {
-			// Clean up slot content
-			slot = strings.TrimSpace(slot)
-			dataParams = append(dataParams, fmt.Sprintf(`"slot" "%s"`, slot))
-		}
-
-		if len(dataParams) > 0 {
-			return fmt.Sprintf(`{{template "%s" (componentDict %s)}}`, templateName, strings.Join(dataParams, " "))
-		}
-
-		return fmt.Sprintf(`{{template "%s" .}}`, templateName)
+		return c.processComponent(match, false)
 	})
 
-	// Match self-closing components <x-component-name attributes />
+	// Handle self-closing components
 	selfClosingRegex := regexp.MustCompile(`<x-([a-zA-Z0-9\-\.]+)([^>]*)/?>`)
-
 	content = selfClosingRegex.ReplaceAllStringFunc(content, func(match string) string {
+		return c.processComponent(match, true)
+	})
+
+	return content
+}
+
+// processComponent processes a single component match
+func (c *BladeCompiler) processComponent(match string, selfClosing bool) string {
+	var componentName, attributes, slot string
+
+	if selfClosing {
+		selfClosingRegex := regexp.MustCompile(`<x-([a-zA-Z0-9\-\.]+)([^>]*)/?>`)
 		matches := selfClosingRegex.FindStringSubmatch(match)
 		if len(matches) < 3 {
 			return match
 		}
-
-		componentName := matches[1]
-		attributes := matches[2]
-
-		// Convert component name to template name
-		templateName := "components." + strings.ReplaceAll(componentName, "-", "_")
-
-		// Check if the engine has a .blade version of the template
-		if c.engine.HasTemplate(templateName + ".blade") {
-			templateName = templateName + ".blade"
+		componentName = matches[1]
+		attributes = matches[2]
+		slot = ""
+	} else {
+		componentRegex := regexp.MustCompile(`(?s)<x-([a-zA-Z0-9\-\.]+)([^>]*)>(.*?)</x-[a-zA-Z0-9\-\.]+>`)
+		matches := componentRegex.FindStringSubmatch(match)
+		if len(matches) < 4 {
+			return match
 		}
+		componentName = matches[1]
+		attributes = matches[2]
+		slot = matches[3]
+	}
 
-		// Parse attributes preserving order
-		keys, attrMap := c.parseComponentAttributesOrdered(attributes)
+	// Convert component name to template name
+	templateName := c.getComponentTemplateName(componentName)
 
-		// Build component data with preserved order
-		var dataParams []string
-		for _, key := range keys {
-			// Keep attribute key as-is for componentDict function
-			dataParams = append(dataParams, fmt.Sprintf(`"%s" %s`, key, attrMap[key]))
-		}
+	// Parse attributes with enhanced support
+	attrData := c.parseEnhancedComponentAttributes(attributes)
 
-		if len(dataParams) > 0 {
-			return fmt.Sprintf(`{{template "%s" (componentDict %s)}}`, templateName, strings.Join(dataParams, " "))
-		}
+	// Handle slot content with support for named slots
+	slotData := c.processSlotContent(slot)
 
-		return fmt.Sprintf(`{{template "%s" .}}`, templateName)
-	})
-
-	return content
+	// Build component template call
+	return c.buildComponentCall(templateName, attrData, slotData)
 }
 
-// parseComponentAttributes parses component attributes
-func (c *BladeCompiler) parseComponentAttributes(attributes string) map[string]string {
-	attrMap := make(map[string]string)
+// getComponentTemplateName converts component name to template name
+func (c *BladeCompiler) getComponentTemplateName(componentName string) string {
+	// Convert kebab-case to dot notation for template names
+	templateName := "components." + strings.ReplaceAll(componentName, "-", ".")
 
-	// Simple attribute parsing for quoted values
-	attrRegex := regexp.MustCompile(`([a-zA-Z0-9\-]+)=["']([^"']*)["']`)
-	matches := attrRegex.FindAllStringSubmatch(attributes, -1)
+	// Check for various template naming conventions
+	possibleNames := []string{
+		templateName,
+		templateName + ".blade",
+		"components." + strings.ReplaceAll(componentName, "-", "_"),
+		"components." + strings.ReplaceAll(componentName, "-", "_") + ".blade",
+	}
 
-	for _, match := range matches {
-		if len(match) >= 3 {
-			key := match[1]
-			value := match[2]
-
-			// Convert PHP variables to Go template variables
-			if strings.HasPrefix(value, "$") {
-				value = c.convertPHPVariableToGo(value)
-			} else {
-				// Quote string literals properly
-				value = fmt.Sprintf(`"%s"`, value)
-			}
-			attrMap[key] = value
+	for _, name := range possibleNames {
+		if c.engine.HasTemplate(name) {
+			return name
 		}
 	}
 
-	// Handle :attribute="$variable" syntax (Vue-style binding)
-	bindingRegex := regexp.MustCompile(`:([a-zA-Z0-9\-]+)=["']([^"']*)["']`)
-	bindingMatches := bindingRegex.FindAllStringSubmatch(attributes, -1)
+	// Default to the first option
+	return possibleNames[0]
+}
 
+// parseEnhancedComponentAttributes parses component attributes with enhanced support
+func (c *BladeCompiler) parseEnhancedComponentAttributes(attributes string) map[string]interface{} {
+	attrData := make(map[string]interface{})
+
+	if strings.TrimSpace(attributes) == "" {
+		return attrData
+	}
+
+	// Handle different attribute types in order of precedence
+
+	// 1. Vue-style bindings with expressions: :attr="complex.expression"
+	bindingRegex := regexp.MustCompile(`:([a-zA-Z0-9\-_]+)=["']([^"']*)["']`)
+	bindingMatches := bindingRegex.FindAllStringSubmatch(attributes, -1)
 	for _, match := range bindingMatches {
 		if len(match) >= 3 {
 			key := match[1]
 			value := match[2]
-
-			// Convert PHP variables to Go template variables
-			value = c.convertPHPVariableToGo(value)
-			attrMap[key] = value
+			attrData[key] = c.convertPHPVariableToGo(value)
 		}
 	}
 
-	// Handle simple attributes without values (e.g., disabled, readonly)
-	simpleAttrRegex := regexp.MustCompile(`\b([a-zA-Z0-9\-]+)(?:\s|$|>)`)
-	simpleMatches := simpleAttrRegex.FindAllStringSubmatch(attributes, -1)
-
-	for _, match := range simpleMatches {
-		if len(match) >= 2 {
-			key := match[1]
-			// Skip if already processed as key=value
-			if _, exists := attrMap[key]; !exists {
-				// Check if it's not a reserved word or already processed
-				if key != "x" && !strings.Contains(attributes, key+"=") {
-					attrMap[key] = "true"
-				}
-			}
-		}
-	}
-
-	return attrMap
-}
-
-// parseComponentAttributesOrdered parses component attributes preserving order
-func (c *BladeCompiler) parseComponentAttributesOrdered(attributes string) ([]string, map[string]string) {
-	attrMap := make(map[string]string)
-	var keys []string
-
-	// Handle :attribute="$variable" syntax (Vue-style binding) FIRST to avoid conflicts
-	bindingRegex := regexp.MustCompile(`:([a-zA-Z0-9\-]+)=["']([^"']*)["']`)
-	bindingMatches := bindingRegex.FindAllStringSubmatch(attributes, -1)
-
-	for _, match := range bindingMatches {
+	// 2. Regular attributes with quoted values: attr="value"
+	attrRegex := regexp.MustCompile(`([a-zA-Z0-9\-_]+)=["']([^"']*)["']`)
+	attrMatches := attrRegex.FindAllStringSubmatch(attributes, -1)
+	for _, match := range attrMatches {
 		if len(match) >= 3 {
 			key := match[1]
 			value := match[2]
 
-			// Convert PHP variables to Go template variables
-			value = c.convertPHPVariableToGo(value)
-			attrMap[key] = value
-			keys = append(keys, key)
-		}
-	}
-
-	// Simple attribute parsing for quoted values (exclude Vue-style bindings)
-	attrRegex := regexp.MustCompile(`(?::)?\b([a-zA-Z0-9\-]+)=["']([^"']*)["']`)
-	matches := attrRegex.FindAllStringSubmatch(attributes, -1)
-
-	for _, match := range matches {
-		if len(match) >= 3 {
-			key := match[1]
-			value := match[2]
-
-			// Skip if this is a Vue-style binding (already processed)
-			if strings.HasPrefix(match[0], ":") {
+			// Skip if already processed as binding
+			if _, exists := attrData[key]; exists {
 				continue
 			}
 
-			// Skip if already processed
-			if _, exists := attrMap[key]; exists {
-				continue
-			}
-
-			// Convert PHP variables to Go template variables
+			// Handle PHP variables in regular attributes
 			if strings.HasPrefix(value, "$") {
-				value = c.convertPHPVariableToGo(value)
+				attrData[key] = c.convertPHPVariableToGo(value)
 			} else {
-				// Quote string literals properly
-				value = fmt.Sprintf(`"%s"`, value)
-			}
-			attrMap[key] = value
-			keys = append(keys, key)
-		}
-	}
-
-	// Handle simple attributes without values (e.g., disabled, readonly)
-	simpleAttrRegex := regexp.MustCompile(`\b([a-zA-Z0-9\-]+)(?:\s|$|>)`)
-	simpleMatches := simpleAttrRegex.FindAllStringSubmatch(attributes, -1)
-
-	for _, match := range simpleMatches {
-		if len(match) >= 2 {
-			key := match[1]
-			// Skip if already processed as key=value
-			if _, exists := attrMap[key]; !exists {
-				// Check if it's not a reserved word or already processed
-				if key != "x" && !strings.Contains(attributes, key+"=") && !strings.Contains(attributes, ":"+key+"=") {
-					attrMap[key] = "true"
-					keys = append(keys, key)
-				}
+				attrData[key] = fmt.Sprintf(`"%s"`, value)
 			}
 		}
 	}
 
-	return keys, attrMap
-}
-
-// compileEchos compiles Blade echo statements
-func (c *BladeCompiler) compileEchos(content string) string {
-	// Handle escaped echo statements {{ }} but avoid Go template syntax
-	escapedEchoRegex := regexp.MustCompile(`\{\{\s*(.+?)\s*\}\}`)
-	content = escapedEchoRegex.ReplaceAllStringFunc(content, func(match string) string {
-		matches := escapedEchoRegex.FindStringSubmatch(match)
-		if len(matches) > 1 {
-			expression := strings.TrimSpace(matches[1])
-
-			// Skip Go template control structures and functions
-			if c.isGoTemplateExpression(expression) {
-				return match // Return unchanged
-			}
-
-			// Handle null coalescing operator (??)
-			if strings.Contains(expression, "??") {
-				return c.compileNullCoalescing(expression, true)
-			}
-
-			// Handle ternary operator (? :)
-			if strings.Contains(expression, "?") && strings.Contains(expression, ":") {
-				return c.compileTernary(expression, true)
-			}
-
-			// Handle method calls
-			if strings.Contains(expression, "->") {
-				return fmt.Sprintf("{{ %s }}", c.convertPHPMethodCallToGo(expression))
-			}
-
-			// Handle regular variables
-			converted := c.convertPHPVariableToGo(expression)
-			return fmt.Sprintf("{{ %s }}", converted)
-		}
-		return match
-	})
-
-	// Handle unescaped echo statements {!! !!}
-	unescapedEchoRegex := regexp.MustCompile(`\{!!\s*(.+?)\s*!!\}`)
-	content = unescapedEchoRegex.ReplaceAllStringFunc(content, func(match string) string {
-		matches := unescapedEchoRegex.FindStringSubmatch(match)
-		if len(matches) > 1 {
-			expression := strings.TrimSpace(matches[1])
-
-			// Handle null coalescing operator (??)
-			if strings.Contains(expression, "??") {
-				return c.compileNullCoalescing(expression, false)
-			}
-
-			// Handle ternary operator (? :)
-			if strings.Contains(expression, "?") && strings.Contains(expression, ":") {
-				return c.compileTernary(expression, false)
-			}
-
-			// Handle method calls
-			if strings.Contains(expression, "->") {
-				converted := c.convertPHPMethodCallToGo(expression)
-				return fmt.Sprintf("{{ %s | safeHTML }}", converted)
-			}
-
-			// Handle regular variables
-			converted := c.convertPHPVariableToGo(expression)
-			return fmt.Sprintf("{{ %s | safeHTML }}", converted)
-		}
-		return match
-	})
-
-	return content
-}
-
-// isGoTemplateExpression checks if an expression is already Go template syntax
-func (c *BladeCompiler) isGoTemplateExpression(expression string) bool {
-	// List of Go template keywords and functions that should not be processed
-	goTemplateKeywords := []string{
-		"if", "else", "end", "range", "with", "template", "define", "block",
-		"default", "index", "len", "not", "and", "or", "eq", "ne", "lt", "le", "gt", "ge",
-		"printf", "print", "println", "html", "js", "urlquery", "call",
-		// Custom functions we've added
-		"csrf_field", "csrf_token", "method_field", "safeHTML", "componentDict",
-		"money", "selected", "checked", "disabled", "class", "style", "auth", "guest",
-		"stack", "can", "cannot", "config", "session", "old", "errors", "json",
-	}
-
-	// Check if expression starts with any Go template keyword
-	for _, keyword := range goTemplateKeywords {
-		if strings.HasPrefix(expression, keyword) {
-			// Check if it's followed by a space or is the complete expression
-			if len(expression) == len(keyword) ||
-				(len(expression) > len(keyword) && (expression[len(keyword)] == ' ' || expression[len(keyword)] == '\t')) {
-				return true
-			}
+	// 3. Boolean attributes: disabled, readonly, etc.
+	booleanAttrs := []string{"disabled", "readonly", "required", "checked", "selected", "hidden", "multiple"}
+	for _, attr := range booleanAttrs {
+		if strings.Contains(attributes, attr) && !strings.Contains(attributes, attr+"=") {
+			attrData[attr] = "true"
 		}
 	}
 
-	// Check for Go template variable access patterns (starts with .)
-	// But exclude expressions with operators like ??, ?:, etc.
-	if strings.HasPrefix(expression, ".") && !strings.Contains(expression, "$") {
-		// Don't treat expressions with operators as Go template expressions
-		if strings.Contains(expression, "??") ||
-			strings.Contains(expression, "?") ||
-			strings.Contains(expression, "||") ||
-			strings.Contains(expression, "&&") {
-			return false
-		}
-		return true
-	}
-
-	// Check for function calls without PHP syntax
-	if strings.Contains(expression, "(") && strings.Contains(expression, ")") && !strings.Contains(expression, "$") && !strings.Contains(expression, "->") {
-		return true
-	}
-
-	return false
-}
-
-// compileNullCoalescing compiles null coalescing operator (??)
-func (c *BladeCompiler) compileNullCoalescing(expression string, escaped bool) string {
-	parts := strings.Split(expression, "??")
-	if len(parts) != 2 {
-		return expression
-	}
-
-	left := strings.TrimSpace(parts[0])
-	right := strings.TrimSpace(parts[1])
-
-	leftConverted := c.convertPHPVariableToGo(left)
-	rightConverted := c.convertPHPVariableToGo(right)
-
-	// Use Go template's default function for null coalescing
-	if escaped {
-		return fmt.Sprintf("{{default %s %s}}", rightConverted, leftConverted)
-	}
-	return fmt.Sprintf("{{default %s %s | safeHTML}}", rightConverted, leftConverted)
-}
-
-// compileTernary compiles ternary operator (? :)
-func (c *BladeCompiler) compileTernary(expression string, escaped bool) string {
-	// Find the first ? and the corresponding :
-	questionIndex := strings.Index(expression, "?")
-	if questionIndex == -1 {
-		return expression
-	}
-
-	// Find the colon that matches this question mark
-	colonIndex := strings.Index(expression[questionIndex:], ":")
-	if colonIndex == -1 {
-		return expression
-	}
-	colonIndex += questionIndex
-
-	condition := strings.TrimSpace(expression[:questionIndex])
-	trueValue := strings.TrimSpace(expression[questionIndex+1 : colonIndex])
-	falseValue := strings.TrimSpace(expression[colonIndex+1:])
-
-	conditionConverted := c.convertPHPConditionToGo(condition)
-	trueConverted := c.convertPHPVariableToGo(trueValue)
-	falseConverted := c.convertPHPVariableToGo(falseValue)
-
-	if escaped {
-		return fmt.Sprintf("{{if %s}}{{%s}}{{else}}{{%s}}{{end}}", conditionConverted, trueConverted, falseConverted)
-	}
-	return fmt.Sprintf("{{if %s}}{{%s | safeHTML}}{{else}}{{%s | safeHTML}}{{end}}", conditionConverted, trueConverted, falseConverted)
-}
-
-// compileVariables converts PHP-style variables to Go template variables
-func (c *BladeCompiler) compileVariables(content string) string {
-	// This is handled in convertPHPVariableToGo
-	return content
-}
-
-// Enhanced PHP to Go variable conversion with better handling
-func (c *BladeCompiler) convertPHPVariableToGo(phpVar string) string {
-	if phpVar == "" {
-		return ""
-	}
-
-	// Remove leading and trailing whitespace
-	phpVar = strings.TrimSpace(phpVar)
-
-	// Handle quoted strings - convert single quotes to double quotes for Go templates
-	if strings.HasPrefix(phpVar, `"`) && strings.HasSuffix(phpVar, `"`) {
-		return phpVar // Already double quoted
-	}
-	if strings.HasPrefix(phpVar, `'`) && strings.HasSuffix(phpVar, `'`) {
-		// Convert single quotes to double quotes for Go templates
-		content := phpVar[1 : len(phpVar)-1] // Remove surrounding quotes
-		// Escape any existing double quotes in the content
-		content = strings.ReplaceAll(content, `"`, `\"`)
-		return `"` + content + `"`
-	}
-
-	// Handle numbers - return as is
-	if matched, _ := regexp.MatchString(`^\d+(\.\d+)?$`, phpVar); matched {
-		return phpVar
-	}
-
-	// Handle booleans
-	switch strings.ToLower(phpVar) {
-	case "true":
-		return "true"
-	case "false":
-		return "false"
-	case "null":
-		return "nil"
-	}
-
-	// Check if we're in a loop context and this is a loop variable
-	if c.loopVariables != nil {
-		if replacement, exists := c.loopVariables[phpVar]; exists {
-			return replacement
-		}
-
-		// Check if this is a property access on a loop variable (e.g., $post.Title)
-		if strings.HasPrefix(phpVar, "$") && strings.Contains(phpVar, ".") {
-			parts := strings.SplitN(phpVar, ".", 2)
-			if len(parts) == 2 {
-				baseVar := parts[0]
-				property := parts[1]
-				if replacement, exists := c.loopVariables[baseVar]; exists {
-					// Convert property to PascalCase
-					propertyPascal := ToPascalCase(property)
-					if replacement == "." {
-						// For simple range loops, access property directly on current item
-						return "." + propertyPascal
-					} else {
-						// For key-value loops, use the replacement variable
-						return replacement + "." + propertyPascal
-					}
-				}
-			}
+	// 4. Special attribute handling for common patterns
+	// Handle class attribute with conditional logic
+	if classMatch := regexp.MustCompile(`class=["']([^"']*)["']`).FindStringSubmatch(attributes); len(classMatch) > 1 {
+		classValue := classMatch[1]
+		if strings.Contains(classValue, "{{") || strings.Contains(classValue, "@") {
+			// This is a dynamic class, process it
+			attrData["class"] = c.processConditionalClass(classValue)
 		}
 	}
 
-	// Handle PHP variables ($variable)
-	if strings.HasPrefix(phpVar, "$") {
-		// Remove the $ prefix
-		varName := phpVar[1:]
-
-		// Handle array access like $user['name'] or $user["name"]
-		if strings.Contains(varName, "[") && strings.Contains(varName, "]") {
-			arrayRegex := regexp.MustCompile(`^([^[]+)\[['"]?([^'"\]]+)['"]?\]`)
-			matches := arrayRegex.FindStringSubmatch(varName)
-			if len(matches) == 3 {
-				arrayName := matches[1]
-				indexName := matches[2]
-				return fmt.Sprintf(".%s.%s", ToPascalCase(arrayName), ToPascalCase(indexName))
-			}
-		}
-
-		// Handle object property access like $user->name
-		if strings.Contains(varName, "->") {
-			parts := strings.Split(varName, "->")
-			result := "." + ToPascalCase(parts[0])
-			for i := 1; i < len(parts); i++ {
-				// Remove parentheses for method calls
-				part := strings.TrimSuffix(parts[i], "()")
-				result += "." + ToPascalCase(part)
-			}
-			return result
-		}
-
-		// Simple variable - convert to Go template format
-		return "." + ToPascalCase(varName)
-	}
-
-	// Handle direct property access (without $)
-	if strings.Contains(phpVar, "->") {
-		parts := strings.Split(phpVar, "->")
-		result := "." + ToPascalCase(parts[0])
-		for i := 1; i < len(parts); i++ {
-			part := strings.TrimSuffix(parts[i], "()")
-			result += "." + ToPascalCase(part)
-		}
-		return result
-	}
-
-	// If it doesn't start with $ and isn't a quoted string or number,
-	// treat it as a property access
-	if !strings.HasPrefix(phpVar, ".") && !strings.Contains(phpVar, " ") {
-		return "." + ToPascalCase(phpVar)
-	}
-
-	// Return as is if no conversion needed
-	return phpVar
+	return attrData
 }
 
-// Enhanced PHP to Go variable conversion
-func (c *BladeCompiler) convertPHPMethodCallToGo(phpCall string) string {
-	phpCall = strings.TrimSpace(phpCall)
-
-	// Handle chained calls like $user->profile->getName() (check this first)
-	chainRe := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)->([a-zA-Z_][a-zA-Z0-9_]*)->([a-zA-Z_][a-zA-Z0-9_]*)\(\)`)
-	if matches := chainRe.FindStringSubmatch(phpCall); len(matches) == 4 {
-		varName := strings.Title(matches[1])
-		firstProp := strings.Title(matches[2])
-		secondMethod := strings.Title(matches[3])
-		return fmt.Sprintf(".%s.%s.%s", varName, firstProp, secondMethod)
+// processConditionalClass processes conditional class attributes
+func (c *BladeCompiler) processConditionalClass(classValue string) string {
+	// Handle @if/@endif in class attributes
+	if strings.Contains(classValue, "@if") {
+		return c.compileConditionalClassAttribute(classValue)
 	}
 
-	// Handle method calls like $user->getName()
-	methodRe := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)->([a-zA-Z_][a-zA-Z0-9_]*)\(\)`)
-	if matches := methodRe.FindStringSubmatch(phpCall); len(matches) == 3 {
-		varName := strings.Title(matches[1])
-		methodName := strings.Title(matches[2])
-		return fmt.Sprintf(".%s.%s", varName, methodName)
+	// Handle ternary operators in class attributes
+	if strings.Contains(classValue, "?") && strings.Contains(classValue, ":") {
+		return c.compileTernaryInClass(classValue)
 	}
 
-	// Handle property access like $user->name
-	propRe := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)->([a-zA-Z_][a-zA-Z0-9_]*)`)
-	if matches := propRe.FindStringSubmatch(phpCall); len(matches) == 3 {
-		varName := strings.Title(matches[1])
-		propName := strings.Title(matches[2])
-		return fmt.Sprintf(".%s.%s", varName, propName)
-	}
-
-	// Fallback - return as is
-	return phpCall
+	// Default: return as quoted string
+	return fmt.Sprintf(`"%s"`, classValue)
 }
 
-// convertPHPConditionToGo converts PHP conditions to Go template conditions
-func (c *BladeCompiler) convertPHPConditionToGo(condition string) string {
-	condition = strings.TrimSpace(condition)
+// compileTernaryInClass compiles ternary operators in class attributes
+func (c *BladeCompiler) compileTernaryInClass(classValue string) string {
+	// Simple ternary pattern: condition ? 'true-class' : 'false-class'
+	ternaryRegex := regexp.MustCompile(`([^?]+)\?\s*['"]([^'"]*)['"]\s*:\s*['"]([^'"]*)['"]\s*`)
+	if matches := ternaryRegex.FindStringSubmatch(classValue); len(matches) >= 4 {
+		condition := strings.TrimSpace(matches[1])
+		trueClass := matches[2]
+		falseClass := matches[3]
 
-	// Handle method calls like $user->isActive()
-	if strings.Contains(condition, "->") && strings.Contains(condition, "()") {
-		return c.convertPHPMethodCallToGo(condition)
+		condition = c.convertPHPConditionToGo(condition)
+		return fmt.Sprintf(`(conditionalClass %s "%s" "%s")`, condition, trueClass, falseClass)
 	}
 
-	// Handle simple variables
-	if strings.HasPrefix(condition, "$") && !strings.Contains(condition, " ") {
-		return c.convertPHPVariableToGo(condition)
-	}
-
-	// Handle logical operators
-	condition = strings.ReplaceAll(condition, "&&", " and ")
-	condition = strings.ReplaceAll(condition, "||", " or ")
-	condition = strings.ReplaceAll(condition, "!", " not ")
-
-	// Handle comparison operators (in order of specificity)
-	condition = strings.ReplaceAll(condition, "===", " eq ")
-	condition = strings.ReplaceAll(condition, "!==", " ne ")
-	condition = strings.ReplaceAll(condition, "==", " eq ")
-	condition = strings.ReplaceAll(condition, "!=", " ne ")
-	condition = strings.ReplaceAll(condition, "<=", " le ")
-	condition = strings.ReplaceAll(condition, ">=", " ge ")
-	condition = strings.ReplaceAll(condition, "<", " lt ")
-	condition = strings.ReplaceAll(condition, ">", " gt ")
-
-	// Convert variables after operators
-	varRegex := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*(?:->[a-zA-Z_][a-zA-Z0-9_]*)*)`)
-	condition = varRegex.ReplaceAllStringFunc(condition, func(match string) string {
-		return c.convertPHPVariableToGo(match)
-	})
-
-	return condition
+	return fmt.Sprintf(`"%s"`, classValue)
 }
 
-// convertPHPExpressionToGo converts PHP function calls and expressions
-func (c *BladeCompiler) convertPHPExpressionToGo(expr string) string {
-	expr = strings.TrimSpace(expr)
+// processSlotContent processes slot content with support for named slots
+func (c *BladeCompiler) processSlotContent(slot string) map[string]string {
+	slotData := make(map[string]string)
 
-	// Handle common Laravel helper functions
-	helperMap := map[string]string{
-		"old":        "old",
-		"csrf_token": "csrf_token",
-		"asset":      "asset",
-		"url":        "url",
-		"route":      "route",
-		"config":     "config",
-		"env":        "env",
-		"auth":       "auth",
-		"session":    "session",
+	if strings.TrimSpace(slot) == "" {
+		return slotData
 	}
 
-	for phpFunc, goFunc := range helperMap {
-		if strings.HasPrefix(expr, phpFunc+"(") {
-			// Extract arguments
-			argsStart := strings.Index(expr, "(") + 1
-			argsEnd := strings.LastIndex(expr, ")")
-			if argsStart > 0 && argsEnd > argsStart {
-				args := expr[argsStart:argsEnd]
-				// Convert arguments
-				goArgs := c.convertPHPArgumentsToGo(args)
-				return fmt.Sprintf("%s %s", goFunc, goArgs)
-			}
+	// Check for named slots: <x-slot name="header">content</x-slot>
+	namedSlotRegex := regexp.MustCompile(`(?s)<x-slot\s+name=["']([^"']+)["'][^>]*>(.*?)</x-slot>`)
+	namedSlotMatches := namedSlotRegex.FindAllStringSubmatch(slot, -1)
+
+	for _, match := range namedSlotMatches {
+		if len(match) >= 3 {
+			slotName := match[1]
+			slotContent := strings.TrimSpace(match[2])
+			slotData[slotName] = slotContent
 		}
 	}
 
-	// Convert variables in the expression
-	varRegex := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)`)
-	expr = varRegex.ReplaceAllString(expr, ".$1")
-
-	return expr
-}
-
-// convertPHPArgumentsToGo converts PHP function arguments to Go template arguments
-func (c *BladeCompiler) convertPHPArgumentsToGo(args string) string {
-	if args == "" {
-		return ""
+	// Remove named slots from main slot content
+	mainSlot := slot
+	for _, match := range namedSlotMatches {
+		mainSlot = strings.Replace(mainSlot, match[0], "", 1)
 	}
 
-	// Simple conversion - split by comma and convert each argument
-	argList := strings.Split(args, ",")
-	var goArgs []string
-
-	for _, arg := range argList {
-		arg = strings.TrimSpace(arg)
-		goArg := c.convertPHPVariableToGo(arg)
-		goArgs = append(goArgs, goArg)
+	// Set main slot content if there's anything left
+	mainSlot = strings.TrimSpace(mainSlot)
+	if mainSlot != "" {
+		slotData["slot"] = mainSlot
 	}
 
-	return strings.Join(goArgs, " ")
+	return slotData
 }
 
-// convertArrayAccess converts PHP array access to Go template syntax
-func (c *BladeCompiler) convertArrayAccess(varName string) string {
-	// $array['key'] -> .array.key
-	if strings.Contains(varName, "[") {
-		parts := strings.Split(varName, "[")
-		if len(parts) > 1 {
-			arrayName := parts[0]
-			key := strings.TrimSuffix(parts[1], "]")
-			key = strings.Trim(key, `"'`)
-			return fmt.Sprintf(".%s.%s", arrayName, key)
-		}
-	}
-	return "." + varName
-}
+// buildComponentCall builds the final component template call
+func (c *BladeCompiler) buildComponentCall(templateName string, attrData map[string]interface{}, slotData map[string]string) string {
+	var dataParams []string
 
-// convertObjectProperty converts PHP object property access to Go template syntax
-func (c *BladeCompiler) convertObjectProperty(varName string) string {
-	// $object->property -> .object.property
-	if strings.Contains(varName, "->") {
-		parts := strings.Split(varName, "->")
-		return "." + strings.Join(parts, ".")
-	}
-	return "." + varName
-}
-
-// cleanupWhitespace cleans up extra whitespace in the compiled template
-func (c *BladeCompiler) cleanupWhitespace(content string) string {
-	// Remove extra blank lines
-	content = regexp.MustCompile(`\n\s*\n\s*\n`).ReplaceAllString(content, "\n\n")
-
-	// Don't modify template directive spacing - preserve as is for tests
-	return content
-}
-
-// Additional missing compiler functions
-
-// Handle @verbatim blocks specially - they need to preserve content as-is
-func (c *BladeCompiler) handleVerbatimBlocks(content string) string {
-	// Find @verbatim...@endverbatim blocks and preserve their content
-	verbatimRegex := regexp.MustCompile(`(?s)@verbatim\s*(.*?)\s*@endverbatim`)
-
-	// Replace verbatim blocks with placeholders
-	placeholders := make(map[string]string)
-	placeholderIndex := 0
-
-	content = verbatimRegex.ReplaceAllStringFunc(content, func(match string) string {
-		matches := verbatimRegex.FindStringSubmatch(match)
-		if len(matches) > 1 {
-			placeholder := fmt.Sprintf("__VERBATIM_PLACEHOLDER_%d__", placeholderIndex)
-			placeholders[placeholder] = matches[1]
-			placeholderIndex++
-			return placeholder
-		}
-		return match
-	})
-
-	// Store placeholders for later restoration
-	c.verbatimPlaceholders = placeholders
-
-	return content
-}
-
-// Restore verbatim content after compilation
-func (c *BladeCompiler) restoreVerbatimContent(content string) string {
-	if c.verbatimPlaceholders == nil {
-		return content
+	// Add attributes
+	for key, value := range attrData {
+		dataParams = append(dataParams, fmt.Sprintf(`"%s" %v`, key, value))
 	}
 
-	for placeholder, originalContent := range c.verbatimPlaceholders {
-		content = strings.ReplaceAll(content, placeholder, originalContent)
+	// Add slot data
+	for key, value := range slotData {
+		dataParams = append(dataParams, fmt.Sprintf(`"%s" "%s"`, key, value))
 	}
 
-	return content
-}
-
-// Handle @once blocks - execute only once per request
-func (c *BladeCompiler) handleOnceBlocks(content string) string {
-	onceRegex := regexp.MustCompile(`(?s)@once\s*(.*?)\s*@endonce`)
-
-	return onceRegex.ReplaceAllStringFunc(content, func(match string) string {
-		matches := onceRegex.FindStringSubmatch(match)
-		if len(matches) > 1 {
-			onceContent := matches[1]
-			// Generate a unique key for this once block
-			onceKey := fmt.Sprintf("once_%x", md5.Sum([]byte(onceContent)))
-			return fmt.Sprintf(`{{if not (index .once_executed "%s")}}%s{{end}}`, onceKey, onceContent)
-		}
-		return match
-	})
-}
-
-// New directive compilers
-
-func (c *BladeCompiler) compileHasSection(args string, content string) string {
-	sectionName := strings.Trim(args, `"'`)
-	return fmt.Sprintf(`{{if hasSection "%s"}}`, sectionName)
-}
-
-func (c *BladeCompiler) compileSectionMissing(args string, content string) string {
-	sectionName := strings.Trim(args, `"'`)
-	return fmt.Sprintf(`{{if not (hasSection "%s")}}`, sectionName)
-}
-
-func (c *BladeCompiler) compileYieldContent(args string, content string) string {
-	parts := strings.Split(args, ",")
-	sectionName := strings.Trim(parts[0], `"' `)
-
-	if len(parts) > 1 {
-		defaultContent := strings.Trim(parts[1], `"' `)
-		return fmt.Sprintf(`{{yieldContent "%s" "%s"}}`, sectionName, defaultContent)
+	if len(dataParams) > 0 {
+		return fmt.Sprintf(`{{template "%s" (componentDict %s)}}`, templateName, strings.Join(dataParams, " "))
 	}
 
-	return fmt.Sprintf(`{{yieldContent "%s"}}`, sectionName)
-}
-
-func (c *BladeCompiler) compileLang(args string, content string) string {
-	return fmt.Sprintf(`{{lang %s}}`, args)
-}
-
-func (c *BladeCompiler) compileChoice(args string, content string) string {
-	return fmt.Sprintf(`{{choice %s}}`, args)
-}
-
-func (c *BladeCompiler) compileClass(args string, content string) string {
-	return fmt.Sprintf(`{{class %s}}`, args)
-}
-
-func (c *BladeCompiler) compileStyle(args string, content string) string {
-	return fmt.Sprintf(`{{style %s}}`, args)
-}
-
-func (c *BladeCompiler) compileSelected(args string, content string) string {
-	return fmt.Sprintf(`{{selected %s}}`, c.convertPHPVariableToGo(args))
-}
-
-func (c *BladeCompiler) compileChecked(args string, content string) string {
-	return fmt.Sprintf(`{{checked %s}}`, c.convertPHPVariableToGo(args))
-}
-
-func (c *BladeCompiler) compileDisabled(args string, content string) string {
-	return fmt.Sprintf(`{{disabled %s}}`, c.convertPHPVariableToGo(args))
-}
-
-func (c *BladeCompiler) compileReadonly(args string, content string) string {
-	return fmt.Sprintf(`{{readonly %s}}`, c.convertPHPVariableToGo(args))
-}
-
-func (c *BladeCompiler) compileRequired(args string, content string) string {
-	return fmt.Sprintf(`{{required %s}}`, c.convertPHPVariableToGo(args))
-}
-
-func (c *BladeCompiler) compileOld(args string, content string) string {
-	return fmt.Sprintf(`{{old %s}}`, args)
-}
-
-func (c *BladeCompiler) compileCSRFToken(args string, content string) string {
-	return "{{csrf_token}}"
-}
-
-func (c *BladeCompiler) compileCSRFField(args string, content string) string {
-	return "{{csrf_field}}"
-}
-
-func (c *BladeCompiler) compileMethodField(args string, content string) string {
-	method := strings.Trim(args, `"'`)
-	return fmt.Sprintf(`{{method_field "%s"}}`, method)
-}
-
-func (c *BladeCompiler) compileVite(args string, content string) string {
-	return fmt.Sprintf(`{{vite %s}}`, args)
-}
-
-func (c *BladeCompiler) compileAsset(args string, content string) string {
-	return fmt.Sprintf(`{{asset %s}}`, args)
-}
-
-func (c *BladeCompiler) compileRoute(args string, content string) string {
-	return fmt.Sprintf(`{{route %s}}`, args)
-}
-
-func (c *BladeCompiler) compileURL(args string, content string) string {
-	return fmt.Sprintf(`{{url %s}}`, args)
-}
-
-func (c *BladeCompiler) compileConfig(args string, content string) string {
-	return fmt.Sprintf(`{{config %s}}`, args)
-}
-
-func (c *BladeCompiler) compileEnvVar(args string, content string) string {
-	return fmt.Sprintf(`{{env %s}}`, args)
-}
-
-func (c *BladeCompiler) compileSession(args string, content string) string {
-	return fmt.Sprintf(`{{session %s}}`, args)
-}
-
-func (c *BladeCompiler) compileEcho(content string) string {
-	// Handle null coalescing operator (??)
-	if strings.Contains(content, "??") {
-		parts := strings.Split(content, "??")
-		if len(parts) >= 2 {
-			left := strings.TrimSpace(parts[0])
-			right := strings.TrimSpace(parts[1])
-			leftVar := c.convertPHPVariableToGo(left)
-			rightVar := c.convertPHPVariableToGo(right)
-			return fmt.Sprintf("{{if %s}}{{%s}}{{else}}{{%s}}{{end}}", leftVar, leftVar, rightVar)
-		}
-	}
-
-	// Handle ternary operator (? :)
-	if strings.Contains(content, "?") && strings.Contains(content, ":") {
-		re := regexp.MustCompile(`(.+?)\s*\?\s*(.+?)\s*:\s*(.+)`)
-		matches := re.FindStringSubmatch(content)
-		if len(matches) == 4 {
-			condition := strings.TrimSpace(matches[1])
-			trueValue := strings.TrimSpace(matches[2])
-			falseValue := strings.TrimSpace(matches[3])
-
-			condVar := c.convertPHPVariableToGo(condition)
-			trueVar := c.convertPHPVariableToGo(trueValue)
-			falseVar := c.convertPHPVariableToGo(falseValue)
-
-			return fmt.Sprintf("{{if %s}}{{%s}}{{else}}{{%s}}{{end}}", condVar, trueVar, falseVar)
-		}
-	}
-
-	// Handle method calls like $user->getName()
-	if strings.Contains(content, "->") && strings.Contains(content, "(") {
-		converted := c.convertPHPMethodCallToGo(content)
-		return fmt.Sprintf("{{%s}}", converted)
-	}
-
-	// Handle simple variables and expressions
-	converted := c.convertPHPVariableToGo(content)
-
-	// Add dot notation for Go templates if it's a simple variable
-	if strings.HasPrefix(content, "$") && !strings.Contains(converted, ".") && !strings.Contains(converted, " ") {
-		converted = "." + converted
-	}
-
-	return fmt.Sprintf("{{%s}}", converted)
-}
-
-// ToPascalCase converts a string to PascalCase
-func ToPascalCase(s string) string {
-	if s == "" {
-		return s
-	}
-
-	// Split by common separators (dash, underscore, space)
-	words := strings.FieldsFunc(s, func(r rune) bool {
-		return r == '-' || r == '_' || r == ' '
-	})
-
-	var result strings.Builder
-	for _, word := range words {
-		if len(word) > 0 {
-			result.WriteString(strings.ToUpper(word[:1]))
-			if len(word) > 1 {
-				result.WriteString(strings.ToLower(word[1:]))
-			}
-		}
-	}
-
-	return result.String()
+	return fmt.Sprintf(`{{template "%s" .}}`, templateName)
 }
 
 // compileConditionalAttributes handles @if directives inside HTML attributes
@@ -2195,4 +1540,424 @@ func (c *BladeCompiler) popLoopVariables() {
 		// No more entries in the stack, clear loop variables
 		c.loopVariables = nil
 	}
+}
+
+// compileEchos compiles Blade echo statements
+func (c *BladeCompiler) compileEchos(content string) string {
+	// Handle raw echo statements {!! ... !!}
+	rawEchoRegex := regexp.MustCompile(`\{!!\s*(.+?)\s*!!\}`)
+	content = rawEchoRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := rawEchoRegex.FindStringSubmatch(match)
+		if len(matches) > 1 {
+			expression := strings.TrimSpace(matches[1])
+			return c.compileEcho(expression, false)
+		}
+		return match
+	})
+
+	// Handle escaped echo statements {{ ... }}
+	escapedEchoRegex := regexp.MustCompile(`\{\{\s*(.+?)\s*\}\}`)
+	content = escapedEchoRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := escapedEchoRegex.FindStringSubmatch(match)
+		if len(matches) > 1 {
+			expression := strings.TrimSpace(matches[1])
+			// Skip if this is already a Go template expression
+			if c.isGoTemplateExpression(expression) {
+				return match
+			}
+			return c.compileEcho(expression, true)
+		}
+		return match
+	})
+
+	return content
+}
+
+// compileEcho compiles a single echo expression
+func (c *BladeCompiler) compileEcho(expression string, escaped bool) string {
+	// Handle null coalescing operator ??
+	if strings.Contains(expression, "??") {
+		return c.compileNullCoalescing(expression, escaped)
+	}
+
+	// Handle ternary operator
+	if strings.Contains(expression, "?") && strings.Contains(expression, ":") {
+		return c.compileTernary(expression, escaped)
+	}
+
+	// Convert PHP variable to Go template variable
+	goExpression := c.convertPHPVariableToGo(expression)
+
+	if escaped {
+		return fmt.Sprintf("{{ %s }}", goExpression)
+	}
+	return fmt.Sprintf("{{ %s | safeHTML }}", goExpression)
+}
+
+// isGoTemplateExpression checks if an expression is already a Go template expression
+func (c *BladeCompiler) isGoTemplateExpression(expression string) bool {
+	// Check for common Go template patterns
+	goPatterns := []string{
+		"range", "if", "else", "end", "with", "template", "define", "block",
+		"len", "index", "printf", "print", "println", "and", "or", "not",
+		"eq", "ne", "lt", "le", "gt", "ge", "call", "html", "js", "urlquery",
+	}
+
+	for _, pattern := range goPatterns {
+		if strings.Contains(expression, pattern) {
+			return true
+		}
+	}
+
+	// Check if it starts with a dot (Go template variable access)
+	if strings.HasPrefix(strings.TrimSpace(expression), ".") {
+		return true
+	}
+
+	return false
+}
+
+// compileNullCoalescing compiles null coalescing operator ??
+func (c *BladeCompiler) compileNullCoalescing(expression string, escaped bool) string {
+	parts := strings.Split(expression, "??")
+	if len(parts) != 2 {
+		return expression
+	}
+
+	variable := strings.TrimSpace(parts[0])
+	defaultValue := strings.TrimSpace(parts[1])
+
+	goVariable := c.convertPHPVariableToGo(variable)
+	goDefault := c.convertPHPVariableToGo(defaultValue)
+
+	if escaped {
+		return fmt.Sprintf("{{default %s %s}}", goDefault, goVariable)
+	}
+	return fmt.Sprintf("{{default %s %s | safeHTML}}", goDefault, goVariable)
+}
+
+// compileTernary compiles ternary operator
+func (c *BladeCompiler) compileTernary(expression string, escaped bool) string {
+	// Simple ternary pattern: condition ? true_value : false_value
+	ternaryRegex := regexp.MustCompile(`([^?]+)\?\s*([^:]+)\s*:\s*(.+)`)
+	matches := ternaryRegex.FindStringSubmatch(expression)
+	if len(matches) != 4 {
+		return expression
+	}
+
+	condition := strings.TrimSpace(matches[1])
+	trueValue := strings.TrimSpace(matches[2])
+	falseValue := strings.TrimSpace(matches[3])
+
+	goCondition := c.convertPHPConditionToGo(condition)
+	goTrueValue := c.convertPHPVariableToGo(trueValue)
+	goFalseValue := c.convertPHPVariableToGo(falseValue)
+
+	if escaped {
+		return fmt.Sprintf("{{if %s}}%s{{else}}%s{{end}}", goCondition, goTrueValue, goFalseValue)
+	}
+	return fmt.Sprintf("{{if %s}}%s{{else}}%s{{end}}", goCondition, goTrueValue+" | safeHTML", goFalseValue+" | safeHTML")
+}
+
+// compileVariables compiles PHP-style variables to Go template variables
+func (c *BladeCompiler) compileVariables(content string) string {
+	// This is handled in compileEchos and other methods
+	return content
+}
+
+// convertPHPVariableToGo converts PHP variables to Go template variables
+func (c *BladeCompiler) convertPHPVariableToGo(phpVar string) string {
+	phpVar = strings.TrimSpace(phpVar)
+
+	// Handle quoted strings
+	if strings.HasPrefix(phpVar, `"`) && strings.HasSuffix(phpVar, `"`) {
+		return phpVar
+	}
+	if strings.HasPrefix(phpVar, `'`) && strings.HasSuffix(phpVar, `'`) {
+		return strings.Replace(phpVar, `'`, `"`, -1)
+	}
+
+	// Handle numbers
+	if matched, _ := regexp.MatchString(`^\d+(\.\d+)?$`, phpVar); matched {
+		return phpVar
+	}
+
+	// Handle booleans
+	if phpVar == "true" || phpVar == "false" {
+		return phpVar
+	}
+
+	// Handle null
+	if phpVar == "null" {
+		return "nil"
+	}
+
+	// Handle PHP variables
+	if strings.HasPrefix(phpVar, "$") {
+		return c.convertPHPVariableAccess(phpVar)
+	}
+
+	// Handle method calls
+	if strings.Contains(phpVar, "->") {
+		return c.convertPHPMethodCallToGo(phpVar)
+	}
+
+	// Handle array access
+	if strings.Contains(phpVar, "[") && strings.Contains(phpVar, "]") {
+		return c.convertArrayAccess(phpVar)
+	}
+
+	// Default: return as is
+	return phpVar
+}
+
+// convertPHPVariableAccess converts PHP variable access to Go template access
+func (c *BladeCompiler) convertPHPVariableAccess(phpVar string) string {
+	// Remove $ prefix
+	varName := strings.TrimPrefix(phpVar, "$")
+
+	// Handle loop variables
+	if c.loopVariables != nil {
+		if goVar, exists := c.loopVariables[varName]; exists {
+			return goVar
+		}
+	}
+
+	// Convert to PascalCase for Go template access
+	return "." + ToPascalCase(varName)
+}
+
+// convertPHPMethodCallToGo converts PHP method calls to Go template calls
+func (c *BladeCompiler) convertPHPMethodCallToGo(phpCall string) string {
+	// Handle $object->method() calls
+	methodRegex := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)->([a-zA-Z_][a-zA-Z0-9_]*)\(\)`)
+	if matches := methodRegex.FindStringSubmatch(phpCall); len(matches) >= 3 {
+		objectName := matches[1]
+		methodName := matches[2]
+		return fmt.Sprintf(".%s.%s", ToPascalCase(objectName), ToPascalCase(methodName))
+	}
+
+	// Handle $object->property access
+	propertyRegex := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)->([a-zA-Z_][a-zA-Z0-9_]*)`)
+	if matches := propertyRegex.FindStringSubmatch(phpCall); len(matches) >= 3 {
+		objectName := matches[1]
+		propertyName := matches[2]
+		return fmt.Sprintf(".%s.%s", ToPascalCase(objectName), ToPascalCase(propertyName))
+	}
+
+	return phpCall
+}
+
+// convertPHPConditionToGo converts PHP conditions to Go template conditions
+func (c *BladeCompiler) convertPHPConditionToGo(condition string) string {
+	condition = strings.TrimSpace(condition)
+
+	// Handle common PHP operators
+	condition = strings.ReplaceAll(condition, "&&", " and ")
+	condition = strings.ReplaceAll(condition, "||", " or ")
+	condition = strings.ReplaceAll(condition, "!", "not ")
+
+	// Convert PHP variables
+	varRegex := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)`)
+	condition = varRegex.ReplaceAllStringFunc(condition, func(match string) string {
+		return c.convertPHPVariableToGo(match)
+	})
+
+	return condition
+}
+
+// convertArrayAccess converts PHP array access to Go template access
+func (c *BladeCompiler) convertArrayAccess(varName string) string {
+	// Handle $array['key'] syntax
+	arrayRegex := regexp.MustCompile(`\$([a-zA-Z_][a-zA-Z0-9_]*)\[['"]([^'"]+)['"]\]`)
+	if matches := arrayRegex.FindStringSubmatch(varName); len(matches) >= 3 {
+		arrayName := matches[1]
+		key := matches[2]
+		return fmt.Sprintf(".%s.%s", ToPascalCase(arrayName), ToPascalCase(key))
+	}
+
+	return varName
+}
+
+// handleVerbatimBlocks handles @verbatim blocks
+func (c *BladeCompiler) handleVerbatimBlocks(content string) string {
+	c.verbatimPlaceholders = make(map[string]string)
+
+	verbatimRegex := regexp.MustCompile(`(?s)@verbatim\s*(.*?)\s*@endverbatim`)
+	counter := 0
+
+	content = verbatimRegex.ReplaceAllStringFunc(content, func(match string) string {
+		matches := verbatimRegex.FindStringSubmatch(match)
+		if len(matches) > 1 {
+			placeholder := fmt.Sprintf("__VERBATIM_PLACEHOLDER_%d__", counter)
+			c.verbatimPlaceholders[placeholder] = matches[1]
+			counter++
+			return placeholder
+		}
+		return match
+	})
+
+	return content
+}
+
+// handleOnceBlocks handles @once blocks
+func (c *BladeCompiler) handleOnceBlocks(content string) string {
+	onceRegex := regexp.MustCompile(`(?s)@once\s*(.*?)\s*@endonce`)
+	content = onceRegex.ReplaceAllString(content, `{{define "once_block"}}$1{{end}}{{template "once_block" .}}`)
+	return content
+}
+
+// restoreVerbatimContent restores verbatim content
+func (c *BladeCompiler) restoreVerbatimContent(content string) string {
+	for placeholder, originalContent := range c.verbatimPlaceholders {
+		content = strings.ReplaceAll(content, placeholder, originalContent)
+	}
+	return content
+}
+
+// cleanupWhitespace cleans up extra whitespace
+func (c *BladeCompiler) cleanupWhitespace(content string) string {
+	// Remove extra newlines
+	content = regexp.MustCompile(`\n\s*\n`).ReplaceAllString(content, "\n")
+
+	// Clean up spaces around template tags
+	content = regexp.MustCompile(`\s*\{\{\s*`).ReplaceAllString(content, "{{")
+	content = regexp.MustCompile(`\s*\}\}\s*`).ReplaceAllString(content, "}}")
+
+	return content
+}
+
+// compileHasSection compiles @hasSection directive
+func (c *BladeCompiler) compileHasSection(args string, content string) string {
+	return fmt.Sprintf("{{if hasSection %s}}", args)
+}
+
+// compileSectionMissing compiles @sectionMissing directive
+func (c *BladeCompiler) compileSectionMissing(args string, content string) string {
+	return fmt.Sprintf("{{if not (hasSection %s)}}", args)
+}
+
+// compileYieldContent compiles @yieldContent directive
+func (c *BladeCompiler) compileYieldContent(args string, content string) string {
+	return fmt.Sprintf("{{yieldContent %s}}", args)
+}
+
+// ToPascalCase converts a string to PascalCase
+func ToPascalCase(s string) string {
+	// Handle empty string
+	if s == "" {
+		return s
+	}
+
+	// Split by common delimiters
+	parts := regexp.MustCompile(`[_\-\s]+`).Split(s, -1)
+
+	var result strings.Builder
+	for _, part := range parts {
+		if len(part) > 0 {
+			result.WriteString(strings.ToUpper(part[:1]) + strings.ToLower(part[1:]))
+		}
+	}
+
+	return result.String()
+}
+
+// compileLang compiles @lang directive
+func (c *BladeCompiler) compileLang(args string, content string) string {
+	return fmt.Sprintf("{{lang %s}}", args)
+}
+
+// compileChoice compiles @choice directive
+func (c *BladeCompiler) compileChoice(args string, content string) string {
+	return fmt.Sprintf("{{choice %s}}", args)
+}
+
+// compileClass compiles @class directive
+func (c *BladeCompiler) compileClass(args string, content string) string {
+	return fmt.Sprintf("{{class %s}}", args)
+}
+
+// compileStyle compiles @style directive
+func (c *BladeCompiler) compileStyle(args string, content string) string {
+	return fmt.Sprintf("{{style %s}}", args)
+}
+
+// compileSelected compiles @selected directive
+func (c *BladeCompiler) compileSelected(args string, content string) string {
+	return fmt.Sprintf("{{if %s}}selected{{end}}", args)
+}
+
+// compileChecked compiles @checked directive
+func (c *BladeCompiler) compileChecked(args string, content string) string {
+	return fmt.Sprintf("{{if %s}}checked{{end}}", args)
+}
+
+// compileDisabled compiles @disabled directive
+func (c *BladeCompiler) compileDisabled(args string, content string) string {
+	return fmt.Sprintf("{{if %s}}disabled{{end}}", args)
+}
+
+// compileReadonly compiles @readonly directive
+func (c *BladeCompiler) compileReadonly(args string, content string) string {
+	return fmt.Sprintf("{{if %s}}readonly{{end}}", args)
+}
+
+// compileRequired compiles @required directive
+func (c *BladeCompiler) compileRequired(args string, content string) string {
+	return fmt.Sprintf("{{if %s}}required{{end}}", args)
+}
+
+// compileOld compiles @old directive
+func (c *BladeCompiler) compileOld(args string, content string) string {
+	return fmt.Sprintf("{{old %s}}", args)
+}
+
+// compileCSRFToken compiles @csrf_token directive
+func (c *BladeCompiler) compileCSRFToken(args string, content string) string {
+	return "{{csrf_token}}"
+}
+
+// compileCSRFField compiles @csrf_field directive
+func (c *BladeCompiler) compileCSRFField(args string, content string) string {
+	return "{{csrf_field}}"
+}
+
+// compileMethodField compiles @method_field directive
+func (c *BladeCompiler) compileMethodField(args string, content string) string {
+	return fmt.Sprintf("{{method_field %s}}", args)
+}
+
+// compileVite compiles @vite directive
+func (c *BladeCompiler) compileVite(args string, content string) string {
+	return fmt.Sprintf("{{vite %s}}", args)
+}
+
+// compileAsset compiles @asset directive
+func (c *BladeCompiler) compileAsset(args string, content string) string {
+	return fmt.Sprintf("{{asset %s}}", args)
+}
+
+// compileRoute compiles @route directive
+func (c *BladeCompiler) compileRoute(args string, content string) string {
+	return fmt.Sprintf("{{route %s}}", args)
+}
+
+// compileURL compiles @url directive
+func (c *BladeCompiler) compileURL(args string, content string) string {
+	return fmt.Sprintf("{{url %s}}", args)
+}
+
+// compileConfig compiles @config directive
+func (c *BladeCompiler) compileConfig(args string, content string) string {
+	return fmt.Sprintf("{{config %s}}", args)
+}
+
+// compileEnvVar compiles @envVar directive
+func (c *BladeCompiler) compileEnvVar(args string, content string) string {
+	return fmt.Sprintf("{{env %s}}", args)
+}
+
+// compileSession compiles @session directive
+func (c *BladeCompiler) compileSession(args string, content string) string {
+	return fmt.Sprintf("{{session %s}}", args)
 }

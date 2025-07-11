@@ -175,7 +175,7 @@ func TestNewBladeEngine(t *testing.T) {
 
 	assert.NotNil(t, engine)
 	assert.NotNil(t, engine.templates)
-	assert.NotNil(t, engine.compiledCache)
+	assert.NotNil(t, engine.templateCache)
 	assert.NotNil(t, engine.functions)
 	assert.NotNil(t, engine.composerMgr)
 	assert.NotNil(t, engine.globalData)
