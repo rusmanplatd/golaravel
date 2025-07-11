@@ -501,7 +501,7 @@ func (c *BladeCompiler) compileBlockDirectives(content string) string {
 
 					// Set up loop variables for the block content processing
 					newVariables := map[string]string{
-						loopVar: "$" + varName,
+						loopVar: varName,
 					}
 					c.pushLoopVariables(newVariables)
 				}
@@ -805,11 +805,11 @@ func (c *BladeCompiler) compileForeach(args string, content string) string {
 
 				// Store loop variables for context-aware conversion
 				c.loopVariables = map[string]string{
-					"$" + keyVar:   "$" + keyVar,
-					"$" + valueVar: "$" + valueVar,
+					keyVar:   keyVar,
+					valueVar: valueVar,
 				}
 
-				return fmt.Sprintf("{{range $%s, $%s := %s}}", keyVar, valueVar, goArrayVar)
+				return fmt.Sprintf("{{range %s, %s := %s}}", keyVar, valueVar, goArrayVar)
 			}
 		} else {
 			// Simple $item syntax - use simple range where current item is accessible as .
@@ -817,11 +817,11 @@ func (c *BladeCompiler) compileForeach(args string, content string) string {
 
 			// Store loop variable for context-aware conversion using stack
 			newVariables := map[string]string{
-				"$" + itemVar: ".",
+				itemVar: itemVar,
 			}
 			c.pushLoopVariables(newVariables)
 
-			return fmt.Sprintf("{{range %s}}", goArrayVar)
+			return fmt.Sprintf("{{range %s := %s}}", itemVar, goArrayVar)
 		}
 	}
 
@@ -865,7 +865,12 @@ func (c *BladeCompiler) compileFor(args string, content string) string {
 					// Loop variables are now set up in compileBlockDirectives
 					varName := strings.TrimPrefix(loopVar, "$")
 
-					return fmt.Sprintf("{{range $%s := seq %s %s}}", varName, startValue, endValue)
+					// Store loop variable for context-aware conversion
+					c.loopVariables = map[string]string{
+						varName: varName,
+					}
+
+					return fmt.Sprintf("{{range %s := seq %s %s}}", varName, startValue, endValue)
 				}
 			}
 		}
@@ -914,11 +919,11 @@ func (c *BladeCompiler) compileForelse(args string, content string) string {
 
 					// Store loop variables for context-aware conversion
 					c.loopVariables = map[string]string{
-						"$" + key:   "$" + key,
-						"$" + value: "$" + value,
+						key:   key,
+						value: value,
 					}
 
-					return fmt.Sprintf("{{range $%s, $%s := %s}}", key, value, collection)
+					return fmt.Sprintf("{{range %s, %s := %s}}", key, value, collection)
 				}
 			} else {
 				// Simple iteration: $items as $item
@@ -926,11 +931,11 @@ func (c *BladeCompiler) compileForelse(args string, content string) string {
 
 				// Store loop variable for context-aware conversion using stack
 				newVariables := map[string]string{
-					"$" + value: ".",
+					value: value,
 				}
 				c.pushLoopVariables(newVariables)
 
-				return fmt.Sprintf("{{range %s}}", collection)
+				return fmt.Sprintf("{{range %s := %s}}", value, collection)
 			}
 		}
 	}
@@ -1812,16 +1817,13 @@ func (c *BladeCompiler) convertPHPVariableToGo(phpVar string) string {
 }
 
 // convertPHPVariableAccess converts PHP variable access to Go template access
-func (c *BladeCompiler) convertPHPVariableAccess(phpVar string) string {
-	// Handle loop variables first (before removing $ prefix)
+func (c *BladeCompiler) convertPHPVariableAccess(varName string) string {
+	// Handle loop variables first
 	if c.loopVariables != nil {
-		if goVar, exists := c.loopVariables[phpVar]; exists {
+		if goVar, exists := c.loopVariables[varName]; exists {
 			return goVar
 		}
 	}
-
-	// Remove $ prefix
-	varName := strings.TrimPrefix(phpVar, "$")
 
 	// Convert to PascalCase for Go template access
 	return "." + ToPascalCase(varName)

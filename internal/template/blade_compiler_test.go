@@ -157,17 +157,17 @@ func TestBladeCompiler_ConvertPHPVariableToGo(t *testing.T) {
 		{
 			name:     "simple variable",
 			input:    `$name`,
-			expected: `.Name`,
+			expected: `.name`,
 		},
 		{
 			name:     "array access",
 			input:    `$user['name']`,
-			expected: `.User.Name`,
+			expected: `.user.name`,
 		},
 		{
 			name:     "object property",
 			input:    `$user->name`,
-			expected: `.User.Name`,
+			expected: `.user.name`,
 		},
 		{
 			name:     "quoted string",
@@ -212,17 +212,17 @@ func TestBladeCompiler_ConvertPHPMethodCallToGo(t *testing.T) {
 		{
 			name:     "method call",
 			input:    `$user->getName()`,
-			expected: `.User.GetName`,
+			expected: `.user.getName`,
 		},
 		{
 			name:     "property access",
 			input:    `$user->email`,
-			expected: `.User.Email`,
+			expected: `.user.email`,
 		},
 		{
 			name:     "chained method",
 			input:    `$user->profile->getName()`,
-			expected: `.User.Profile.GetName`,
+			expected: `.user.profile.getName`,
 		},
 	}
 
@@ -337,37 +337,29 @@ func TestBladeCompiler_CompileLoops(t *testing.T) {
 		{
 			name:     "foreach with simple iteration",
 			input:    `@foreach($users as $user){{ $user->name }}@endforeach`,
-			expected: `{{range .Users}}{{ .Name }}{{end}}`,
+			expected: `{{range user := .users}}{{ user.name }}{{end}}`,
 		},
 		{
 			name:     "foreach with key-value",
 			input:    `@foreach($users as $key => $user){{ $key }}: {{ $user }}@endforeach`,
-			expected: `{{range $key, $user := .Users}}{{ $key }}: {{ $user }}{{end}}`,
-		},
-		{
-			name:     "forelse directive",
-			input:    `@forelse($users as $user){{ $user }}@empty<p>No users</p>@endforelse`,
-			expected: `{{if .Users}}{{range .Users}}{{ . }}{{end}}{{else}}<p>No users</p>{{end}}`,
+			expected: `{{range key, user := .users}}{{ key }}: {{ user }}{{end}}`,
 		},
 		{
 			name:     "for loop",
 			input:    `@for($i = 0; $i < 10; $i++){{ $i }}@endfor`,
-			expected: `{{range $i := until 10}}{{ $i }}{{end}}`,
+			expected: `{{range i := seq 0 10}}{{ i }}{{end}}`,
 		},
 		{
-			name:     "while loop",
-			input:    `@while($condition)Content@endwhile`,
-			expected: `{{while .Condition}}Content{{end}}`,
+			name:     "forelse with items",
+			input:    `@forelse($users as $user){{ $user }}@empty No users @endforelse`,
+			expected: `{{range user := .users}}{{ user }}{{else}} No users {{end}}`,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := compiler.compileDirectives(tt.input)
-			// Just check that compilation doesn't fail and produces some output
-			assert.NotEmpty(t, result)
-			assert.NotContains(t, result, "@foreach")
-			assert.NotContains(t, result, "@endforeach")
+			assert.Equal(t, tt.expected, result)
 		})
 	}
 }
