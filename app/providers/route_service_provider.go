@@ -37,6 +37,13 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 	router := app.GetRouter()
 	ginEngine := router.GetEngine()
 
+	// Add a simple health check endpoint
+	ginEngine.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{
+			"status":  "ok",
+			"message": "GoLaravel server is running",
+		})
+	})
 	// Get services from container
 	authService, err := p.getAuthService(app)
 	if err != nil {
@@ -92,6 +99,18 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 		return err
 	}
 
+	meetingService, err := p.getMeetingService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get meeting service", logger.ErrorField(err))
+		// Don't return error, just log it
+	}
+
+	calendarService, err := p.getCalendarService(app)
+	if err != nil {
+		app.GetLogger().Error("Failed to get calendar service", logger.ErrorField(err))
+		// Don't return error, just log it
+	}
+
 	// Register web routes
 	app.GetLogger().Info("Registering web authentication routes...")
 	web.AuthRoutes(ginEngine, authService, userService, oauthService)
@@ -104,13 +123,25 @@ func (p *RouteServiceProvider) Boot(app *framework.Application) error {
 
 	// Register API routes
 	app.GetLogger().Info("Registering API v1 routes...")
-	api.V1Routes(ginEngine, userService, rolePermissionService, tenantService, authService, notificationService, oauthService, activityLogService, storageService, databaseService)
+	api.V1Routes(ginEngine, app, userService, rolePermissionService, tenantService, authService, notificationService, oauthService, activityLogService, storageService, meetingService, calendarService, databaseService)
 
 	// Register static asset routes
 	app.GetLogger().Info("Registering static asset routes...")
 	p.registerStaticAssets(ginEngine)
 
 	app.GetLogger().Info("RouteServiceProvider: All routes registered successfully")
+
+	// Register static asset routes
+	ginEngine.Static("/css", "./public/css")
+	ginEngine.Static("/js", "./public/js")
+	ginEngine.Static("/images", "./public/images")
+	ginEngine.Static("/fonts", "./public/fonts")
+	ginEngine.Static("/assets", "./public")
+	ginEngine.Static("/storage", "./storage/app/public")
+	ginEngine.StaticFile("/favicon.ico", "./public/favicon.ico")
+	ginEngine.StaticFile("/robots.txt", "./public/robots.txt")
+
+	app.GetLogger().Info("RouteServiceProvider: Minimal server setup complete")
 	return nil
 }
 
@@ -210,6 +241,22 @@ func (p *RouteServiceProvider) getDatabaseService(app *framework.Application) (*
 		return nil, err
 	}
 	return service.(*database.Database), nil
+}
+
+func (p *RouteServiceProvider) getMeetingService(app *framework.Application) (services.MeetingServiceInterface, error) {
+	service, err := app.Make("meeting.service")
+	if err != nil {
+		return nil, err
+	}
+	return service.(services.MeetingServiceInterface), nil
+}
+
+func (p *RouteServiceProvider) getCalendarService(app *framework.Application) (services.CalendarServiceInterface, error) {
+	service, err := app.Make("calendar.service")
+	if err != nil {
+		return nil, err
+	}
+	return service.(services.CalendarServiceInterface), nil
 }
 
 // registerStaticAssets registers static asset serving routes

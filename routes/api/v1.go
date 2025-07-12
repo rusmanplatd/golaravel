@@ -7,6 +7,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/activity"
 	"github.com/rusman-plat-d/golaravel/internal/database"
+	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
 	"github.com/rusman-plat-d/golaravel/internal/storage"
@@ -14,6 +15,7 @@ import (
 
 // V1Routes registers all API v1 routes
 func V1Routes(router *gin.Engine,
+	app *framework.Application,
 	userService services.UserServiceInterface,
 	rolePermissionService services.RolePermissionServiceInterface,
 	tenantService services.TenantServiceInterface,
@@ -22,6 +24,8 @@ func V1Routes(router *gin.Engine,
 	oauthService oauth.OAuthServiceInterface,
 	activityLogService *activity.ActivityLogService,
 	storageService storage.Storage,
+	meetingService services.MeetingServiceInterface,
+	calendarService services.CalendarServiceInterface,
 	db *database.Database,
 ) {
 	// OpenID Connect discovery endpoint (at root level)
@@ -91,12 +95,19 @@ func V1Routes(router *gin.Engine,
 		notificationService,
 		activityLogService,
 	)
-	settingsController := api.NewSettingsController(
-		userService,
-	)
 	fileUploadController := api.NewFileUploadController(
 		storageService,
 		userService,
+	)
+	meetingController := api.NewMeetingController(
+		meetingService,
+	)
+	calendarController := api.NewCalendarController(
+		calendarService,
+	)
+	calendarEventController := api.NewCalendarEventController(
+		calendarService,
+		app,
 	)
 
 	// Authentication routes (no authentication required)
@@ -253,23 +264,18 @@ func V1Routes(router *gin.Engine,
 		roles.DELETE("/:id", roleController.Destroy) // Delete role
 
 		// Role permissions
-		roles.GET("/:id/permissions", roleController.GetPermissions)                     // Get role permissions
-		roles.POST("/:id/permissions", roleController.AssignPermission)                  // Assign permission to role
-		roles.DELETE("/:id/permissions/:permission_id", roleController.RevokePermission) // Revoke permission from role
+		roles.GET("/:id/permissions", roleController.GetPermissions)                          // Get role permissions
+		roles.POST("/:id/permissions", roleController.AssignPermission)                       // Assign permission to role
+		roles.DELETE("/:id/permissions/:permission_id", roleController.RevokePermission)      // Revoke permission from role
+		roles.PUT("/:id/permissions", roleController.SyncPermissions)                         // Sync role permissions
+		roles.POST("/:id/permissions/sync", roleController.SyncPermissions)                   // Alias for sync
+		roles.POST("/:id/permissions/:permission_id/revoke", roleController.RevokePermission) // Alias for revoke
 
 		// Role users
 		roles.GET("/:id/users", roleController.GetUsers) // Get users with role
 
-		// Role operations
-		roles.POST("/:id/clone", roleController.Clone) // Clone role
-
-		// Additional Laravel-style role endpoints
-		roles.POST("/bulk", roleController.BulkActions)                     // Bulk operations
-		roles.GET("/search", roleController.Search)                         // Search roles
-		roles.POST("/:id/sync-permissions", roleController.SyncPermissions) // Sync permissions
-		roles.GET("/:id/hierarchy", roleController.GetHierarchy)            // Get role hierarchy
-		roles.POST("/:id/parent/:parent_id", roleController.SetParent)      // Set parent role
-		roles.DELETE("/:id/parent", roleController.RemoveParent)            // Remove parent role
+		// Additional Laravel-style endpoints
+		roles.GET("/search", roleController.Search) // Search roles
 	}
 
 	// Permission Management API Routes (Admin only)
@@ -282,17 +288,14 @@ func V1Routes(router *gin.Engine,
 		permissions.PUT("/:id", permissionController.Update)     // Update permission
 		permissions.DELETE("/:id", permissionController.Destroy) // Delete permission
 
-		// Permission relationships
+		// Permission roles
 		permissions.GET("/:id/roles", permissionController.GetRoles) // Get roles with permission
+
+		// Permission users
 		permissions.GET("/:id/users", permissionController.GetUsers) // Get users with permission
 
-		// Bulk operations
-		permissions.POST("/bulk", permissionController.BulkCreate) // Bulk create permissions
-
-		// Additional Laravel-style permission endpoints
-		permissions.GET("/search", permissionController.Search)    // Search permissions
-		permissions.GET("/groups", permissionController.GetGroups) // Get permission groups
-		permissions.POST("/sync", permissionController.SyncAll)    // Sync all permissions
+		// Additional Laravel-style endpoints
+		permissions.GET("/search", permissionController.Search) // Search permissions
 	}
 
 	// Tenant Management API Routes (Admin only)
@@ -309,42 +312,24 @@ func V1Routes(router *gin.Engine,
 		tenants.GET("/:id/users", tenantController.GetUsers)                     // Get tenant users
 		tenants.POST("/:id/users", tenantController.AddUser)                     // Add user to tenant
 		tenants.DELETE("/:id/users/:user_id", tenantController.RemoveUser)       // Remove user from tenant
-		tenants.PUT("/:id/users/:user_id/role", tenantController.UpdateUserRole) // Update user role in tenant
+		tenants.PUT("/:id/users/:user_id", tenantController.UpdateUserRole)      // Update user role in tenant
+		tenants.PUT("/:id/users/:user_id/role", tenantController.UpdateUserRole) // Alias for update role
 
-		// Tenant settings and stats
-		tenants.GET("/:id/settings", tenantController.GetSettings)    // Get tenant settings
-		tenants.PUT("/:id/settings", tenantController.UpdateSettings) // Update tenant settings
-		tenants.GET("/:id/stats", tenantController.GetStats)          // Get tenant statistics
-
-		// Additional Laravel-style tenant endpoints
-		tenants.POST("/bulk", tenantController.BulkActions) // Bulk operations
-		tenants.GET("/search", tenantController.Search)     // Search tenants
-		tenants.GET("/export", tenantController.Export)     // Export tenants
+		// Additional Laravel-style endpoints
+		tenants.GET("/search", tenantController.Search) // Search tenants
+		tenants.GET("/export", tenantController.Export) // Export tenants
 	}
 
-	// Notification Management API Routes
+	// Notification API Routes
 	notifications := protected.Group("/notifications")
 	{
-		notifications.GET("", notificationController.GetUserNotifications)      // List notifications with pagination
-		notifications.POST("", notificationController.CreateNotification)       // Create notification
-		notifications.GET("/:id", notificationController.GetNotification)       // Get notification by ID
-		notifications.PUT("/:id", notificationController.UpdateNotification)    // Update notification
-		notifications.DELETE("/:id", notificationController.DeleteNotification) // Delete notification
+		notifications.GET("", notificationController.GetUserNotifications)   // List notifications with pagination
+		notifications.PUT("/:id/read", notificationController.MarkAsRead)    // Mark notification as read
+		notifications.PUT("/read-all", notificationController.MarkAllAsRead) // Mark all notifications as read
 
-		// Notification actions
-		notifications.POST("/:id/read", notificationController.MarkAsRead)     // Mark as read
-		notifications.POST("/:id/unread", notificationController.MarkAsUnread) // Mark as unread
-		notifications.POST("/read-all", notificationController.MarkAllAsRead)  // Mark all as read
-		notifications.DELETE("/delete-all", notificationController.DeleteAll)  // Delete all
-
-		// Bulk operations
-		notifications.POST("/bulk", notificationController.BulkCreate)          // Bulk create
-		notifications.POST("/bulk-actions", notificationController.BulkActions) // Bulk actions
-
-		// Statistics and metadata
-		notifications.GET("/stats", notificationController.GetStats)              // Get statistics
-		notifications.GET("/unread-count", notificationController.GetUnreadCount) // Get unread count
-		notifications.GET("/types", notificationController.GetTypes)              // Get available types
+		// Additional Laravel-style endpoints
+		notifications.POST("/:id/read", notificationController.MarkAsRead)    // Alias for mark as read
+		notifications.POST("/read-all", notificationController.MarkAllAsRead) // Alias for mark all as read
 	}
 
 	// Activity Log API Routes
@@ -382,35 +367,6 @@ func V1Routes(router *gin.Engine,
 		dashboard.GET("/top-users", dashboardController.GetTopUsers)                 // Top users
 	}
 
-	// Settings API Routes
-	settings := protected.Group("/settings")
-	{
-		// System settings (Admin only)
-		systemSettings := settings.Group("/system")
-		systemSettings.Use(middleware.RoleMiddleware("admin"))
-		{
-			systemSettings.GET("", settingsController.GetSystemSettings)        // Get all system settings
-			systemSettings.PUT("", settingsController.UpdateSystemSettings)     // Update multiple settings
-			systemSettings.GET("/:key", settingsController.GetSystemSetting)    // Get specific setting
-			systemSettings.PUT("/:key", settingsController.UpdateSystemSetting) // Update specific setting
-		}
-
-		// User preferences
-		settings.GET("/preferences", settingsController.GetUserPreferences)          // Get user preferences
-		settings.GET("/preferences/:key", settingsController.GetUserPreference)      // Get specific preference
-		settings.PUT("/preferences/:key", settingsController.UpdateUserPreference)   // Update specific preference
-		settings.POST("/preferences/reset", settingsController.ResetUserPreferences) // Reset preferences
-
-		// Settings metadata
-		settings.GET("/available", settingsController.GetAvailableSettings) // Get available settings
-		settings.GET("/export", settingsController.ExportSettings)          // Export settings
-		settings.POST("/import", settingsController.ImportSettings)         // Import settings
-		settings.POST("/validate", settingsController.ValidateSettings)     // Validate settings
-
-		// System operations
-		settings.POST("/cache/clear", settingsController.ClearCache) // Clear cache
-	}
-
 	// File Upload API Routes
 	files := protected.Group("/files")
 	{
@@ -421,6 +377,180 @@ func V1Routes(router *gin.Engine,
 		files.DELETE("/delete", fileUploadController.DeleteFile)            // Delete file
 		files.GET("/list", fileUploadController.ListFiles)                  // List files
 		files.GET("/storage-info", fileUploadController.GetStorageInfo)     // Get storage info
+	}
+
+	// Meeting API Routes
+	meetings := protected.Group("/meetings")
+	{
+		meetings.GET("", meetingController.Index)          // List meetings with pagination
+		meetings.POST("", meetingController.Store)         // Create meeting
+		meetings.GET("/:id", meetingController.Show)       // Get meeting by ID
+		meetings.PUT("/:id", meetingController.Update)     // Update meeting
+		meetings.DELETE("/:id", meetingController.Destroy) // Delete meeting
+
+		// Meeting participants
+		meetings.GET("/:id/participants", meetingController.GetParticipants)                                // Get meeting participants
+		meetings.POST("/:id/participants", meetingController.AddParticipant)                                // Add participant to meeting
+		meetings.DELETE("/:id/participants/:participant_id", meetingController.RemoveParticipant)           // Remove participant from meeting
+		meetings.PUT("/:id/participants/:participant_id/status", meetingController.UpdateParticipantStatus) // Update participant status
+
+		// Meeting actions
+		meetings.POST("/:id/start", meetingController.StartMeeting)   // Start meeting
+		meetings.POST("/:id/end", meetingController.EndMeeting)       // End meeting
+		meetings.POST("/:id/cancel", meetingController.CancelMeeting) // Cancel meeting
+
+		// Meeting filters
+		meetings.GET("/upcoming", meetingController.GetUpcomingMeetings)      // Get upcoming meetings
+		meetings.GET("/past", meetingController.GetPastMeetings)              // Get past meetings
+		meetings.GET("/date-range", meetingController.GetMeetingsByDateRange) // Get meetings by date range
+		meetings.GET("/search", meetingController.SearchMeetings)             // Search meetings
+
+		// LiveKit integration
+		meetings.POST("/:id/livekit/enable", meetingController.EnableLiveKit)                                         // Enable LiveKit for meeting
+		meetings.POST("/:id/livekit/disable", meetingController.DisableLiveKit)                                       // Disable LiveKit for meeting
+		meetings.POST("/:id/recording/enable", meetingController.EnableRecording)                                     // Enable recording for meeting
+		meetings.POST("/:id/recording/disable", meetingController.DisableRecording)                                   // Disable recording for meeting
+		meetings.PUT("/:id/participants/:participant_id/permissions", meetingController.UpdateParticipantPermissions) // Update participant permissions
+
+		// Calendar integration
+		meetings.POST("/:id/calendar-event", meetingController.CreateCalendarEvent) // Create calendar event from meeting
+
+		// Meeting resources
+		meetings.GET("/:id/resources", meetingController.GetResources)                   // Get meeting resources
+		meetings.POST("/:id/resources", meetingController.AddResource)                   // Add resource to meeting
+		meetings.PUT("/:id/resources/:resource_id", meetingController.UpdateResource)    // Update resource
+		meetings.DELETE("/:id/resources/:resource_id", meetingController.RemoveResource) // Remove resource from meeting
+
+		// Breakout rooms
+		meetings.GET("/:id/breakout-rooms", meetingController.GetBreakoutRooms)                     // Get breakout rooms
+		meetings.POST("/:id/breakout-rooms/enable", meetingController.EnableBreakoutRooms)          // Enable breakout rooms
+		meetings.POST("/:id/breakout-rooms/disable", meetingController.DisableBreakoutRooms)        // Disable breakout rooms
+		meetings.POST("/:id/breakout-rooms/assign", meetingController.AssignUserToBreakoutRoom)     // Assign user to breakout room
+		meetings.POST("/:id/breakout-rooms/auto-assign", meetingController.AutoAssignBreakoutRooms) // Auto-assign users to breakout rooms
+	}
+
+	// Meeting Template API Routes
+	// Initialize Meeting Template controller
+	meetingTemplateController := api.NewMeetingTemplateController(app)
+	templates := protected.Group("/meeting-templates")
+	{
+		templates.GET("", meetingTemplateController.Index)          // List templates with pagination
+		templates.POST("", meetingTemplateController.Store)         // Create template
+		templates.GET("/:id", meetingTemplateController.Show)       // Get template by ID
+		templates.PUT("/:id", meetingTemplateController.Update)     // Update template
+		templates.DELETE("/:id", meetingTemplateController.Destroy) // Delete template
+
+		// Template participants
+		templates.GET("/:id/participants", meetingTemplateController.GetParticipants)                      // Get template participants
+		templates.POST("/:id/participants", meetingTemplateController.AddParticipant)                      // Add participant to template
+		templates.DELETE("/:id/participants/:participant_id", meetingTemplateController.RemoveParticipant) // Remove participant from template
+
+		// Template resources
+		templates.GET("/:id/resources", meetingTemplateController.GetResources)                   // Get template resources
+		templates.POST("/:id/resources", meetingTemplateController.AddResource)                   // Add resource to template
+		templates.PUT("/:id/resources/:resource_id", meetingTemplateController.UpdateResource)    // Update resource
+		templates.DELETE("/:id/resources/:resource_id", meetingTemplateController.RemoveResource) // Remove resource from template
+
+		// Template operations
+		templates.POST("/:id/clone", meetingTemplateController.CloneTemplate)          // Clone template
+		templates.POST("/:id/create-meeting", meetingTemplateController.CreateMeeting) // Create meeting from template
+
+		// Template filters
+		templates.GET("/user", meetingTemplateController.GetUserTemplates)                 // Get user templates
+		templates.GET("/category", meetingTemplateController.GetTemplatesByCategory)       // Get templates by category
+		templates.GET("/default", meetingTemplateController.GetDefaultTemplates)           // Get default templates
+		templates.GET("/organization", meetingTemplateController.GetOrganizationTemplates) // Get organization-wide templates
+		templates.GET("/search", meetingTemplateController.SearchTemplates)                // Search templates
+	}
+
+	// LiveKit API Routes
+	// Initialize LiveKit controller
+	livekitController := api.NewLiveKitController(app)
+	livekit := protected.Group("/livekit")
+	{
+		livekit.GET("/rooms", livekitController.GetRooms)                                          // List all rooms
+		livekit.POST("/rooms", livekitController.CreateRoom)                                       // Create a new room
+		livekit.DELETE("/rooms/:name", livekitController.DeleteRoom)                               // Delete a room
+		livekit.GET("/rooms/:name", livekitController.GetRoom)                                     // Get room details
+		livekit.GET("/rooms/:name/participants", livekitController.ListParticipants)               // List participants in a room
+		livekit.DELETE("/rooms/:name/participants/:identity", livekitController.RemoveParticipant) // Remove participant from room
+		livekit.POST("/token", livekitController.CreateToken)                                      // Create access token
+
+		// Integration with meetings
+		livekit.POST("/meetings/:id/room", livekitController.CreateRoomForMeeting)   // Create a LiveKit room for a meeting
+		livekit.POST("/meetings/:id/token", livekitController.CreateTokenForMeeting) // Create a token for a meeting participant
+	}
+
+	// Recording API Routes
+	// Initialize Recording controller
+	recordingController := api.NewRecordingController(app)
+	recordings := protected.Group("/recordings")
+	{
+		recordings.POST("", recordingController.StartRecording)                    // Start recording a room
+		recordings.POST("/stop", recordingController.StopRecording)                // Stop recording a room
+		recordings.GET("/:id", recordingController.GetRecording)                   // Get recording by ID
+		recordings.GET("", recordingController.ListRecordings)                     // List recordings for a room
+		recordings.DELETE("/:id", recordingController.DeleteRecording)             // Delete a recording
+		recordings.POST("/:id/transcript", recordingController.GenerateTranscript) // Generate transcript for a recording
+		recordings.GET("/:id/stats", recordingController.GetRecordingStats)        // Get recording statistics
+
+		// Integration with meetings
+		recordings.POST("/meetings/:id/start", recordingController.StartMeetingRecording) // Start recording a meeting
+		recordings.POST("/meetings/:id/stop", recordingController.StopMeetingRecording)   // Stop recording a meeting
+	}
+
+	// Calendar API Routes
+	calendars := protected.Group("/calendars")
+	{
+		calendars.GET("", calendarController.Index)          // List calendars with pagination
+		calendars.POST("", calendarController.Store)         // Create calendar
+		calendars.GET("/:id", calendarController.Show)       // Get calendar by ID
+		calendars.PUT("/:id", calendarController.Update)     // Update calendar
+		calendars.DELETE("/:id", calendarController.Destroy) // Delete calendar
+
+		// Calendar events
+		calendars.GET("/:id/events", calendarController.GetEvents) // Get calendar events
+
+		// Calendar sharing
+		calendars.POST("/:id/share", calendarController.ShareCalendar)          // Share calendar with user
+		calendars.DELETE("/:id/share/:user_id", calendarController.RemoveShare) // Remove calendar share
+		calendars.PUT("/:id/share/:user_id", calendarController.UpdateShare)    // Update calendar share permission
+		calendars.GET("/:id/shares", calendarController.GetShares)              // Get calendar shares
+
+		// User calendars
+		calendars.GET("/user", calendarController.GetUserCalendars)     // Get user calendars
+		calendars.GET("/shared", calendarController.GetSharedCalendars) // Get calendars shared with user
+	}
+
+	// Calendar Event API Routes
+	events := protected.Group("/calendar-events")
+	{
+		events.GET("", calendarEventController.Index)          // List events with pagination
+		events.POST("", calendarEventController.Store)         // Create event
+		events.GET("/:id", calendarEventController.Show)       // Get event by ID
+		events.PUT("/:id", calendarEventController.Update)     // Update event
+		events.DELETE("/:id", calendarEventController.Destroy) // Delete event
+
+		// Event attendees
+		events.GET("/:id/attendees", calendarEventController.GetAttendees)                             // Get event attendees
+		events.POST("/:id/attendees", calendarEventController.AddAttendee)                             // Add attendee to event
+		events.DELETE("/:id/attendees/:attendee_id", calendarEventController.RemoveAttendee)           // Remove attendee from event
+		events.PUT("/:id/attendees/:attendee_id/status", calendarEventController.UpdateAttendeeStatus) // Update attendee status
+
+		// Event filters
+		events.GET("/date-range", calendarEventController.GetEventsByDateRange) // Get events by date range
+		events.GET("/upcoming", calendarEventController.GetUpcomingEvents)      // Get upcoming events
+		events.GET("/search", calendarEventController.SearchEvents)             // Search events
+
+		// LiveKit integration
+		events.POST("/:id/livekit/enable", calendarEventController.EnableLiveKit)                                // Enable LiveKit for event
+		events.POST("/:id/livekit/disable", calendarEventController.DisableLiveKit)                              // Disable LiveKit for event
+		events.POST("/:id/livekit/token", calendarEventController.CreateLiveKitToken)                            // Create LiveKit token for event
+		events.PUT("/:id/attendees/:attendee_id/permissions", calendarEventController.UpdateAttendeePermissions) // Update attendee permissions
+
+		// Meeting integration
+		events.POST("/from-meeting", calendarEventController.CreateFromMeeting)   // Create event from meeting
+		events.POST("/:id/sync-meeting", calendarEventController.SyncWithMeeting) // Sync event with meeting
 	}
 
 	// Public routes (no authentication required)
