@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"reflect"
 	"syscall"
 
 	"github.com/joho/godotenv"
@@ -160,17 +161,25 @@ func (app *Application) Boot() error {
 	}
 
 	// Register all providers
-	for _, provider := range app.providers {
+	app.logger.Info("Registering all service providers...")
+	for i, provider := range app.providers {
+		providerName := reflect.TypeOf(provider).String()
+		app.logger.Info(fmt.Sprintf("Registering provider %d/%d: %s", i+1, len(app.providers), providerName))
 		if err := provider.Register(app); err != nil {
-			return fmt.Errorf("failed to register provider: %w", err)
+			return fmt.Errorf("failed to register provider %s: %w", providerName, err)
 		}
+		app.logger.Info(fmt.Sprintf("Provider registered successfully: %s", providerName))
 	}
 
 	// Boot all providers after registration
-	for _, provider := range app.providers {
+	app.logger.Info("Booting all service providers...")
+	for i, provider := range app.providers {
+		providerName := reflect.TypeOf(provider).String()
+		app.logger.Info(fmt.Sprintf("Booting provider %d/%d: %s", i+1, len(app.providers), providerName))
 		if err := provider.Boot(app); err != nil {
-			return fmt.Errorf("failed to boot provider: %w", err)
+			return fmt.Errorf("failed to boot provider %s: %w", providerName, err)
 		}
+		app.logger.Info(fmt.Sprintf("Provider booted successfully: %s", providerName))
 	}
 
 	// Boot middleware after services are registered

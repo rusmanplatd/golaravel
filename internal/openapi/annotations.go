@@ -547,7 +547,7 @@ func (ap *AnnotationParser) ApplyAnnotationsToSpec(spec *OpenAPISpec, controller
 				}
 			}
 			if !found {
-				spec.Tags = append(spec.Tags, Tag{Name: tag})
+				spec.Tags = append(spec.Tags, Tag{Name: tag, Description: controllerAnnotation.Description})
 			}
 		}
 
@@ -561,6 +561,18 @@ func (ap *AnnotationParser) ApplyAnnotationsToSpec(spec *OpenAPISpec, controller
 	for fileName, methods := range methodAnnotations {
 		for methodName, annotation := range methods {
 			ap.applyMethodAnnotationToOperation(spec, fileName, methodName, annotation)
+		}
+	}
+
+	// Process @Router annotations to ensure all routes are registered
+	for _, methods := range methodAnnotations {
+		for methodName, annotation := range methods {
+			// Check if there's a @Router annotation
+			for _, line := range strings.Split(methodName, "\n") {
+				if strings.Contains(line, "@Router") {
+					ap.processRouterAnnotation(spec, line, annotation)
+				}
+			}
 		}
 	}
 }
@@ -672,4 +684,122 @@ func (ap *AnnotationParser) applyAnnotationToOperation(operation *Operation, ann
 	if len(annotation.Security) > 0 {
 		operation.Security = annotation.Security
 	}
+}
+
+// processRouterAnnotation processes @Router annotations and ensures routes are registered
+func (ap *AnnotationParser) processRouterAnnotation(spec *OpenAPISpec, line string, annotation *MethodAnnotation) {
+	// Parse @Router annotation
+	// Format: @Router /path [method]
+	routerRegex := regexp.MustCompile(`@Router\s+([^\s]+)\s+\[([^\]]+)\]`)
+	matches := routerRegex.FindStringSubmatch(line)
+
+	if len(matches) < 3 {
+		return
+	}
+
+	path := matches[1]
+	method := strings.ToLower(matches[2])
+
+	// Check if path exists in spec
+	if spec.Paths == nil {
+		spec.Paths = make(map[string]PathItem)
+	}
+
+	// Get or create path item
+	pathItem, exists := spec.Paths[path]
+	if !exists {
+		pathItem = PathItem{}
+	}
+
+	// Create operation if it doesn't exist
+	var operation *Operation
+	switch method {
+	case "get":
+		if pathItem.Get == nil {
+			pathItem.Get = &Operation{}
+		}
+		operation = pathItem.Get
+	case "post":
+		if pathItem.Post == nil {
+			pathItem.Post = &Operation{}
+		}
+		operation = pathItem.Post
+	case "put":
+		if pathItem.Put == nil {
+			pathItem.Put = &Operation{}
+		}
+		operation = pathItem.Put
+	case "delete":
+		if pathItem.Delete == nil {
+			pathItem.Delete = &Operation{}
+		}
+		operation = pathItem.Delete
+	case "patch":
+		if pathItem.Patch == nil {
+			pathItem.Patch = &Operation{}
+		}
+		operation = pathItem.Patch
+	case "options":
+		if pathItem.Options == nil {
+			pathItem.Options = &Operation{}
+		}
+		operation = pathItem.Options
+	case "head":
+		if pathItem.Head == nil {
+			pathItem.Head = &Operation{}
+		}
+		operation = pathItem.Head
+	default:
+		return
+	}
+
+	// Apply annotation to operation
+	if operation != nil {
+		if annotation.Summary != "" {
+			operation.Summary = annotation.Summary
+		}
+		if annotation.Description != "" {
+			operation.Description = annotation.Description
+		}
+		if annotation.OperationID != "" {
+			operation.OperationID = annotation.OperationID
+		}
+		if len(annotation.Tags) > 0 {
+			operation.Tags = annotation.Tags
+		}
+		if annotation.Deprecated {
+			operation.Deprecated = true
+		}
+
+		// Apply parameters
+		if len(annotation.Parameters) > 0 {
+			if operation.Parameters == nil {
+				operation.Parameters = make([]Parameter, 0)
+			}
+			operation.Parameters = append(operation.Parameters, annotation.Parameters...)
+		}
+
+		// Apply request body
+		if annotation.RequestBody != nil {
+			operation.RequestBody = annotation.RequestBody
+		}
+
+		// Apply responses
+		if len(annotation.Responses) > 0 {
+			if operation.Responses == nil {
+				operation.Responses = make(map[string]Response)
+			}
+			for code, response := range annotation.Responses {
+				operation.Responses[code] = response
+			}
+		}
+
+		// Apply security
+		if len(annotation.Security) > 0 {
+			operation.Security = annotation.Security
+		}
+	}
+
+	// Update path in spec
+	spec.Paths[path] = pathItem
 }

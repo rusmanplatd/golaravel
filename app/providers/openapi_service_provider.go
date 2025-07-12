@@ -1,6 +1,9 @@
 package providers
 
 import (
+	"os"
+	"path/filepath"
+
 	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/openapi"
@@ -127,8 +130,22 @@ func (p *OpenAPIServiceProvider) configureRouteAnalysis(app *framework.Applicati
 	// Configure automatic analysis of controller files
 	controllerPaths := []string{
 		"app/controllers/api",
+		"app/controllers/api/v1",
 	}
 
+	// Scan all subdirectories in app/controllers/api
+	apiDir := "app/controllers/api"
+	entries, err := os.ReadDir(apiDir)
+	if err == nil {
+		for _, entry := range entries {
+			if entry.IsDir() {
+				dirPath := filepath.Join(apiDir, entry.Name())
+				controllerPaths = append(controllerPaths, dirPath)
+			}
+		}
+	}
+
+	// Process each controller path
 	for _, path := range controllerPaths {
 		// Parse annotations from controller files
 		controllerAnnotations, methodAnnotations, err := annotationParser.ParseControllerDirectory(path)
@@ -144,9 +161,13 @@ func (p *OpenAPIServiceProvider) configureRouteAnalysis(app *framework.Applicati
 
 	// Analyze routes and generate OpenAPI spec
 	router := app.GetRouter()
-	if err := analyzer.AnalyzeRoutes(router.GetEngine().Routes()); err != nil {
+	routes := router.GetEngine().Routes()
+	if err := analyzer.AnalyzeRoutes(routes); err != nil {
 		app.GetLogger().Error("Failed to analyze routes for OpenAPI generation: " + err.Error())
 	}
+
+	// Add analyzed routes to the OpenAPI specification
+	generator.AddRoutesToSpec(analyzer.GetRoutes())
 
 	// Generate and validate the OpenAPI specification
 	validationErrors := generator.Validate()
@@ -336,31 +357,31 @@ func (p *OpenAPIServiceProvider) setupGenerationHooks(app *framework.Application
 		},
 	})
 
-	// Add common tags
-	generator.AddTag(openapi.Tag{
-		Name:        "Authentication",
-		Description: "Authentication and authorization endpoints",
-	})
+	// // Add common tags
+	// generator.AddTag(openapi.Tag{
+	// 	Name:        "Authentication",
+	// 	Description: "Authentication and authorization endpoints",
+	// })
 
-	generator.AddTag(openapi.Tag{
-		Name:        "Users",
-		Description: "User management and profile operations",
-	})
+	// generator.AddTag(openapi.Tag{
+	// 	Name:        "Users",
+	// 	Description: "User management and profile operations",
+	// })
 
-	generator.AddTag(openapi.Tag{
-		Name:        "Roles",
-		Description: "Role-based access control management",
-	})
+	// generator.AddTag(openapi.Tag{
+	// 	Name:        "Roles",
+	// 	Description: "Role-based access control management",
+	// })
 
-	generator.AddTag(openapi.Tag{
-		Name:        "Permissions",
-		Description: "Permission management and assignment",
-	})
+	// generator.AddTag(openapi.Tag{
+	// 	Name:        "Permissions",
+	// 	Description: "Permission management and assignment",
+	// })
 
-	generator.AddTag(openapi.Tag{
-		Name:        "Tenants",
-		Description: "Multi-tenant organization management",
-	})
+	// generator.AddTag(openapi.Tag{
+	// 	Name:        "Tenants",
+	// 	Description: "Multi-tenant organization management",
+	// })
 
 	// Set global security requirements
 	generator.SetGlobalSecurity([]openapi.SecurityRequirement{

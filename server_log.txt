@@ -1,0 +1,41 @@
+[34mℹ[0m Starting GoLaravel application...
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[34mℹ[0m Checking for processes using port 8080...
+{"level":"info","ts":1752311296.2103937,"caller":"framework/application.go:145","msg":"Booting application..."}
+{"level":"info","ts":1752311296.2106256,"caller":"framework/application.go:134","msg":"Core service providers will be registered by the application bootstrap"}
+{"level":"info","ts":1752311296.210639,"caller":"framework/application.go:164","msg":"Registering all service providers..."}
+{"level":"info","ts":1752311296.2106547,"caller":"framework/application.go:167","msg":"Registering provider 1/13: *providers.AppServiceProvider"}
+{"level":"info","ts":1752311296.2106714,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.AppServiceProvider"}
+{"level":"info","ts":1752311296.2106783,"caller":"framework/application.go:167","msg":"Registering provider 2/13: *providers.TemplateServiceProvider"}
+{"level":"info","ts":1752311296.2106843,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.TemplateServiceProvider"}
+{"level":"info","ts":1752311296.2106924,"caller":"framework/application.go:167","msg":"Registering provider 3/13: *providers.WebServiceProvider"}
+{"level":"info","ts":1752311296.2106972,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.WebServiceProvider"}
+{"level":"info","ts":1752311296.2107027,"caller":"framework/application.go:167","msg":"Registering provider 4/13: *providers.RouteServiceProvider"}
+{"level":"info","ts":1752311296.2107084,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.RouteServiceProvider"}
+{"level":"info","ts":1752311296.2107143,"caller":"framework/application.go:167","msg":"Registering provider 5/13: *providers.FacadeServiceProvider"}
+{"level":"info","ts":1752311296.2107205,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.FacadeServiceProvider"}
+{"level":"info","ts":1752311296.2107265,"caller":"framework/application.go:167","msg":"Registering provider 6/13: *providers.EventServiceProvider"}
+{"level":"info","ts":1752311296.210731,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.EventServiceProvider"}
+{"level":"info","ts":1752311296.2107406,"caller":"framework/application.go:167","msg":"Registering provider 7/13: *providers.ObserverServiceProvider"}
+{"level":"info","ts":1752311296.2107468,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.ObserverServiceProvider"}
+{"level":"info","ts":1752311296.2107525,"caller":"framework/application.go:167","msg":"Registering provider 8/13: *providers.StorageServiceProvider"}
+{"level":"info","ts":1752311296.2107623,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.StorageServiceProvider"}
+{"level":"info","ts":1752311296.210768,"caller":"framework/application.go:167","msg":"Registering provider 9/13: *providers.FactoryServiceProvider"}
+{"level":"info","ts":1752311296.210773,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.FactoryServiceProvider"}
+{"level":"info","ts":1752311296.2107787,"caller":"framework/application.go:167","msg":"Registering provider 10/13: *providers.BroadcastingServiceProvider"}
+{"level":"info","ts":1752311296.2108,"caller":"providers/broadcasting_service_provider.go:22","msg":"BroadcastingServiceProvider: Registering broadcasting services"}
+{"level":"info","ts":1752311296.2108226,"caller":"providers/broadcasting_service_provider.go:69","msg":"BroadcastingServiceProvider: Broadcasting services registered successfully"}
+{"level":"info","ts":1752311296.2108278,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.BroadcastingServiceProvider"}
+{"level":"info","ts":1752311296.2108324,"caller":"framework/application.go:167","msg":"Registering provider 11/13: *providers.LocalizationServiceProvider"}
+{"level":"info","ts":1752311296.21085,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.LocalizationServiceProvider"}
+{"level":"info","ts":1752311296.2108564,"caller":"framework/application.go:167","msg":"Registering provider 12/13: *providers.CacheServiceProvider"}
+{"level":"info","ts":1752311296.210871,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.CacheServiceProvider"}
+{"level":"info","ts":1752311296.210877,"caller":"framework/application.go:167","msg":"Registering provider 13/13: *providers.OpenAPIServiceProvider"}
+{"level":"info","ts":1752311296.210884,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.OpenAPIServiceProvider"}
+{"level":"info","ts":1752311296.21089,"caller":"framework/application.go:175","msg":"Booting all service providers..."}
+{"level":"info","ts":1752311296.210899,"caller":"framework/application.go:178","msg":"Booting provider 1/13: *providers.AppServiceProvider"}
+{"level":"info","ts":1752311296.2109056,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.AppServiceProvider"}
+{"level":"info","ts":1752311296.2109115,"caller":"framework/application.go:178","msg":"Booting provider 2/13: *providers.TemplateServiceProvider"}

@@ -719,3 +719,101 @@ func (g *Generator) GetStatistics() map[string]interface{} {
 
 	return stats
 }
+
+// AddRoutesToSpec adds analyzed routes to the OpenAPI specification
+func (g *Generator) AddRoutesToSpec(routes []RouteInfo) {
+	// Initialize paths if needed
+	if g.spec.Paths == nil {
+		g.spec.Paths = make(map[string]PathItem)
+	}
+
+	// Process each route
+	for _, route := range routes {
+		// Skip non-API routes
+		if !strings.Contains(route.Path, "/api/") {
+			continue
+		}
+
+		// Get or create path item
+		pathItem, exists := g.spec.Paths[route.Path]
+		if !exists {
+			pathItem = PathItem{}
+		}
+
+		// Create operation
+		operation := &Operation{
+			Tags:        route.Tags,
+			Summary:     route.Summary,
+			Description: route.Description,
+			OperationID: route.HandlerName,
+			Parameters:  []Parameter{},
+			Responses:   make(map[string]Response),
+			Security:    route.Security,
+		}
+
+		// Add parameters
+		for _, param := range route.Parameters {
+			operation.Parameters = append(operation.Parameters, Parameter{
+				Name:        param.Name,
+				In:          param.In,
+				Description: param.Description,
+				Required:    param.Required,
+				Schema: &Schema{
+					Type: param.Type,
+				},
+				Example: param.Example,
+			})
+		}
+
+		// Add request body if present
+		if route.RequestBody != nil {
+			operation.RequestBody = &RequestBody{
+				Description: route.RequestBody.Description,
+				Required:    route.RequestBody.Required,
+				Content: map[string]MediaType{
+					route.RequestBody.ContentType: {
+						Schema: &Schema{
+							Type: "object",
+						},
+						Example: route.RequestBody.Example,
+					},
+				},
+			}
+		}
+
+		// Add responses
+		for code, resp := range route.Responses {
+			operation.Responses[code] = Response{
+				Description: resp.Description,
+				Content: map[string]MediaType{
+					resp.ContentType: {
+						Schema:  resp.Schema,
+						Example: resp.Example,
+					},
+				},
+				Headers: resp.Headers,
+			}
+		}
+
+		// Add operation to path item based on HTTP method
+		switch route.Method {
+		case "GET":
+			pathItem.Get = operation
+		case "POST":
+			pathItem.Post = operation
+		case "PUT":
+			pathItem.Put = operation
+		case "DELETE":
+			pathItem.Delete = operation
+		case "PATCH":
+			pathItem.Patch = operation
+		case "OPTIONS":
+			pathItem.Options = operation
+		case "HEAD":
+			pathItem.Head = operation
+		}
+
+		// Update path in spec
+		g.spec.Paths[route.Path] = pathItem
+	}
+}

@@ -1,0 +1,368 @@
+[34mℹ[0m Starting GoLaravel application...
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[34mℹ[0m Checking for processes using port 8080...
+{"level":"info","ts":1752312769.813344,"caller":"framework/application.go:145","msg":"Booting application..."}
+{"level":"info","ts":1752312769.8136256,"caller":"framework/application.go:134","msg":"Core service providers will be registered by the application bootstrap"}
+{"level":"info","ts":1752312769.8136418,"caller":"framework/application.go:164","msg":"Registering all service providers..."}
+{"level":"info","ts":1752312769.8136723,"caller":"framework/application.go:167","msg":"Registering provider 1/9: *providers.AppServiceProvider"}
+{"level":"info","ts":1752312769.8136916,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.AppServiceProvider"}
+{"level":"info","ts":1752312769.8137007,"caller":"framework/application.go:167","msg":"Registering provider 2/9: *providers.RouteServiceProvider"}
+{"level":"info","ts":1752312769.8137074,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.RouteServiceProvider"}
+{"level":"info","ts":1752312769.8137128,"caller":"framework/application.go:167","msg":"Registering provider 3/9: *providers.FacadeServiceProvider"}
+{"level":"info","ts":1752312769.8137248,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.FacadeServiceProvider"}
+{"level":"info","ts":1752312769.8137343,"caller":"framework/application.go:167","msg":"Registering provider 4/9: *providers.EventServiceProvider"}
+{"level":"info","ts":1752312769.8137407,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.EventServiceProvider"}
+{"level":"info","ts":1752312769.813746,"caller":"framework/application.go:167","msg":"Registering provider 5/9: *providers.ObserverServiceProvider"}
+{"level":"info","ts":1752312769.8137524,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.ObserverServiceProvider"}
+{"level":"info","ts":1752312769.8137622,"caller":"framework/application.go:167","msg":"Registering provider 6/9: *providers.StorageServiceProvider"}
+{"level":"info","ts":1752312769.8138046,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.StorageServiceProvider"}
+{"level":"info","ts":1752312769.8138125,"caller":"framework/application.go:167","msg":"Registering provider 7/9: *providers.FactoryServiceProvider"}
+{"level":"info","ts":1752312769.8138223,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.FactoryServiceProvider"}
+{"level":"info","ts":1752312769.813829,"caller":"framework/application.go:167","msg":"Registering provider 8/9: *providers.BroadcastingServiceProvider"}
+{"level":"info","ts":1752312769.813835,"caller":"providers/broadcasting_service_provider.go:22","msg":"BroadcastingServiceProvider: Registering broadcasting services"}
+{"level":"info","ts":1752312769.8138607,"caller":"providers/broadcasting_service_provider.go:69","msg":"BroadcastingServiceProvider: Broadcasting services registered successfully"}
+{"level":"info","ts":1752312769.8138678,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.BroadcastingServiceProvider"}
+{"level":"info","ts":1752312769.8138738,"caller":"framework/application.go:167","msg":"Registering provider 9/9: *providers.OpenAPIServiceProvider"}
+{"level":"info","ts":1752312769.8138814,"caller":"framework/application.go:171","msg":"Provider registered successfully: *providers.OpenAPIServiceProvider"}
+{"level":"info","ts":1752312769.813888,"caller":"framework/application.go:175","msg":"Booting all service providers..."}
+{"level":"info","ts":1752312769.8139079,"caller":"framework/application.go:178","msg":"Booting provider 1/9: *providers.AppServiceProvider"}
+{"level":"info","ts":1752312769.8139167,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.AppServiceProvider"}
+{"level":"info","ts":1752312769.813927,"caller":"framework/application.go:178","msg":"Booting provider 2/9: *providers.RouteServiceProvider"}
+{"level":"info","ts":1752312769.8139405,"caller":"providers/route_service_provider.go:34","msg":"RouteServiceProvider: Starting route registration..."}
+{"level":"info","ts":1752312770.2365627,"caller":"providers/route_service_provider.go:96","msg":"Registering web authentication routes..."}
+[GIN-debug] GET    /debug-auth               --> github.com/rusman-plat-d/golaravel/routes/web.AuthRoutes.func1 (3 handlers)
+[GIN-debug] GET    /debug-auth-login         --> github.com/rusman-plat-d/golaravel/routes/web.AuthRoutes.func2 (3 handlers)
+[GIN-debug] GET    /debug-auth-controller    --> github.com/rusman-plat-d/golaravel/routes/web.AuthRoutes.func3 (3 handlers)
+[GIN-debug] GET    /auth/login               --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ShowLoginForm-fm (9 handlers)
+[GIN-debug] POST   /auth/login               --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).Login-fm (9 handlers)
+[GIN-debug] GET    /auth/register            --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ShowRegisterForm-fm (9 handlers)
+[GIN-debug] POST   /auth/register            --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).Register-fm (9 handlers)
+[GIN-debug] GET    /auth/forgot-password     --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ShowForgotPasswordForm-fm (9 handlers)
+[GIN-debug] POST   /auth/forgot-password     --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ForgotPassword-fm (9 handlers)
+[GIN-debug] GET    /auth/reset-password      --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ShowResetPasswordForm-fm (9 handlers)
+[GIN-debug] POST   /auth/reset-password      --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ResetPassword-fm (9 handlers)
+[GIN-debug] GET    /auth/verify-email        --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).VerifyEmail-fm (9 handlers)
+[GIN-debug] POST   /auth/resend-verification --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ResendVerification-fm (9 handlers)
+[GIN-debug] GET    /auth/profile             --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ShowProfile-fm (9 handlers)
+[GIN-debug] POST   /auth/profile             --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).UpdateProfile-fm (9 handlers)
+[GIN-debug] GET    /auth/change-password     --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ShowChangePasswordForm-fm (9 handlers)
+[GIN-debug] POST   /auth/change-password     --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).ChangePassword-fm (9 handlers)
+[GIN-debug] POST   /auth/logout              --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).Logout-fm (9 handlers)
+[GIN-debug] GET    /dashboard                --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*AuthController).Dashboard-fm (9 handlers)
+[GIN-debug] GET    /account/apps/            --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*OAuthManagementController).Index-fm (9 handlers)
+[GIN-debug] GET    /account/apps/:client_id  --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*OAuthManagementController).Show-fm (9 handlers)
+[GIN-debug] POST   /account/apps/:client_id/revoke --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*OAuthManagementController).Revoke-fm (9 handlers)
+[GIN-debug] POST   /account/apps/:client_id/permissions --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*OAuthManagementController).UpdatePermissions-fm (9 handlers)
+[GIN-debug] GET    /account/apps/stats       --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*OAuthManagementController).GetStats-fm (9 handlers)
+[GIN-debug] POST   /account/tokens/:token_id/revoke --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*OAuthManagementController).RevokeToken-fm (9 handlers)
+[GIN-debug] GET    /device/                  --> github.com/rusman-plat-d/golaravel/routes/web.AuthRoutes.func4 (9 handlers)
+[GIN-debug] GET    /login                    --> github.com/rusman-plat-d/golaravel/routes/web.AuthRoutes.func5 (3 handlers)
+[GIN-debug] GET    /register                 --> github.com/rusman-plat-d/golaravel/routes/web.AuthRoutes.func6 (3 handlers)
+[GIN-debug] GET    /test-template            --> github.com/rusman-plat-d/golaravel/routes/web.AuthRoutes.func7 (3 handlers)
+[GIN-debug] GET    /test-simple              --> github.com/rusman-plat-d/golaravel/routes/web.AuthRoutes.func8 (3 handlers)
+{"level":"info","ts":1752312770.2366703,"caller":"providers/route_service_provider.go:99","msg":"Registering web admin routes..."}
+[GIN-debug] GET    /admin/                   --> github.com/rusman-plat-d/golaravel/routes/web.AdminRoutes.func1 (10 handlers)
+[GIN-debug] GET    /admin/dashboard          --> github.com/rusman-plat-d/golaravel/routes/web.AdminRoutes.func2 (10 handlers)
+[GIN-debug] GET    /admin/users              --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).Index-fm (10 handlers)
+[GIN-debug] GET    /admin/users/create       --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).Create-fm (10 handlers)
+[GIN-debug] POST   /admin/users/             --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).Store-fm (10 handlers)
+[GIN-debug] GET    /admin/users/:id          --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).Show-fm (10 handlers)
+[GIN-debug] GET    /admin/users/:id/edit     --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).Edit-fm (10 handlers)
+[GIN-debug] PUT    /admin/users/:id          --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).Update-fm (10 handlers)
+[GIN-debug] DELETE /admin/users/:id          --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).Destroy-fm (10 handlers)
+[GIN-debug] POST   /admin/users/:id/roles    --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).AssignRole-fm (10 handlers)
+[GIN-debug] DELETE /admin/users/:id/roles/:role_id --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).RevokeRole-fm (10 handlers)
+[GIN-debug] POST   /admin/users/bulk         --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).BulkActions-fm (10 handlers)
+[GIN-debug] POST   /admin/users/:id/password --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).ResetPassword-fm (10 handlers)
+[GIN-debug] GET    /admin/users/export       --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*UserController).Export-fm (10 handlers)
+[GIN-debug] GET    /admin/roles              --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).Index-fm (10 handlers)
+[GIN-debug] GET    /admin/roles/create       --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).Create-fm (10 handlers)
+[GIN-debug] POST   /admin/roles/             --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).Store-fm (10 handlers)
+[GIN-debug] GET    /admin/roles/:id          --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).Show-fm (10 handlers)
+[GIN-debug] GET    /admin/roles/:id/edit     --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).Edit-fm (10 handlers)
+[GIN-debug] PUT    /admin/roles/:id          --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).Update-fm (10 handlers)
+[GIN-debug] DELETE /admin/roles/:id          --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).Destroy-fm (10 handlers)
+[GIN-debug] POST   /admin/roles/:id/permissions --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).AssignPermission-fm (10 handlers)
+[GIN-debug] DELETE /admin/roles/:id/permissions/:permission_id --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).RevokePermission-fm (10 handlers)
+[GIN-debug] POST   /admin/roles/:id/clone    --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*RoleController).Clone-fm (10 handlers)
+[GIN-debug] GET    /admin/permissions        --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*PermissionController).Index-fm (10 handlers)
+[GIN-debug] GET    /admin/permissions/create --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*PermissionController).Create-fm (10 handlers)
+[GIN-debug] POST   /admin/permissions/       --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*PermissionController).Store-fm (10 handlers)
+[GIN-debug] GET    /admin/permissions/:id    --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*PermissionController).Show-fm (10 handlers)
+[GIN-debug] GET    /admin/permissions/:id/edit --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*PermissionController).Edit-fm (10 handlers)
+[GIN-debug] PUT    /admin/permissions/:id    --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*PermissionController).Update-fm (10 handlers)
+[GIN-debug] DELETE /admin/permissions/:id    --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*PermissionController).Destroy-fm (10 handlers)
+[GIN-debug] GET    /admin/tenants            --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).Index-fm (10 handlers)
+[GIN-debug] GET    /admin/tenants/create     --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).Create-fm (10 handlers)
+[GIN-debug] POST   /admin/tenants/           --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).Store-fm (10 handlers)
+[GIN-debug] GET    /admin/tenants/:id        --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).Show-fm (10 handlers)
+[GIN-debug] GET    /admin/tenants/:id/edit   --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).Edit-fm (10 handlers)
+[GIN-debug] PUT    /admin/tenants/:id        --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).Update-fm (10 handlers)
+[GIN-debug] DELETE /admin/tenants/:id        --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).Destroy-fm (10 handlers)
+[GIN-debug] GET    /admin/tenants/:id/users  --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).GetTenantUsers-fm (10 handlers)
+[GIN-debug] GET    /admin/tenants/:id/users/add --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).AddUser-fm (10 handlers)
+[GIN-debug] POST   /admin/tenants/:id/users  --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).StoreUser-fm (10 handlers)
+[GIN-debug] DELETE /admin/tenants/:id/users/:user_id --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).RemoveUser-fm (10 handlers)
+[GIN-debug] PUT    /admin/tenants/:id/users/:user_id/role --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).UpdateUserRole-fm (10 handlers)
+[GIN-debug] GET    /admin/tenants/:id/settings --> github.com/rusman-plat-d/golaravel/app/controllers/web.(*TenantController).Settings-fm (10 handlers)
+[GIN-debug] GET    /admin/activity           --> github.com/rusman-plat-d/golaravel/routes/web.AdminRoutes.func3 (10 handlers)
+[GIN-debug] GET    /admin/settings           --> github.com/rusman-plat-d/golaravel/routes/web.AdminRoutes.func4 (10 handlers)
+{"level":"info","ts":1752312770.2367377,"caller":"providers/route_service_provider.go:102","msg":"Registering web CSRF routes..."}
+[GIN-debug] GET    /csrf-token               --> github.com/rusman-plat-d/golaravel/routes/web.CSRFRoutes.func1 (3 handlers)
+[GIN-debug] POST   /csrf-refresh             --> github.com/rusman-plat-d/golaravel/routes/web.CSRFRoutes.func2 (3 handlers)
+[GIN-debug] POST   /csrf-validate            --> github.com/rusman-plat-d/golaravel/routes/web.CSRFRoutes.func3 (3 handlers)
+{"level":"info","ts":1752312770.2367458,"caller":"providers/route_service_provider.go:106","msg":"Registering API v1 routes..."}
+[GIN-debug] GET    /.well-known/openid_configuration --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func1 (3 handlers)
+[GIN-debug] GET    /.well-known/jwks.json    --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func2 (3 handlers)
+[GIN-debug] GET    /oauth/scopes             --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func3 (3 handlers)
+[GIN-debug] GET    /oauth/authorize          --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func4 (3 handlers)
+[GIN-debug] POST   /api/v1/auth/register     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).Register-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/login        --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).Login-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/multi-tenant/register --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).MultiTenantRegister-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/multi-tenant/login --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).MultiTenantLogin-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/forgot-password --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).ForgotPassword-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/reset-password --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).ResetPassword-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/verify-email --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).VerifyEmail-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/resend-verification --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).ResendVerification-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/refresh      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).RefreshToken-fm (4 handlers)
+[GIN-debug] POST   /api/v1/oauth/token       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).Token-fm (3 handlers)
+[GIN-debug] POST   /api/v1/oauth/refresh     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).RefreshToken-fm (3 handlers)
+[GIN-debug] POST   /api/v1/oauth/revoke      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).RevokeToken-fm (3 handlers)
+[GIN-debug] GET    /api/v1/oauth/userinfo    --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).GetUserInfo-fm (3 handlers)
+[GIN-debug] GET    /api/v1/oauth/clients/:client_id/verification/status --> github.com/rusman-plat-d/golaravel/routes/api.RegisterBrandVerificationRoutes.func1 (3 handlers)
+[GIN-debug] GET    /api/v1/oauth/verification/requirements --> github.com/rusman-plat-d/golaravel/routes/api.RegisterBrandVerificationRoutes.func2 (3 handlers)
+[GIN-debug] POST   /api/v1/oauth/clients/:client_id/verification --> github.com/rusman-plat-d/golaravel/routes/api.RegisterBrandVerificationRoutes.func3 (4 handlers)
+[GIN-debug] GET    /api/v1/oauth/clients/:client_id/verification --> github.com/rusman-plat-d/golaravel/routes/api.RegisterBrandVerificationRoutes.func4 (4 handlers)
+[GIN-debug] POST   /api/v1/oauth/clients/:client_id/verification/verify-domain --> github.com/rusman-plat-d/golaravel/routes/api.RegisterBrandVerificationRoutes.func5 (4 handlers)
+[GIN-debug] GET    /api/v1/oauth/admin/oauth/verifications --> github.com/rusman-plat-d/golaravel/routes/api.RegisterBrandVerificationRoutes.func6 (5 handlers)
+[GIN-debug] POST   /api/v1/oauth/admin/oauth/verifications/:verification_id/review --> github.com/rusman-plat-d/golaravel/routes/api.RegisterBrandVerificationRoutes.func7 (5 handlers)
+[GIN-debug] POST   /api/v1/oauth/device/authorize --> github.com/rusman-plat-d/golaravel/routes/api.RegisterDeviceAuthorizationRoutes.func1 (3 handlers)
+[GIN-debug] POST   /api/v1/oauth/device/token --> github.com/rusman-plat-d/golaravel/routes/api.RegisterDeviceAuthorizationRoutes.func2 (3 handlers)
+[GIN-debug] GET    /api/v1/oauth/device/info --> github.com/rusman-plat-d/golaravel/routes/api.RegisterDeviceAuthorizationRoutes.func3 (4 handlers)
+[GIN-debug] PUT    /api/v1/oauth/device/authorize --> github.com/rusman-plat-d/golaravel/routes/api.RegisterDeviceAuthorizationRoutes.func4 (4 handlers)
+[GIN-debug] GET    /api/v1/oauth/admin/oauth/device/stats --> github.com/rusman-plat-d/golaravel/routes/api.RegisterDeviceAuthorizationRoutes.func5 (5 handlers)
+[GIN-debug] POST   /api/v1/oauth/admin/oauth/device/cleanup --> github.com/rusman-plat-d/golaravel/routes/api.RegisterDeviceAuthorizationRoutes.func6 (5 handlers)
+[GIN-debug] GET    /api/v1/admin/oauth/dashboard --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).GetDashboard-fm (5 handlers)
+[GIN-debug] GET    /api/v1/admin/oauth/clients --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).ListClients-fm (5 handlers)
+[GIN-debug] GET    /api/v1/admin/oauth/clients/:client_id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).GetClientDetails-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/admin/oauth/clients/:client_id/status --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).UpdateClientStatus-fm (5 handlers)
+[GIN-debug] GET    /api/v1/admin/oauth/tokens --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).GetTokens-fm (5 handlers)
+[GIN-debug] POST   /api/v1/admin/oauth/tokens/:token_id/revoke --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).RevokeToken-fm (5 handlers)
+[GIN-debug] GET    /api/v1/admin/oauth/policies --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).GetSystemPolicies-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/admin/oauth/policies --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).UpdateSystemPolicies-fm (5 handlers)
+[GIN-debug] GET    /api/v1/admin/oauth/audit-logs --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthAdminController).GetAuditLogs-fm (5 handlers)
+[GIN-debug] POST   /api/v1/oauth/authorize   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).Authorize-fm (4 handlers)
+[GIN-debug] GET    /api/v1/oauth/user        --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).GetUser-fm (4 handlers)
+[GIN-debug] POST   /api/v1/oauth/incremental --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).RequestIncrementalAuth-fm (4 handlers)
+[GIN-debug] POST   /api/v1/oauth/grant-scopes --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).GrantIncrementalScopes-fm (4 handlers)
+[GIN-debug] GET    /api/v1/oauth/check-upgrade --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).CheckScopeUpgrade-fm (4 handlers)
+[GIN-debug] GET    /api/v1/oauth/clients     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).GetClients-fm (4 handlers)
+[GIN-debug] POST   /api/v1/oauth/clients     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).CreateClient-fm (4 handlers)
+[GIN-debug] PUT    /api/v1/oauth/clients/:id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).UpdateClient-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/oauth/clients/:id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).DeleteClient-fm (4 handlers)
+[GIN-debug] GET    /api/v1/oauth/tokens      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*OAuthController).GetTokens-fm (4 handlers)
+[GIN-debug] GET    /api/v1/auth/profile      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).GetProfile-fm (4 handlers)
+[GIN-debug] PUT    /api/v1/auth/profile      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).UpdateProfile-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/change-password --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).ChangePassword-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/logout       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).Logout-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/revoke-all   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).RevokeAllTokens-fm (4 handlers)
+[GIN-debug] GET    /api/v1/auth/me           --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).Me-fm (4 handlers)
+[GIN-debug] GET    /api/v1/auth/check        --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).CheckAuth-fm (4 handlers)
+[GIN-debug] GET    /api/v1/auth/user         --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).Me-fm (4 handlers)
+[GIN-debug] GET    /api/v1/auth/sessions     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).GetSessions-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/auth/sessions/:id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).RevokeSession-fm (4 handlers)
+[GIN-debug] POST   /api/v1/auth/avatar       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).UpdateAvatar-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/auth/avatar       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).RemoveAvatar-fm (4 handlers)
+[GIN-debug] GET    /api/v1/auth/preferences  --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).GetPreferences-fm (4 handlers)
+[GIN-debug] PUT    /api/v1/auth/preferences  --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*AuthController).UpdatePreferences-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users             --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Index-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users             --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Store-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users/:id         --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Show-fm (4 handlers)
+[GIN-debug] PUT    /api/v1/users/:id         --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Update-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/users/:id         --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Destroy-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users/:id/roles   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).GetRoles-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users/:id/roles   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).AssignRole-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/users/:id/roles/:role_id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).RevokeRole-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users/:id/permissions --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).GetPermissions-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users/:id/tenants --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).GetTenants-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users/bulk        --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).BulkActions-fm (4 handlers)
+[GIN-debug] PUT    /api/v1/users/:id/password --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).ChangePassword-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users/stats       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).GetStats-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users/search      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Search-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users/export      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Export-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users/import      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Import-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users/:id/activate --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Activate-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users/:id/deactivate --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Deactivate-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users/:id/restore --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Restore-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/users/:id/force   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).ForceDelete-fm (4 handlers)
+[GIN-debug] GET    /api/v1/users/:id/activity --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).GetActivity-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users/:id/send-verification --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).SendVerificationEmail-fm (4 handlers)
+[GIN-debug] POST   /api/v1/users/:id/send-reset --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).SendPasswordReset-fm (4 handlers)
+[GIN-debug] GET    /api/v1/roles             --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).Index-fm (5 handlers)
+[GIN-debug] POST   /api/v1/roles             --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).Store-fm (5 handlers)
+[GIN-debug] GET    /api/v1/roles/:id         --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).Show-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/roles/:id         --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).Update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/roles/:id         --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).Destroy-fm (5 handlers)
+[GIN-debug] GET    /api/v1/roles/:id/permissions --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).GetPermissions-fm (5 handlers)
+[GIN-debug] POST   /api/v1/roles/:id/permissions --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).AssignPermission-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/roles/:id/permissions/:permission_id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).RevokePermission-fm (5 handlers)
+[GIN-debug] GET    /api/v1/roles/:id/users   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).GetUsers-fm (5 handlers)
+[GIN-debug] POST   /api/v1/roles/:id/clone   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).Clone-fm (5 handlers)
+[GIN-debug] POST   /api/v1/roles/bulk        --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).BulkActions-fm (5 handlers)
+[GIN-debug] GET    /api/v1/roles/search      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).Search-fm (5 handlers)
+[GIN-debug] POST   /api/v1/roles/:id/sync-permissions --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).SyncPermissions-fm (5 handlers)
+[GIN-debug] GET    /api/v1/roles/:id/hierarchy --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).GetHierarchy-fm (5 handlers)
+[GIN-debug] POST   /api/v1/roles/:id/parent/:parent_id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).SetParent-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/roles/:id/parent  --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*RoleController).RemoveParent-fm (5 handlers)
+[GIN-debug] GET    /api/v1/permissions       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).Index-fm (5 handlers)
+[GIN-debug] POST   /api/v1/permissions       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).Store-fm (5 handlers)
+[GIN-debug] GET    /api/v1/permissions/:id   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).Show-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/permissions/:id   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).Update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/permissions/:id   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).Destroy-fm (5 handlers)
+[GIN-debug] GET    /api/v1/permissions/:id/roles --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).GetRoles-fm (5 handlers)
+[GIN-debug] GET    /api/v1/permissions/:id/users --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).GetUsers-fm (5 handlers)
+[GIN-debug] POST   /api/v1/permissions/bulk  --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).BulkCreate-fm (5 handlers)
+[GIN-debug] GET    /api/v1/permissions/search --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).Search-fm (5 handlers)
+[GIN-debug] GET    /api/v1/permissions/groups --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).GetGroups-fm (5 handlers)
+[GIN-debug] POST   /api/v1/permissions/sync  --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*PermissionController).SyncAll-fm (5 handlers)
+[GIN-debug] GET    /api/v1/tenants           --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).Index-fm (5 handlers)
+[GIN-debug] POST   /api/v1/tenants           --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).Store-fm (5 handlers)
+[GIN-debug] GET    /api/v1/tenants/:id       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).Show-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/tenants/:id       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).Update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/tenants/:id       --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).Destroy-fm (5 handlers)
+[GIN-debug] GET    /api/v1/tenants/:id/users --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).GetUsers-fm (5 handlers)
+[GIN-debug] POST   /api/v1/tenants/:id/users --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).AddUser-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/tenants/:id/users/:user_id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).RemoveUser-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/tenants/:id/users/:user_id/role --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).UpdateUserRole-fm (5 handlers)
+[GIN-debug] GET    /api/v1/tenants/:id/settings --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).GetSettings-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/tenants/:id/settings --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).UpdateSettings-fm (5 handlers)
+[GIN-debug] GET    /api/v1/tenants/:id/stats --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).GetStats-fm (5 handlers)
+[GIN-debug] POST   /api/v1/tenants/bulk      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).BulkActions-fm (5 handlers)
+[GIN-debug] GET    /api/v1/tenants/search    --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).Search-fm (5 handlers)
+[GIN-debug] GET    /api/v1/tenants/export    --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*TenantController).Export-fm (5 handlers)
+[GIN-debug] GET    /api/v1/notifications     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).GetUserNotifications-fm (4 handlers)
+[GIN-debug] POST   /api/v1/notifications     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).CreateNotification-fm (4 handlers)
+[GIN-debug] GET    /api/v1/notifications/:id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).GetNotification-fm (4 handlers)
+[GIN-debug] PUT    /api/v1/notifications/:id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).UpdateNotification-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/notifications/:id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).DeleteNotification-fm (4 handlers)
+[GIN-debug] POST   /api/v1/notifications/:id/read --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).MarkAsRead-fm (4 handlers)
+[GIN-debug] POST   /api/v1/notifications/:id/unread --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).MarkAsUnread-fm (4 handlers)
+[GIN-debug] POST   /api/v1/notifications/read-all --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).MarkAllAsRead-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/notifications/delete-all --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).DeleteAll-fm (4 handlers)
+[GIN-debug] POST   /api/v1/notifications/bulk --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).BulkCreate-fm (4 handlers)
+[GIN-debug] POST   /api/v1/notifications/bulk-actions --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).BulkActions-fm (4 handlers)
+[GIN-debug] GET    /api/v1/notifications/stats --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).GetStats-fm (4 handlers)
+[GIN-debug] GET    /api/v1/notifications/unread-count --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).GetUnreadCount-fm (4 handlers)
+[GIN-debug] GET    /api/v1/notifications/types --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*NotificationController).GetTypes-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).Index-fm (4 handlers)
+[GIN-debug] POST   /api/v1/activity-logs     --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).Store-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs/:id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).Show-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs/user/:user_id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).GetUserActivities-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs/model/:subject_type/:subject_id --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).GetModelActivities-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs/stats --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).GetStats-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs/log-names --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).GetLogNames-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs/events --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).GetEvents-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs/subject-types --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).GetSubjectTypes-fm (4 handlers)
+[GIN-debug] GET    /api/v1/activity-logs/export --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).Export-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/activity-logs/clean --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*ActivityLogController).CleanOld-fm (4 handlers)
+[GIN-debug] GET    /api/v1/dashboard/overview --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*DashboardController).Overview-fm (4 handlers)
+[GIN-debug] GET    /api/v1/dashboard/users/stats --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*DashboardController).GetUserStats-fm (4 handlers)
+[GIN-debug] GET    /api/v1/dashboard/activity/stats --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*DashboardController).GetActivityStats-fm (4 handlers)
+[GIN-debug] GET    /api/v1/dashboard/system/health --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*DashboardController).GetSystemHealth-fm (4 handlers)
+[GIN-debug] GET    /api/v1/dashboard/system/info --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*DashboardController).GetSystemInfo-fm (4 handlers)
+[GIN-debug] GET    /api/v1/dashboard/charts  --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*DashboardController).GetChartData-fm (4 handlers)
+[GIN-debug] GET    /api/v1/dashboard/recent-activities --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*DashboardController).GetRecentActivities-fm (4 handlers)
+[GIN-debug] GET    /api/v1/dashboard/top-users --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*DashboardController).GetTopUsers-fm (4 handlers)
+[GIN-debug] GET    /api/v1/settings/system   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).GetSystemSettings-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/settings/system   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).UpdateSystemSettings-fm (5 handlers)
+[GIN-debug] GET    /api/v1/settings/system/:key --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).GetSystemSetting-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/settings/system/:key --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).UpdateSystemSetting-fm (5 handlers)
+[GIN-debug] GET    /api/v1/settings/preferences --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).GetUserPreferences-fm (4 handlers)
+[GIN-debug] GET    /api/v1/settings/preferences/:key --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).GetUserPreference-fm (4 handlers)
+[GIN-debug] PUT    /api/v1/settings/preferences/:key --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).UpdateUserPreference-fm (4 handlers)
+[GIN-debug] POST   /api/v1/settings/preferences/reset --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).ResetUserPreferences-fm (4 handlers)
+[GIN-debug] GET    /api/v1/settings/available --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).GetAvailableSettings-fm (4 handlers)
+[GIN-debug] GET    /api/v1/settings/export   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).ExportSettings-fm (4 handlers)
+[GIN-debug] POST   /api/v1/settings/import   --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).ImportSettings-fm (4 handlers)
+[GIN-debug] POST   /api/v1/settings/validate --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).ValidateSettings-fm (4 handlers)
+[GIN-debug] POST   /api/v1/settings/cache/clear --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*SettingsController).ClearCache-fm (4 handlers)
+[GIN-debug] POST   /api/v1/files/upload      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*FileUploadController).UploadSingle-fm (4 handlers)
+[GIN-debug] POST   /api/v1/files/upload-multiple --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*FileUploadController).UploadMultiple-fm (4 handlers)
+[GIN-debug] GET    /api/v1/files/info        --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*FileUploadController).GetFileInfo-fm (4 handlers)
+[GIN-debug] GET    /api/v1/files/download    --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*FileUploadController).DownloadFile-fm (4 handlers)
+[GIN-debug] DELETE /api/v1/files/delete      --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*FileUploadController).DeleteFile-fm (4 handlers)
+[GIN-debug] GET    /api/v1/files/list        --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*FileUploadController).ListFiles-fm (4 handlers)
+[GIN-debug] GET    /api/v1/files/storage-info --> github.com/rusman-plat-d/golaravel/app/controllers/api.(*FileUploadController).GetStorageInfo-fm (4 handlers)
+[GIN-debug] GET    /api/v1/public/health     --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func5 (3 handlers)
+[GIN-debug] GET    /api/v1/public/version    --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func6 (3 handlers)
+[GIN-debug] GET    /api/v1/public/config     --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func7 (3 handlers)
+[GIN-debug] GET    /api/v1/system/info       --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func8 (5 handlers)
+[GIN-debug] GET    /api/v1/system/metrics    --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func9 (5 handlers)
+[GIN-debug] POST   /api/v1/system/cache/clear --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func10 (5 handlers)
+[GIN-debug] GET    /api/v1/system/logs       --> github.com/rusman-plat-d/golaravel/routes/api.V1Routes.func11 (5 handlers)
+{"level":"info","ts":1752312770.2371504,"caller":"providers/route_service_provider.go:110","msg":"Registering static asset routes..."}
+[GIN-debug] GET    /css/*filepath            --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] HEAD   /css/*filepath            --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] GET    /js/*filepath             --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] HEAD   /js/*filepath             --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] GET    /images/*filepath         --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] HEAD   /images/*filepath         --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] GET    /fonts/*filepath          --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] HEAD   /fonts/*filepath          --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] GET    /assets/*filepath         --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] HEAD   /assets/*filepath         --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] GET    /storage/*filepath        --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] HEAD   /storage/*filepath        --> github.com/gin-gonic/gin.(*RouterGroup).createStaticHandler.func1 (3 handlers)
+[GIN-debug] GET    /favicon.ico              --> github.com/rusman-plat-d/golaravel/app/providers.(*RouteServiceProvider).registerStaticAssets.(*RouterGroup).StaticFile.func1 (3 handlers)
+[GIN-debug] HEAD   /favicon.ico              --> github.com/rusman-plat-d/golaravel/app/providers.(*RouteServiceProvider).registerStaticAssets.(*RouterGroup).StaticFile.func1 (3 handlers)
+[GIN-debug] GET    /robots.txt               --> github.com/rusman-plat-d/golaravel/app/providers.(*RouteServiceProvider).registerStaticAssets.(*RouterGroup).StaticFile.func2 (3 handlers)
+[GIN-debug] HEAD   /robots.txt               --> github.com/rusman-plat-d/golaravel/app/providers.(*RouteServiceProvider).registerStaticAssets.(*RouterGroup).StaticFile.func2 (3 handlers)
+{"level":"info","ts":1752312770.2371957,"caller":"providers/route_service_provider.go:113","msg":"RouteServiceProvider: All routes registered successfully"}
+{"level":"info","ts":1752312770.237201,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.RouteServiceProvider"}
+{"level":"info","ts":1752312770.2372074,"caller":"framework/application.go:178","msg":"Booting provider 3/9: *providers.FacadeServiceProvider"}
+{"level":"info","ts":1752312770.2372131,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.FacadeServiceProvider"}
+{"level":"info","ts":1752312770.2372165,"caller":"framework/application.go:178","msg":"Booting provider 4/9: *providers.EventServiceProvider"}
+{"level":"info","ts":1752312770.2372324,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.EventServiceProvider"}
+{"level":"info","ts":1752312770.2372348,"caller":"framework/application.go:178","msg":"Booting provider 5/9: *providers.ObserverServiceProvider"}
+{"level":"info","ts":1752312770.2372446,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.ObserverServiceProvider"}
+{"level":"info","ts":1752312770.2372477,"caller":"framework/application.go:178","msg":"Booting provider 6/9: *providers.StorageServiceProvider"}
+{"level":"info","ts":1752312770.2372844,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.StorageServiceProvider"}
+{"level":"info","ts":1752312770.2372868,"caller":"framework/application.go:178","msg":"Booting provider 7/9: *providers.FactoryServiceProvider"}
+{"level":"info","ts":1752312770.237354,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.FactoryServiceProvider"}
+{"level":"info","ts":1752312770.2373579,"caller":"framework/application.go:178","msg":"Booting provider 8/9: *providers.BroadcastingServiceProvider"}
+{"level":"info","ts":1752312770.237361,"caller":"providers/broadcasting_service_provider.go:75","msg":"BroadcastingServiceProvider: Booting broadcasting services"}
+{"level":"info","ts":1752312770.2373638,"caller":"providers/broadcasting_service_provider.go:92","msg":"BroadcastingServiceProvider: Starting to register broadcasting routes"}
+{"level":"info","ts":1752312770.23755,"caller":"providers/broadcasting_service_provider.go:100","msg":"BroadcastingServiceProvider: WebSocket handler retrieved successfully"}
+{"level":"info","ts":1752312770.2378685,"caller":"providers/broadcasting_service_provider.go:108","msg":"BroadcastingServiceProvider: Channel auth middleware retrieved successfully"}
+[GIN-debug] GET    /broadcasting/socket      --> github.com/rusman-plat-d/golaravel/internal/router.(*Router).addRoute.(*Router).createModelBindingHandler.func1 (3 handlers)
+{"level":"info","ts":1752312770.2379184,"caller":"providers/broadcasting_service_provider.go:115","msg":"BroadcastingServiceProvider: WebSocket route registered at /broadcasting/socket"}
+[GIN-debug] POST   /broadcasting/auth        --> github.com/rusman-plat-d/golaravel/internal/router.(*Router).addRoute.(*Router).createModelBindingHandler.func1 (3 handlers)
+{"level":"info","ts":1752312770.237942,"caller":"providers/broadcasting_service_provider.go:122","msg":"BroadcastingServiceProvider: Channel auth route registered at /broadcasting/auth"}
+{"level":"info","ts":1752312770.2379448,"caller":"providers/broadcasting_service_provider.go:124","msg":"BroadcastingServiceProvider: Broadcasting routes registered successfully"}
+{"level":"info","ts":1752312770.2379484,"caller":"providers/broadcasting_service_provider.go:86","msg":"BroadcastingServiceProvider: Broadcasting services booted successfully"}
+{"level":"info","ts":1752312770.2379522,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.BroadcastingServiceProvider"}
+{"level":"info","ts":1752312770.2379584,"caller":"framework/application.go:178","msg":"Booting provider 9/9: *providers.OpenAPIServiceProvider"}
+[GIN-debug] GET    /docs/v1/openapi.json     --> github.com/rusman-plat-d/golaravel/internal/openapi.(*OpenAPIMiddleware).registerVersionedRoutes.(*OpenAPIMiddleware).handleVersionedOpenAPISpec.func2 (5 handlers)
+[GIN-debug] GET    /docs/v1/swagger          --> github.com/rusman-plat-d/golaravel/internal/openapi.(*OpenAPIMiddleware).registerVersionedRoutes.(*OpenAPIMiddleware).handleVersionedSwaggerUI.func3 (5 handlers)
+[GIN-debug] GET    /docs/v1/swagger/*filepath --> github.com/rusman-plat-d/golaravel/internal/openapi.(*OpenAPIMiddleware).handleSwaggerUIAssets-fm (5 handlers)
+[GIN-debug] GET    /docs/v1/redoc            --> github.com/rusman-plat-d/golaravel/internal/openapi.(*OpenAPIMiddleware).registerVersionedRoutes.(*OpenAPIMiddleware).handleVersionedRedoc.func4 (5 handlers)
+[GIN-debug] GET    /docs/                    --> github.com/rusman-plat-d/golaravel/internal/openapi.(*OpenAPIMiddleware).registerVersionedRoutes.func1 (5 handlers)
+{"level":"error","ts":1752312770.5600376,"caller":"providers/openapi_service_provider.go:155","msg":"OpenAPI specification validation error: At least one path is required","stacktrace":"github.com/rusman-plat-d/golaravel/app/providers.(*OpenAPIServiceProvider).configureRouteAnalysis\n\t/home/rusman/github.com/rusman-plat-d/golaravel/app/providers/openapi_service_provider.go:155\ngithub.com/rusman-plat-d/golaravel/app/providers.(*OpenAPIServiceProvider).Boot\n\t/home/rusman/github.com/rusman-plat-d/golaravel/app/providers/openapi_service_provider.go:105\ngithub.com/rusman-plat-d/golaravel/internal/framework.(*Application).Boot\n\t/home/rusman/github.com/rusman-plat-d/golaravel/internal/framework/application.go:179\ngithub.com/rusman-plat-d/golaravel/cmd.runServe\n\t/home/rusman/github.com/rusman-plat-d/golaravel/cmd/serve.go:168\ngithub.com/spf13/cobra.(*Command).execute\n\t/home/rusman/go/pkg/mod/github.com/spf13/cobra@v1.9.1/command.go:1015\ngithub.com/spf13/cobra.(*Command).ExecuteC\n\t/home/rusman/go/pkg/mod/github.com/spf13/cobra@v1.9.1/command.go:1148\ngithub.com/spf13/cobra.(*Command).Execute\n\t/home/rusman/go/pkg/mod/github.com/spf13/cobra@v1.9.1/command.go:1071\ngithub.com/rusman-plat-d/golaravel/cmd.Execute\n\t/home/rusman/github.com/rusman-plat-d/golaravel/cmd/root.go:23\nmain.main\n\t/home/rusman/github.com/rusman-plat-d/golaravel/main.go:11\nruntime.main\n\t/snap/go/10907/src/runtime/proc.go:283"}
+{"level":"info","ts":1752312770.5601573,"caller":"framework/application.go:182","msg":"Provider booted successfully: *providers.OpenAPIServiceProvider"}
+{"level":"info","ts":1752312770.5609841,"caller":"framework/application.go:195","msg":"Application booted successfully"}
+[32m✓[0m Application booted successfully
+[34mℹ[0m Server starting on :8080
+{"level":"info","ts":1752312770.5613453,"caller":"framework/application.go:208","msg":"Starting server on :8080"}
+[GIN-debug] [WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
+Please check https://pkg.go.dev/github.com/gin-gonic/gin#readme-don-t-trust-all-proxies for details.
+[GIN-debug] Listening and serving HTTP on :8080
+[GIN] 2025/07/12 - 16:33:11 | 200 |     198.788µs |             ::1 | GET      "/docs/v1/swagger"
+[GIN] 2025/07/12 - 16:33:22 | 200 |     469.545µs |             ::1 | GET      "/docs/v1/openapi.json"
+[GIN] 2025/07/12 - 16:33:29 | 404 |         890ns |             ::1 | GET      "/api/v1/health"
+[GIN] 2025/07/12 - 16:33:30 | 404 |       1.108µs |             ::1 | GET      "/api/v1/health"
+[GIN] 2025/07/12 - 16:33:34 | 200 |      73.152µs |             ::1 | GET      "/api/v1/public/health"
+{"level":"info","ts":1752312820.9334908,"caller":"framework/application.go:217","msg":"Shutting down server..."}
+{"level":"info","ts":1752312820.933738,"caller":"framework/application.go:222","msg":"Server gracefully stopped"}

@@ -96,6 +96,11 @@ func (ra *RouteAnalyzer) AnalyzeGinEngine(engine *gin.Engine) error {
 // AnalyzeRoutes analyzes routes from a custom route definition
 func (ra *RouteAnalyzer) AnalyzeRoutes(routes []gin.RouteInfo) error {
 	for _, route := range routes {
+		// Skip non-API routes
+		if !strings.Contains(route.Path, "/api/") {
+			continue
+		}
+
 		routeInfo := RouteInfo{
 			Method:      route.Method,
 			Path:        route.Path,
@@ -229,6 +234,7 @@ func (ra *RouteAnalyzer) extractParametersFromPath(path string) []RouteParameter
 func (ra *RouteAnalyzer) enrichRouteFromHandler(route *RouteInfo) {
 	handlerName := route.HandlerName
 	var methodName string
+	var controllerName string
 
 	// Extract controller and method from handler name
 	// e.g., "github.com/rusman-plat-d/golaravel/app/controllers/api.(*UserController).Index-fm"
@@ -237,7 +243,7 @@ func (ra *RouteAnalyzer) enrichRouteFromHandler(route *RouteInfo) {
 		// Extract controller name
 		controllerPart := parts[len(parts)-2]
 		if strings.HasPrefix(controllerPart, "(*") && strings.HasSuffix(controllerPart, "Controller)") {
-			controllerName := strings.TrimPrefix(controllerPart, "(*")
+			controllerName = strings.TrimPrefix(controllerPart, "(*")
 			controllerName = strings.TrimSuffix(controllerName, "Controller)")
 
 			// Extract method name
@@ -253,6 +259,56 @@ func (ra *RouteAnalyzer) enrichRouteFromHandler(route *RouteInfo) {
 
 			// Update tags to use controller name
 			route.Tags = []string{strings.ToLower(controllerName)}
+		}
+	} else if strings.Contains(handlerName, "func") {
+		// Handle anonymous functions
+		// Try to extract controller and method from path
+		pathParts := strings.Split(route.Path, "/")
+		if len(pathParts) >= 3 {
+			// Assume the second-to-last part is the resource name
+			resourceName := ""
+			for i := len(pathParts) - 1; i >= 0; i-- {
+				if pathParts[i] != "" && !strings.HasPrefix(pathParts[i], ":") {
+					resourceName = pathParts[i]
+					break
+				}
+			}
+
+			if resourceName != "" {
+				// Convert to singular form if plural
+				if strings.HasSuffix(resourceName, "s") {
+					resourceName = resourceName[:len(resourceName)-1]
+				}
+
+				// Generate controller name
+				controllerName = strings.Title(resourceName)
+
+				// Generate method name based on HTTP method
+				switch route.Method {
+				case "GET":
+					if strings.Contains(route.Path, ":id") || strings.Contains(route.Path, "/:"+resourceName+"_id") {
+						methodName = "Show"
+					} else {
+						methodName = "Index"
+					}
+				case "POST":
+					methodName = "Store"
+				case "PUT", "PATCH":
+					methodName = "Update"
+				case "DELETE":
+					methodName = "Destroy"
+				}
+
+				// Set summary and description
+				route.Summary = ra.generateSummary(controllerName, methodName, route.Method)
+				route.Description = ra.generateDescription(controllerName, methodName, route.Method)
+
+				// Set operation ID
+				route.HandlerName = fmt.Sprintf("%s%s", strings.ToLower(controllerName), methodName)
+
+				// Update tags based on resource name
+				route.Tags = []string{strings.Title(resourceName) + "s"}
+			}
 		}
 	}
 

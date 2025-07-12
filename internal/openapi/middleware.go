@@ -134,6 +134,15 @@ func (m *OpenAPIMiddleware) RegisterRoutes(router *gin.Engine) {
 	} else {
 		m.registerStandardRoutes(docs)
 	}
+
+	// Register a catch-all route for the root path to redirect to the default version or standard docs
+	router.GET(m.config.BasePath, func(c *gin.Context) {
+		if m.config.EnableAPIVersioning {
+			c.Redirect(http.StatusMovedPermanently, m.config.BasePath+"/"+m.config.DefaultAPIVersion+m.config.SwaggerUIPath)
+		} else {
+			c.Redirect(http.StatusMovedPermanently, m.config.BasePath+m.config.SwaggerUIPath)
+		}
+	})
 }
 
 // registerStandardRoutes registers standard OpenAPI routes

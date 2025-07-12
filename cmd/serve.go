@@ -149,14 +149,14 @@ func runServe(cmd *cobra.Command, args []string) error {
 
 	// Register all service providers
 	app.RegisterProvider(providers.NewAppServiceProvider())
-	app.RegisterProvider(providers.NewTemplateServiceProvider()) // Add template service provider for HTML rendering
-	app.RegisterProvider(providers.NewWebServiceProvider())      // Add web service provider for web routes
 	app.RegisterProvider(providers.NewRouteServiceProvider())
 	app.RegisterProvider(providers.NewFacadeServiceProvider())
 	app.RegisterProvider(providers.NewEventServiceProvider())
 	app.RegisterProvider(providers.NewObserverServiceProvider())
 	app.RegisterProvider(providers.NewStorageServiceProvider())
 	app.RegisterProvider(providers.NewFactoryServiceProvider())
+	app.RegisterProvider(providers.NewBroadcastingServiceProvider()) // Add broadcasting service provider
+	app.RegisterProvider(providers.NewOpenAPIServiceProvider())      // Add OpenAPI service provider
 
 	// Register basic debug routes for testing (these will be added to the existing routes)
 	app.RegisterRoutes(func(r *router.Router) {
