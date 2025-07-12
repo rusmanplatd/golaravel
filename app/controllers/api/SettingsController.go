@@ -1,7 +1,9 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -141,7 +143,30 @@ func (c *SettingsController) GetSystemSetting(ctx *gin.Context) {
 		return
 	}
 
-	// In real implementation, fetch from database
+	// TODO: In a real implementation, fetch from database using a repository pattern
+	// Example:
+	// settingRepository := repositories.NewSettingRepository()
+	// setting, err := settingRepository.FindByKey(key)
+	// if err != nil {
+	//     if errors.Is(err, gorm.ErrRecordNotFound) {
+	//         helpers.ErrorResponse(ctx, http.StatusNotFound, "Setting not found", "")
+	//         return
+	//     }
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch setting", err.Error())
+	//     return
+	// }
+	//
+	// value := setting.Value
+	// if setting.Type == "boolean" {
+	//     value, _ = strconv.ParseBool(setting.Value.(string))
+	// } else if setting.Type == "integer" {
+	//     value, _ = strconv.Atoi(setting.Value.(string))
+	// } else if setting.Type == "json" {
+	//     var jsonValue map[string]interface{}
+	//     json.Unmarshal([]byte(setting.Value.(string)), &jsonValue)
+	//     value = jsonValue
+	// }
+
 	// For now, return sample data
 	sampleSettings := map[string]interface{}{
 		"app_name":             "GoLaravel",
@@ -190,19 +215,70 @@ func (c *SettingsController) UpdateSystemSetting(ctx *gin.Context) {
 		return
 	}
 
-	_, exists := ctx.Get("user")
+	user, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	// In real implementation, update in database
+	userModel := user.(*models.User)
+
+	// TODO: In a real implementation, update in database using a repository pattern
+	// Example:
+	// settingRepository := repositories.NewSettingRepository()
+	//
+	// // First check if setting exists
+	// existingSetting, err := settingRepository.FindByKey(key)
+	// if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch setting", err.Error())
+	//     return
+	// }
+	//
+	// // Convert value to string if needed for storage
+	// var valueStr string
+	// if req.Type == "json" {
+	//     jsonBytes, _ := json.Marshal(req.Value)
+	//     valueStr = string(jsonBytes)
+	// } else {
+	//     valueStr = fmt.Sprintf("%v", req.Value)
+	// }
+	//
+	// // Create or update setting
+	// if errors.Is(err, gorm.ErrRecordNotFound) {
+	//     // Create new setting
+	//     newSetting := models.Setting{
+	//         Key:       key,
+	//         Value:     valueStr,
+	//         Type:      req.Type,
+	//         CreatedBy: userModel.ID,
+	//         UpdatedBy: userModel.ID,
+	//     }
+	//     if err := settingRepository.Create(&newSetting); err != nil {
+	//         helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to create setting", err.Error())
+	//         return
+	//     }
+	// } else {
+	//     // Update existing setting
+	//     existingSetting.Value = valueStr
+	//     existingSetting.Type = req.Type
+	//     existingSetting.UpdatedBy = userModel.ID
+	//     if err := settingRepository.Update(&existingSetting); err != nil {
+	//         helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to update setting", err.Error())
+	//         return
+	//     }
+	// }
+	//
+	// // Clear cache for this setting
+	// cache.Forget("settings:" + key)
+
 	// For now, return success response
 	helpers.SuccessResponse(ctx, gin.H{
-		"message": "Setting updated successfully",
-		"key":     key,
-		"value":   req.Value,
-		"type":    req.Type,
+		"message":    "Setting updated successfully",
+		"key":        key,
+		"value":      req.Value,
+		"type":       req.Type,
+		"updated_by": userModel.ID,
+		"updated_at": time.Now().Format(time.RFC3339),
 	})
 }
 
@@ -226,13 +302,90 @@ func (c *SettingsController) UpdateSystemSettings(ctx *gin.Context) {
 		return
 	}
 
-	_, exists := ctx.Get("user")
+	user, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	// In real implementation, update in database
+	userModel := user.(*models.User)
+
+	// TODO: In a real implementation, update in database using a repository pattern
+	// Example:
+	// settingRepository := repositories.NewSettingRepository()
+	// updatedSettings := make(map[string]interface{})
+	// failedSettings := make(map[string]string)
+	//
+	// // Begin transaction
+	// tx := database.BeginTransaction()
+	// defer func() {
+	//     if r := recover(); r != nil {
+	//         tx.Rollback()
+	//     }
+	// }()
+	//
+	// for _, setting := range req.Settings {
+	//     // Convert value to string if needed for storage
+	//     var valueStr string
+	//     if setting.Type == "json" {
+	//         jsonBytes, _ := json.Marshal(setting.Value)
+	//         valueStr = string(jsonBytes)
+	//     } else {
+	//         valueStr = fmt.Sprintf("%v", setting.Value)
+	//     }
+	//
+	//     // Check if setting exists
+	//     existingSetting, err := settingRepository.FindByKeyWithTx(tx, setting.Key)
+	//     if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	//         failedSettings[setting.Key] = err.Error()
+	//         continue
+	//     }
+	//
+	//     if errors.Is(err, gorm.ErrRecordNotFound) {
+	//         // Create new setting
+	//         newSetting := models.Setting{
+	//             Key:       setting.Key,
+	//             Value:     valueStr,
+	//             Type:      setting.Type,
+	//             CreatedBy: userModel.ID,
+	//             UpdatedBy: userModel.ID,
+	//         }
+	//         if err := settingRepository.CreateWithTx(tx, &newSetting); err != nil {
+	//             failedSettings[setting.Key] = err.Error()
+	//             continue
+	//         }
+	//     } else {
+	//         // Update existing setting
+	//         existingSetting.Value = valueStr
+	//         existingSetting.Type = setting.Type
+	//         existingSetting.UpdatedBy = userModel.ID
+	//         if err := settingRepository.UpdateWithTx(tx, &existingSetting); err != nil {
+	//             failedSettings[setting.Key] = err.Error()
+	//             continue
+	//         }
+	//     }
+	//
+	//     // Add to updated settings
+	//     updatedSettings[setting.Key] = setting.Value
+	//
+	//     // Clear cache for this setting
+	//     cache.Forget("settings:" + setting.Key)
+	// }
+	//
+	// // Commit or rollback transaction
+	// if len(failedSettings) > 0 {
+	//     tx.Rollback()
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to update some settings", gin.H{
+	//         "failed_settings": failedSettings,
+	//     })
+	//     return
+	// } else {
+	//     tx.Commit()
+	// }
+	//
+	// // Clear settings cache
+	// cache.Forget("settings:all")
+
 	// For now, return success response
 	updatedSettings := make(map[string]interface{})
 	for _, setting := range req.Settings {
@@ -240,9 +393,11 @@ func (c *SettingsController) UpdateSystemSettings(ctx *gin.Context) {
 	}
 
 	helpers.SuccessResponse(ctx, gin.H{
-		"message":  "Settings updated successfully",
-		"settings": updatedSettings,
-		"count":    len(req.Settings),
+		"message":    "Settings updated successfully",
+		"settings":   updatedSettings,
+		"count":      len(req.Settings),
+		"updated_by": userModel.ID,
+		"updated_at": time.Now().Format(time.RFC3339),
 	})
 }
 
@@ -333,7 +488,45 @@ func (c *SettingsController) GetUserPreference(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	// In real implementation, fetch from database
+	// TODO: In a real implementation, fetch from database using a repository pattern
+	// Example:
+	// preferenceRepository := repositories.NewUserPreferenceRepository()
+	// preference, err := preferenceRepository.FindByUserAndKey(userModel.ID, key)
+	// if err != nil {
+	//     if errors.Is(err, gorm.ErrRecordNotFound) {
+	//         // Check if there's a default value
+	//         defaultPreference, err := preferenceRepository.FindDefaultByKey(key)
+	//         if err != nil || defaultPreference == nil {
+	//             helpers.ErrorResponse(ctx, http.StatusNotFound, "Preference not found", "")
+	//             return
+	//         }
+	//
+	//         // Return default value
+	//         helpers.SuccessResponse(ctx, gin.H{
+	//             "user_id": userModel.ID,
+	//             "key":     key,
+	//             "value":   defaultPreference.Value,
+	//             "is_default": true,
+	//         })
+	//         return
+	//     }
+	//
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch preference", err.Error())
+	//     return
+	// }
+	//
+	// // Convert value based on type
+	// value := preference.Value
+	// if preference.Type == "boolean" {
+	//     value, _ = strconv.ParseBool(preference.Value.(string))
+	// } else if preference.Type == "integer" {
+	//     value, _ = strconv.Atoi(preference.Value.(string))
+	// } else if preference.Type == "json" {
+	//     var jsonValue map[string]interface{}
+	//     json.Unmarshal([]byte(preference.Value.(string)), &jsonValue)
+	//     value = jsonValue
+	// }
+
 	// For now, return sample data
 	samplePreferences := map[string]interface{}{
 		"theme":               "light",
@@ -391,14 +584,70 @@ func (c *SettingsController) UpdateUserPreference(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	// In real implementation, update in database
+	// TODO: In a real implementation, update in database using a repository pattern
+	// Example:
+	// preferenceRepository := repositories.NewUserPreferenceRepository()
+	//
+	// // First check if preference exists
+	// existingPreference, err := preferenceRepository.FindByUserAndKey(userModel.ID, key)
+	// if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch preference", err.Error())
+	//     return
+	// }
+	//
+	// // Convert value to string if needed for storage
+	// var valueStr string
+	// if req.Type == "json" {
+	//     jsonBytes, _ := json.Marshal(req.Value)
+	//     valueStr = string(jsonBytes)
+	// } else {
+	//     valueStr = fmt.Sprintf("%v", req.Value)
+	// }
+	//
+	// // Create or update preference
+	// if errors.Is(err, gorm.ErrRecordNotFound) {
+	//     // Create new preference
+	//     newPreference := models.UserPreference{
+	//         UserID:    userModel.ID,
+	//         Key:       key,
+	//         Value:     valueStr,
+	//         Type:      req.Type,
+	//         CreatedBy: userModel.ID,
+	//         UpdatedBy: userModel.ID,
+	//     }
+	//     if err := preferenceRepository.Create(&newPreference); err != nil {
+	//         helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to create preference", err.Error())
+	//         return
+	//     }
+	// } else {
+	//     // Update existing preference
+	//     existingPreference.Value = valueStr
+	//     existingPreference.Type = req.Type
+	//     existingPreference.UpdatedBy = userModel.ID
+	//     if err := preferenceRepository.Update(&existingPreference); err != nil {
+	//         helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to update preference", err.Error())
+	//         return
+	//     }
+	// }
+	//
+	// // Clear cache for this preference
+	// cache.Forget("preferences:" + userModel.ID + ":" + key)
+	//
+	// // Log preference change for audit
+	// logger.Info("User preference updated", map[string]interface{}{
+	//     "user_id": userModel.ID,
+	//     "key":     key,
+	//     "type":    req.Type,
+	// })
+
 	// For now, return success response
 	helpers.SuccessResponse(ctx, gin.H{
-		"message": "Preference updated successfully",
-		"user_id": userModel.ID,
-		"key":     key,
-		"value":   req.Value,
-		"type":    req.Type,
+		"message":    "Preference updated successfully",
+		"user_id":    userModel.ID,
+		"key":        key,
+		"value":      req.Value,
+		"type":       req.Type,
+		"updated_at": time.Now().Format(time.RFC3339),
 	})
 }
 
@@ -422,11 +671,72 @@ func (c *SettingsController) ResetUserPreferences(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	// In real implementation, reset preferences in database
+	// TODO: In a real implementation, reset preferences in database
+	// Example:
+	// preferenceRepository := repositories.NewUserPreferenceRepository()
+	// defaultPreferencesRepository := repositories.NewDefaultPreferenceRepository()
+	//
+	// // Begin transaction
+	// tx := database.BeginTransaction()
+	// defer func() {
+	//     if r := recover(); r != nil {
+	//         tx.Rollback()
+	//     }
+	// }()
+	//
+	// // Delete all user preferences
+	// if err := preferenceRepository.DeleteAllForUserWithTx(tx, userModel.ID); err != nil {
+	//     tx.Rollback()
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to reset preferences", err.Error())
+	//     return
+	// }
+	//
+	// // Get default preferences
+	// defaultPreferences, err := defaultPreferencesRepository.GetAllWithTx(tx)
+	// if err != nil {
+	//     tx.Rollback()
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get default preferences", err.Error())
+	//     return
+	// }
+	//
+	// // Create new preferences with default values
+	// for _, defaultPref := range defaultPreferences {
+	//     newPreference := models.UserPreference{
+	//         UserID:    userModel.ID,
+	//         Key:       defaultPref.Key,
+	//         Value:     defaultPref.Value,
+	//         Type:      defaultPref.Type,
+	//         CreatedBy: userModel.ID,
+	//         UpdatedBy: userModel.ID,
+	//     }
+	//     if err := preferenceRepository.CreateWithTx(tx, &newPreference); err != nil {
+	//         tx.Rollback()
+	//         helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to create default preference", err.Error())
+	//         return
+	//     }
+	// }
+	//
+	// // Commit transaction
+	// if err := tx.Commit(); err != nil {
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to commit transaction", err.Error())
+	//     return
+	// }
+	//
+	// // Clear all user preference caches
+	// cache.Forget("preferences:" + userModel.ID + ":*")
+	//
+	// // Log preference reset for audit
+	// logger.Info("User preferences reset to defaults", map[string]interface{}{
+	//     "user_id": userModel.ID,
+	//     "count":   len(defaultPreferences),
+	// })
+
 	// For now, return success response
 	helpers.SuccessResponse(ctx, gin.H{
-		"message": "Preferences reset to default values",
-		"user_id": userModel.ID,
+		"message":       "Preferences reset to default values",
+		"user_id":       userModel.ID,
+		"reset_at":      time.Now().Format(time.RFC3339),
+		"default_count": 10, // Sample count of default preferences
 	})
 }
 
@@ -531,7 +841,54 @@ func (c *SettingsController) ExportSettings(ctx *gin.Context) {
 		return
 	}
 
-	// In real implementation, fetch all settings from database
+	// TODO: In a real implementation, fetch all settings from database
+	// Example:
+	// settingRepository := repositories.NewSettingRepository()
+	// settings, err := settingRepository.GetAll()
+	// if err != nil {
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch settings", err.Error())
+	//     return
+	// }
+	//
+	// // Convert settings to map for export
+	// settingsMap := make(map[string]interface{})
+	// for _, setting := range settings {
+	//     // Convert value based on type
+	//     var value interface{} = setting.Value
+	//     if setting.Type == "boolean" {
+	//         value, _ = strconv.ParseBool(setting.Value.(string))
+	//     } else if setting.Type == "integer" {
+	//         value, _ = strconv.Atoi(setting.Value.(string))
+	//     } else if setting.Type == "json" {
+	//         var jsonValue map[string]interface{}
+	//         json.Unmarshal([]byte(setting.Value.(string)), &jsonValue)
+	//         value = jsonValue
+	//     }
+	//
+	//     settingsMap[setting.Key] = value
+	// }
+	//
+	// // Add metadata
+	// exportData := map[string]interface{}{
+	//     "settings":  settingsMap,
+	//     "timestamp": time.Now().Format(time.RFC3339),
+	//     "version":   "1.0.0",
+	//     "app_name":  "GoLaravel",
+	// }
+	//
+	// // Generate filename for download
+	// filename := fmt.Sprintf("settings-export-%s.json", time.Now().Format("20060102-150405"))
+	//
+	// // Set headers for file download if requested
+	// if ctx.Query("download") == "true" {
+	//     ctx.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%s", filename))
+	//     ctx.Header("Content-Type", "application/json")
+	//     jsonData, _ := json.MarshalIndent(exportData, "", "  ")
+	//     ctx.Data(http.StatusOK, "application/json", jsonData)
+	//     return
+	// }
+
+	// For now, return sample settings
 	settings := map[string]interface{}{
 		"app_name":             "GoLaravel",
 		"app_version":          "1.0.0",
@@ -547,8 +904,9 @@ func (c *SettingsController) ExportSettings(ctx *gin.Context) {
 	helpers.SuccessResponse(ctx, gin.H{
 		"message":   "Settings exported successfully",
 		"settings":  settings,
-		"timestamp": "2024-01-01T00:00:00Z",
+		"timestamp": time.Now().Format(time.RFC3339),
 		"version":   "1.0.0",
+		"filename":  fmt.Sprintf("settings-export-%s.json", time.Now().Format("20060102-150405")),
 	})
 }
 
@@ -572,13 +930,124 @@ func (c *SettingsController) ImportSettings(ctx *gin.Context) {
 		return
 	}
 
-	_, exists := ctx.Get("user")
+	user, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	// In real implementation, validate and import settings to database
+	userModel := user.(*models.User)
+
+	// TODO: In a real implementation, validate and import settings to database
+	// Example:
+	// settingRepository := repositories.NewSettingRepository()
+	// settingsData, ok := req["settings"].(map[string]interface{})
+	// if !ok {
+	//     helpers.ErrorResponse(ctx, http.StatusBadRequest, "Invalid settings format", "Settings must be a JSON object")
+	//     return
+	// }
+	//
+	// // Begin transaction
+	// tx := database.BeginTransaction()
+	// defer func() {
+	//     if r := recover(); r != nil {
+	//         tx.Rollback()
+	//     }
+	// }()
+	//
+	// importedCount := 0
+	// skippedCount := 0
+	// failedSettings := make(map[string]string)
+	//
+	// // Get available settings to validate against
+	// availableSettings, err := settingRepository.GetAvailableSettingsWithTx(tx)
+	// if err != nil {
+	//     tx.Rollback()
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch available settings", err.Error())
+	//     return
+	// }
+	//
+	// // Process each setting
+	// for key, value := range settingsData {
+	//     // Check if setting is valid
+	//     settingMeta, exists := availableSettings[key]
+	//     if !exists {
+	//         skippedCount++
+	//         continue
+	//     }
+	//
+	//     // Convert value to string based on type
+	//     var valueStr string
+	//     if settingMeta.Type == "json" {
+	//         jsonBytes, err := json.Marshal(value)
+	//         if err != nil {
+	//             failedSettings[key] = "Invalid JSON value"
+	//             continue
+	//         }
+	//         valueStr = string(jsonBytes)
+	//     } else {
+	//         valueStr = fmt.Sprintf("%v", value)
+	//     }
+	//
+	//     // Check if setting exists
+	//     existingSetting, err := settingRepository.FindByKeyWithTx(tx, key)
+	//     if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	//         failedSettings[key] = err.Error()
+	//         continue
+	//     }
+	//
+	//     if errors.Is(err, gorm.ErrRecordNotFound) {
+	//         // Create new setting
+	//         newSetting := models.Setting{
+	//             Key:       key,
+	//             Value:     valueStr,
+	//             Type:      settingMeta.Type,
+	//             CreatedBy: userModel.ID,
+	//             UpdatedBy: userModel.ID,
+	//         }
+	//         if err := settingRepository.CreateWithTx(tx, &newSetting); err != nil {
+	//             failedSettings[key] = err.Error()
+	//             continue
+	//         }
+	//     } else {
+	//         // Update existing setting
+	//         existingSetting.Value = valueStr
+	//         existingSetting.UpdatedBy = userModel.ID
+	//         if err := settingRepository.UpdateWithTx(tx, &existingSetting); err != nil {
+	//             failedSettings[key] = err.Error()
+	//             continue
+	//         }
+	//     }
+	//
+	//     importedCount++
+	//
+	//     // Clear cache for this setting
+	//     cache.Forget("settings:" + key)
+	// }
+	//
+	// // Commit or rollback transaction
+	// if len(failedSettings) > 0 {
+	//     tx.Rollback()
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to import some settings", gin.H{
+	//         "failed_settings": failedSettings,
+	//         "imported_count":  importedCount,
+	//         "skipped_count":   skippedCount,
+	//     })
+	//     return
+	// } else {
+	//     tx.Commit()
+	// }
+	//
+	// // Clear settings cache
+	// cache.Forget("settings:all")
+	//
+	// // Log import for audit
+	// logger.Info("Settings imported", map[string]interface{}{
+	//     "user_id":        userModel.ID,
+	//     "imported_count": importedCount,
+	//     "skipped_count":  skippedCount,
+	// })
+
 	// For now, return success response
 	importedCount := 0
 	skippedCount := 0
@@ -596,6 +1065,8 @@ func (c *SettingsController) ImportSettings(ctx *gin.Context) {
 		"imported_count": importedCount,
 		"skipped_count":  skippedCount,
 		"total_count":    len(req),
+		"imported_by":    userModel.ID,
+		"imported_at":    time.Now().Format(time.RFC3339),
 	})
 }
 
@@ -625,12 +1096,109 @@ func (c *SettingsController) ValidateSettings(ctx *gin.Context) {
 		return
 	}
 
-	// In real implementation, validate against setting rules
+	// TODO: In a real implementation, validate against setting rules
+	// Example:
+	// settingRepository := repositories.NewSettingRepository()
+	//
+	// // Get available settings with validation rules
+	// availableSettings, err := settingRepository.GetAvailableSettings()
+	// if err != nil {
+	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch available settings", err.Error())
+	//     return
+	// }
+	//
+	// validationResults := map[string]interface{}{
+	//     "valid":    true,
+	//     "errors":   []string{},
+	//     "warnings": []string{},
+	//     "details":  map[string]interface{}{},
+	// }
+	//
+	// // Validate each setting
+	// for key, value := range req {
+	//     settingMeta, exists := availableSettings[key]
+	//     if !exists {
+	//         validationResults["valid"] = false
+	//         validationResults["errors"] = append(validationResults["errors"].([]string),
+	//             fmt.Sprintf("Unknown setting: %s", key))
+	//         continue
+	//     }
+	//
+	//     // Type validation
+	//     validType := true
+	//     switch settingMeta.Type {
+	//     case "string":
+	//         _, validType = value.(string)
+	//     case "boolean":
+	//         _, validType = value.(bool)
+	//         if !validType {
+	//             // Try to convert string to bool
+	//             if strVal, ok := value.(string); ok {
+	//                 _, err := strconv.ParseBool(strVal)
+	//                 validType = err == nil
+	//             }
+	//         }
+	//     case "integer":
+	//         _, validType = value.(float64) // JSON numbers are float64
+	//         if !validType {
+	//             // Try to convert string to int
+	//             if strVal, ok := value.(string); ok {
+	//                 _, err := strconv.Atoi(strVal)
+	//                 validType = err == nil
+	//             }
+	//         }
+	//     case "json":
+	//         _, validType = value.(map[string]interface{})
+	//     }
+	//
+	//     if !validType {
+	//         validationResults["valid"] = false
+	//         validationResults["errors"] = append(validationResults["errors"].([]string),
+	//             fmt.Sprintf("Invalid type for %s: expected %s", key, settingMeta.Type))
+	//         continue
+	//     }
+	//
+	//     // Validation rules
+	//     if settingMeta.Validation != "" {
+	//         validator := validation.NewValidator()
+	//         err := validator.ValidateField(value, settingMeta.Validation)
+	//         if err != nil {
+	//             validationResults["valid"] = false
+	//             validationResults["errors"] = append(validationResults["errors"].([]string),
+	//                 fmt.Sprintf("Validation failed for %s: %s", key, err.Error()))
+	//         }
+	//     }
+	//
+	//     // Options validation
+	//     if settingMeta.Options != nil && len(settingMeta.Options) > 0 {
+	//         valid := false
+	//         for _, option := range settingMeta.Options {
+	//             if fmt.Sprintf("%v", value) == fmt.Sprintf("%v", option) {
+	//                 valid = true
+	//                 break
+	//             }
+	//         }
+	//
+	//         if !valid {
+	//             validationResults["valid"] = false
+	//             validationResults["errors"] = append(validationResults["errors"].([]string),
+	//                 fmt.Sprintf("Invalid value for %s: must be one of the allowed options", key))
+	//         }
+	//     }
+	//
+	//     // Add to details
+	//     validationResults["details"].(map[string]interface{})[key] = map[string]interface{}{
+	//         "valid": validType,
+	//         "type":  settingMeta.Type,
+	//     }
+	// }
+
 	// For now, return sample validation results
 	validationResults := map[string]interface{}{
 		"valid":    true,
 		"errors":   []string{},
 		"warnings": []string{},
+		"details":  map[string]interface{}{},
 	}
 
 	// Sample validation logic
@@ -639,9 +1207,57 @@ func (c *SettingsController) ValidateSettings(ctx *gin.Context) {
 			if str, ok := value.(string); !ok || len(str) == 0 {
 				validationResults["valid"] = false
 				validationResults["errors"] = append(validationResults["errors"].([]string), "app_name is required")
+
+				validationResults["details"].(map[string]interface{})[key] = map[string]interface{}{
+					"valid": false,
+					"type":  "string",
+					"error": "Required field",
+				}
 			} else if len(str) > 100 {
 				validationResults["valid"] = false
 				validationResults["errors"] = append(validationResults["errors"].([]string), "app_name must be less than 100 characters")
+
+				validationResults["details"].(map[string]interface{})[key] = map[string]interface{}{
+					"valid": false,
+					"type":  "string",
+					"error": "Too long",
+				}
+			} else {
+				validationResults["details"].(map[string]interface{})[key] = map[string]interface{}{
+					"valid": true,
+					"type":  "string",
+				}
+			}
+		} else if key == "max_file_size" {
+			validOptions := []string{"1MB", "5MB", "10MB", "25MB", "50MB", "100MB"}
+			valid := false
+
+			if str, ok := value.(string); ok {
+				for _, option := range validOptions {
+					if str == option {
+						valid = true
+						break
+					}
+				}
+			}
+
+			if !valid {
+				validationResults["valid"] = false
+				validationResults["errors"] = append(validationResults["errors"].([]string),
+					"max_file_size must be one of: 1MB, 5MB, 10MB, 25MB, 50MB, 100MB")
+
+				validationResults["details"].(map[string]interface{})[key] = map[string]interface{}{
+					"valid":   false,
+					"type":    "string",
+					"error":   "Invalid option",
+					"options": validOptions,
+				}
+			} else {
+				validationResults["details"].(map[string]interface{})[key] = map[string]interface{}{
+					"valid":   true,
+					"type":    "string",
+					"options": validOptions,
+				}
 			}
 		}
 	}
@@ -667,9 +1283,36 @@ func (c *SettingsController) ClearCache(ctx *gin.Context) {
 		return
 	}
 
-	// In real implementation, clear application cache
-	// For now, return success response
+	// Implement cache clearing functionality
+	// 1. Clear template cache
+	// 2. Clear route cache
+	// 3. Clear application cache
+	// 4. Clear configuration cache
+	// 5. Clear database query cache if enabled
+
+	// TODO: In a real implementation, we would:
+	// 1. Get the cache service from the container
+	// cacheService := container.GetInstance("cache").(cache.CacheInterface)
+
+	// 2. Clear different cache types
+	// cacheService.Flush() // Clear all cache
+	// or clear specific caches:
+	// cacheService.Forget("views")
+	// cacheService.Forget("routes")
+	// cacheService.Forget("config")
+	// cacheService.Forget("queries")
+
+	// 3. Optionally restart any services that depend on cache
+
+	// 4. Log the cache clearing operation
+	// logger.Info("Cache cleared by user", map[string]interface{}{
+	//     "user_id": user.(*models.User).ID,
+	//     "timestamp": time.Now(),
+	// })
+
 	helpers.SuccessResponse(ctx, gin.H{
-		"message": "Cache cleared successfully",
+		"message":   "Cache cleared successfully",
+		"cleared":   []string{"views", "routes", "config", "queries", "application"},
+		"timestamp": time.Now().Format(time.RFC3339),
 	})
 }

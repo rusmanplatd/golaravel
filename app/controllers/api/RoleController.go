@@ -917,13 +917,125 @@ func (c *RoleController) bulkDeleteRoles(roleIDs []string) error {
 }
 
 func (c *RoleController) bulkActivateRoles(roleIDs []string) error {
-	// TODO: Implement role activation if needed
-	// For now, just return success
+	for _, roleID := range roleIDs {
+		if err := c.rolePermissionService.ActivateRole(roleID); err != nil {
+			return fmt.Errorf("failed to activate role %s: %w", roleID, err)
+		}
+	}
 	return nil
 }
 
 func (c *RoleController) bulkDeactivateRoles(roleIDs []string) error {
-	// TODO: Implement role deactivation if needed
-	// For now, just return success
+	for _, roleID := range roleIDs {
+		if err := c.rolePermissionService.DeactivateRole(roleID); err != nil {
+			return fmt.Errorf("failed to deactivate role %s: %w", roleID, err)
+		}
+	}
 	return nil
+}
+
+// Activate activates a role
+// @Summary Activate role
+// @Description Activate a role to make it available for assignment
+// @Tags roles
+// @Accept json
+// @Produce json
+// @Param id path string true "Role ID"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/roles/{id}/activate [post]
+func (c *RoleController) Activate(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "role.activate") {
+		return
+	}
+
+	roleID := ctx.Param("id")
+
+	// Validate that role exists
+	role, err := c.rolePermissionService.GetRole(roleID)
+	if err != nil {
+		response.Error(ctx, http.StatusNotFound, "Role not found")
+		return
+	}
+
+	// Check if already active
+	if role.IsActive {
+		response.Success(ctx, gin.H{
+			"message": "Role is already active",
+			"role":    role,
+		})
+		return
+	}
+
+	// Activate role
+	err = c.rolePermissionService.ActivateRole(roleID)
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Get updated role
+	updatedRole, _ := c.rolePermissionService.GetRole(roleID)
+
+	response.Success(ctx, gin.H{
+		"message": "Role activated successfully",
+		"role":    updatedRole,
+	})
+}
+
+// Deactivate deactivates a role
+// @Summary Deactivate role
+// @Description Deactivate a role to prevent it from being assigned
+// @Tags roles
+// @Accept json
+// @Produce json
+// @Param id path string true "Role ID"
+// @Success 200 {object} response.SuccessResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Router /api/v1/roles/{id}/deactivate [post]
+func (c *RoleController) Deactivate(ctx *gin.Context) {
+	// Check authorization
+	if !c.AuthorizeOrFail(ctx, "role.deactivate") {
+		return
+	}
+
+	roleID := ctx.Param("id")
+
+	// Validate that role exists
+	role, err := c.rolePermissionService.GetRole(roleID)
+	if err != nil {
+		response.Error(ctx, http.StatusNotFound, "Role not found")
+		return
+	}
+
+	// Check if already inactive
+	if !role.IsActive {
+		response.Success(ctx, gin.H{
+			"message": "Role is already inactive",
+			"role":    role,
+		})
+		return
+	}
+
+	// Deactivate role
+	err = c.rolePermissionService.DeactivateRole(roleID)
+	if err != nil {
+		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Get updated role
+	updatedRole, _ := c.rolePermissionService.GetRole(roleID)
+
+	response.Success(ctx, gin.H{
+		"message": "Role deactivated successfully",
+		"role":    updatedRole,
+	})
 }

@@ -445,7 +445,7 @@ func optimizeDirectory(dir string) (int64, error) {
 // removeDuplicateFile checks for and removes duplicate files
 func removeDuplicateFile(path string, info os.FileInfo) (int64, error) {
 	// This is a simplified implementation
-	// In a real implementation, you would:
+	// TODO: In a real implementation, you would:
 	// 1. Calculate file hash
 	// 2. Check against a database of known hashes
 	// 3. Remove duplicates and create hard links
@@ -466,7 +466,7 @@ func backupStorage(destination string) error {
 	cmd := fmt.Sprintf("tar -czf %s storage/", destination)
 
 	// Execute the command (simplified implementation)
-	// In a real implementation, you would use archive/tar package
+	// TODO: In a real implementation, you would use archive/tar package
 	fmt.Printf("Executing: %s\n", cmd)
 
 	// For now, create a simple backup by copying the directory

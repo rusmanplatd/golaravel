@@ -120,7 +120,7 @@ func (rs *RecordingService) StopRecording(ctx context.Context, roomName string, 
 		return nil, errors.New("room name and recording ID are required")
 	}
 
-	// In a real implementation, you would call the LiveKit API to stop the recording
+	// TODO: In a real implementation, you would call the LiveKit API to stop the recording
 	// For now, we'll simulate stopping a recording
 
 	now := time.Now()
@@ -151,7 +151,7 @@ func (rs *RecordingService) GetRecording(ctx context.Context, recordingID string
 		return nil, errors.New("recording ID is required")
 	}
 
-	// In a real implementation, you would query the LiveKit API or your database
+	// TODO: In a real implementation, you would query the LiveKit API or your database
 	// For now, we'll simulate retrieving recording info
 
 	// Log the request
@@ -179,7 +179,7 @@ func (rs *RecordingService) ListRecordings(ctx context.Context, roomName string)
 		return nil, errors.New("room name is required")
 	}
 
-	// In a real implementation, you would query the LiveKit API or your database
+	// TODO: In a real implementation, you would query the LiveKit API or your database
 	// For now, we'll simulate listing recordings
 
 	// Log the request
@@ -219,7 +219,7 @@ func (rs *RecordingService) DeleteRecording(ctx context.Context, recordingID str
 		return errors.New("recording ID is required")
 	}
 
-	// In a real implementation, you would call the LiveKit API to delete the recording
+	// TODO: In a real implementation, you would call the LiveKit API to delete the recording
 	// For now, we'll simulate deleting a recording
 
 	// Log the deletion
@@ -235,7 +235,7 @@ func (rs *RecordingService) UpdateRecordingMetadata(ctx context.Context, recordi
 		return errors.New("recording ID is required")
 	}
 
-	// In a real implementation, you would call the LiveKit API to update metadata
+	// TODO: In a real implementation, you would call the LiveKit API to update metadata
 	// For now, we'll simulate updating metadata
 
 	metadataJSON, err := json.Marshal(metadata)
@@ -257,7 +257,7 @@ func (rs *RecordingService) GenerateTranscript(ctx context.Context, recordingID 
 		return "", errors.New("recording ID is required")
 	}
 
-	// In a real implementation, you would call a transcription service
+	// TODO: In a real implementation, you would call a transcription service
 	// For now, we'll simulate generating a transcript
 
 	// Log the request
@@ -276,7 +276,7 @@ func (rs *RecordingService) GetRecordingStats(ctx context.Context, recordingID s
 		return nil, errors.New("recording ID is required")
 	}
 
-	// In a real implementation, you would query analytics data
+	// TODO: In a real implementation, you would query analytics data
 	// For now, we'll simulate retrieving stats
 
 	// Log the request

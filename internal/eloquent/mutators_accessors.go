@@ -423,14 +423,14 @@ func (am *AttributeManager) castToJSON(value interface{}) string {
 
 // castToEncrypted casts value to encrypted string (placeholder)
 func (am *AttributeManager) castToEncrypted(value interface{}) string {
-	// In a real implementation, this would use encryption
+	// TODO: In a real implementation, this would use encryption
 	// For now, just return the string representation
 	return am.castToString(value)
 }
 
 // castToHashed casts value to hashed string (placeholder)
 func (am *AttributeManager) castToHashed(value interface{}) string {
-	// In a real implementation, this would use hashing
+	// TODO: In a real implementation, this would use hashing
 	// For now, just return the string representation
 	return am.castToString(value)
 }

@@ -158,7 +158,7 @@ func (s *UserEventSubscriber) LogUserActivity(ctx context.Context, event events.
 		logger.String("activity", event.GetName()),
 		logger.Any("data", userEvent.Data))
 
-	// In a real implementation, this would save to an audit log table
+	// TODO: In a real implementation, this would save to an audit log table
 	return nil
 }
 

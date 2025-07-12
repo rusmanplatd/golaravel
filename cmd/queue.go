@@ -142,7 +142,7 @@ func runQueueWork(cmd *cobra.Command, args []string) error {
 func runQueueRestart(cmd *cobra.Command, args []string) error {
 	printInfo("Restarting queue workers...")
 
-	// In a real implementation, this would:
+	// TODO: In a real implementation, this would:
 	// 1. Send restart signal to all running workers
 	// 2. Wait for them to finish current jobs
 	// 3. Start new workers

@@ -252,7 +252,7 @@ func NotificationLoggingMiddleware() gin.HandlerFunc {
 			logData["channel"] = channel
 		}
 
-		// In a real implementation, you would log this to your logging system
+		// TODO: In a real implementation, you would log this to your logging system
 		fmt.Printf("Notification Request: %+v\n", logData)
 	})
 }

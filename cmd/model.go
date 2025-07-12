@@ -352,7 +352,7 @@ type ModelMetric struct {
 
 // Helper functions
 func getModelInfo(modelName string) (*ModelInfo, error) {
-	// In a real implementation, this would use reflection to analyze the model
+	// TODO: In a real implementation, this would use reflection to analyze the model
 	// For now, return example model information
 	return &ModelInfo{
 		Name:       modelName,
@@ -385,7 +385,7 @@ func getModelInfo(modelName string) (*ModelInfo, error) {
 }
 
 func getPrunableModels(modelName string) []ModelInfo {
-	// In a real implementation, this would scan for models with pruning configuration
+	// TODO: In a real implementation, this would scan for models with pruning configuration
 	models := []ModelInfo{
 		{
 			Name:       "ActivityLog",
@@ -424,7 +424,7 @@ func getPrunableModels(modelName string) []ModelInfo {
 }
 
 func getPrunableRecords(model ModelInfo) ([]string, error) {
-	// In a real implementation, this would query the database
+	// TODO: In a real implementation, this would query the database
 	// For now, return some example record IDs
 	switch model.Name {
 	case "ActivityLog":
@@ -439,7 +439,7 @@ func getPrunableRecords(model ModelInfo) ([]string, error) {
 }
 
 func pruneModelRecords(model ModelInfo, records []string, chunkSize int, verbose bool) (int, error) {
-	// In a real implementation, this would delete records from the database
+	// TODO: In a real implementation, this would delete records from the database
 	// For now, simulate the pruning process
 	pruned := 0
 
@@ -465,7 +465,7 @@ func pruneModelRecords(model ModelInfo, records []string, chunkSize int, verbose
 }
 
 func getRegisteredModels(modelName string) []ModelInfo {
-	// In a real implementation, this would scan the models directory
+	// TODO: In a real implementation, this would scan the models directory
 	models := []ModelInfo{
 		{
 			Name:        "User",
@@ -570,7 +570,7 @@ func filterModelsByPattern(models []ModelInfo, pattern string) []ModelInfo {
 }
 
 func generateModelStats(modelName string, includeDatabase bool) (*ModelStats, error) {
-	// In a real implementation, this would query the database
+	// TODO: In a real implementation, this would query the database
 	stats := &ModelStats{
 		TotalModels: 3,
 		Models: map[string]ModelMetric{
@@ -692,7 +692,7 @@ func displayModelList(models []ModelInfo, detailed bool) {
 }
 
 func outputModelInfoAsJSON(info *ModelInfo, showAttributes, showRelationships, showDatabase bool) error {
-	// In a real implementation, would use proper JSON marshaling
+	// TODO: In a real implementation, would use proper JSON marshaling
 	fmt.Printf(`{
   "name": "%s",
   "package": "%s",

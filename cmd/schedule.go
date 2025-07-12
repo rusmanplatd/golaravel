@@ -431,7 +431,7 @@ func (sm *ScheduleManager) LoadTasks() error {
 	sm.mutex.Lock()
 	defer sm.mutex.Unlock()
 
-	// In a real implementation, this would load from a configuration file
+	// TODO: In a real implementation, this would load from a configuration file
 	// For now, we'll create some sample tasks
 	sm.tasks = []ScheduledTask{
 		{
@@ -501,7 +501,7 @@ func (sm *ScheduleManager) RecordTaskCompletion(taskID string, exitCode int) err
 	for i, task := range sm.tasks {
 		if task.Name == taskID {
 			sm.tasks[i].LastRun = time.Now()
-			// In a real implementation, you would also record the exit code
+			// TODO: In a real implementation, you would also record the exit code
 			break
 		}
 	}
@@ -512,7 +512,7 @@ func (sm *ScheduleManager) RecordTaskCompletion(taskID string, exitCode int) err
 // calculateNextRun calculates the next run time for a cron expression
 func calculateNextRun(expression string) time.Time {
 	// This is a simplified implementation
-	// In a real implementation, you would use a proper cron parser
+	// TODO: In a real implementation, you would use a proper cron parser
 	now := time.Now()
 
 	switch expression {
@@ -544,7 +544,7 @@ func calculateNextRun(expression string) time.Time {
 
 // Helper functions for schedule management
 func getScheduledTasks() []ScheduledTask {
-	// In a real implementation, this would load from configuration
+	// TODO: In a real implementation, this would load from configuration
 	// For now, return some example tasks
 	return []ScheduledTask{
 		{
@@ -624,7 +624,7 @@ func filterTasksByPattern(tasks []ScheduledTask, pattern string) []ScheduledTask
 }
 
 func runScheduledTask(task ScheduledTask, force bool) error {
-	// In a real implementation, this would execute the actual command
+	// TODO: In a real implementation, this would execute the actual command
 	// For now, simulate task execution
 	printInfo(fmt.Sprintf("Executing: %s", task.Command))
 	time.Sleep(100 * time.Millisecond) // Simulate work
@@ -682,7 +682,7 @@ func getTaskStatus(task ScheduledTask) string {
 }
 
 func outputTasksAsJSON(tasks []ScheduledTask, showNext, showTimezone bool) error {
-	// In a real implementation, would use proper JSON marshaling
+	// TODO: In a real implementation, would use proper JSON marshaling
 	fmt.Println("[")
 	for i, task := range tasks {
 		fmt.Printf("  {")

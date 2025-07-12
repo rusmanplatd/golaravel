@@ -526,7 +526,7 @@ func (e *JobChainExecutor) executeDelayStep(ctx context.Context, chain *JobChain
 func (e *JobChainExecutor) executeCallbackStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
 	// Execute callback function if specified in metadata
 	if callbackName, ok := step.Metadata["callback"].(string); ok {
-		// In a real implementation, you would have a registry of callback functions
+		// TODO: In a real implementation, you would have a registry of callback functions
 		// For now, we'll just simulate the callback execution
 		fmt.Printf("Executing callback: %s\n", callbackName)
 	}
@@ -542,7 +542,7 @@ func (e *JobChainExecutor) executeJob(ctx context.Context, chain *JobChain, job 
 	}
 
 	// Execute job synchronously
-	// In a real implementation, you might want to push to queue and wait for completion
+	// TODO: In a real implementation, you might want to push to queue and wait for completion
 	// For now, we'll simulate job execution
 
 	// Add job context from chain - use metadata instead of Context field
@@ -560,7 +560,7 @@ func (e *JobChainExecutor) executeJob(ctx context.Context, chain *JobChain, job 
 		return fmt.Errorf("failed to push job to queue: %w", err)
 	}
 
-	// In a real implementation, you would wait for job completion
+	// TODO: In a real implementation, you would wait for job completion
 	// For now, we'll simulate success
 	return nil
 }
@@ -613,13 +613,13 @@ func (e *JobChainExecutor) evaluateFieldCondition(chain *JobChain, condition *St
 }
 
 func (e *JobChainExecutor) evaluateScriptCondition(chain *JobChain, condition *StepCondition) (bool, error) {
-	// In a real implementation, you would execute the script
+	// TODO: In a real implementation, you would execute the script
 	// For now, we'll return true
 	return true, nil
 }
 
 func (e *JobChainExecutor) evaluateCustomCondition(chain *JobChain, condition *StepCondition) (bool, error) {
-	// In a real implementation, you would have custom condition evaluators
+	// TODO: In a real implementation, you would have custom condition evaluators
 	// For now, we'll return true
 	return true, nil
 }
@@ -731,7 +731,7 @@ func (s *DatabaseChainStorage) SaveChain(ctx context.Context, chain *JobChain) e
 	}
 
 	// Save to database (simplified implementation)
-	// In a real implementation, you would have a proper chain table
+	// TODO: In a real implementation, you would have a proper chain table
 	return s.db.WithContext(ctx).Exec(
 		"INSERT INTO job_chains (id, name, status, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET status = ?, data = ?, updated_at = ?",
 		chain.ID, chain.Name, chain.Status, string(chainData), chain.CreatedAt, chain.UpdatedAt,

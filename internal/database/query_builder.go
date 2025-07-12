@@ -694,6 +694,6 @@ func (qb *QueryBuilder) WithoutGlobalScopes() *QueryBuilder {
 // WithoutGlobalScope creates a query without a specific global scope
 func (qb *QueryBuilder) WithoutGlobalScope(scopeName string) *QueryBuilder {
 	// This is a simplified implementation
-	// In a real implementation, you'd need to track scope names
+	// TODO: In a real implementation, you'd need to track scope names
 	return qb.WithoutGlobalScopes()
 }

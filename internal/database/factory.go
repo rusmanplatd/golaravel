@@ -538,7 +538,7 @@ func RelatedFactory(factoryName string, registry *FactoryRegistry) func() interf
 	return func() interface{} {
 		if definition, exists := registry.Get(factoryName); exists {
 			// This is a simplified implementation
-			// In a real implementation, you'd need to create and return the related model
+			// TODO: In a real implementation, you'd need to create and return the related model
 			return definition()
 		}
 		return nil

@@ -1,11 +1,15 @@
 package api
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/rusman-plat-d/golaravel/app/controllers"
+	"github.com/rusman-plat-d/golaravel/app/facades"
+	"github.com/rusman-plat-d/golaravel/app/mail"
+	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/internal/response"
 )
@@ -983,9 +987,45 @@ func (c *UserController) SendVerificationEmail(ctx *gin.Context) {
 		return
 	}
 
-	// TODO: Implement send verification email logic
-	// For now, return success
-	response.Success(ctx, gin.H{"message": "Verification email sent successfully"})
+	// Get user from database
+	user, err := c.userService.GetUserByID(userID)
+	if err != nil {
+		response.NotFound(ctx, "User not found")
+		return
+	}
+
+	// Create a new verification token
+	token := &models.EmailVerificationToken{
+		Email:  user.Email,
+		UserID: user.ID,
+	}
+
+	// Save token to database
+	if err := c.userService.GetDB().Default().Create(token).Error; err != nil {
+		response.InternalServerError(ctx, "Failed to create verification token")
+		return
+	}
+
+	// Generate verification URL
+	baseURL := ctx.Request.Header.Get("Origin")
+	if baseURL == "" {
+		baseURL = "http://localhost:8080" // Fallback
+	}
+	verificationURL := fmt.Sprintf("%s/verify-email?token=%s", baseURL, token.Token)
+
+	// Create verification email
+	emailVerification := mail.NewEmailVerificationMail(user, token.Token, verificationURL)
+
+	// Send the email using the mail facade
+	if err := facades.SendMail(ctx, emailVerification); err != nil {
+		response.InternalServerError(ctx, "Failed to send verification email")
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message": "Verification email sent successfully",
+		"email":   user.Email,
+	})
 }
 
 // SendPasswordReset sends password reset email to user
@@ -1014,7 +1054,43 @@ func (c *UserController) SendPasswordReset(ctx *gin.Context) {
 		return
 	}
 
-	// TODO: Implement send password reset email logic
-	// For now, return success
-	response.Success(ctx, gin.H{"message": "Password reset email sent successfully"})
+	// Get user from database
+	user, err := c.userService.GetUserByID(userID)
+	if err != nil {
+		response.NotFound(ctx, "User not found")
+		return
+	}
+
+	// Create a new password reset token
+	token := &models.PasswordResetToken{
+		Email:  user.Email,
+		UserID: user.ID,
+	}
+
+	// Save token to database
+	if err := c.userService.GetDB().Default().Create(token).Error; err != nil {
+		response.InternalServerError(ctx, "Failed to create password reset token")
+		return
+	}
+
+	// Generate reset URL
+	baseURL := ctx.Request.Header.Get("Origin")
+	if baseURL == "" {
+		baseURL = "http://localhost:8080" // Fallback
+	}
+	resetURL := fmt.Sprintf("%s/reset-password?token=%s", baseURL, token.Token)
+
+	// Create password reset email
+	passwordResetMail := mail.NewPasswordResetMail(user, token.Token, resetURL)
+
+	// Send the email using the mail facade
+	if err := facades.SendMail(ctx, passwordResetMail); err != nil {
+		response.InternalServerError(ctx, "Failed to send password reset email")
+		return
+	}
+
+	response.Success(ctx, gin.H{
+		"message": "Password reset email sent successfully",
+		"email":   user.Email,
+	})
 }

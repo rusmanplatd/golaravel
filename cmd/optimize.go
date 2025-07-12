@@ -232,7 +232,7 @@ func optimizeAutoloader(verbose bool, force bool) error {
 		printInfo("Optimizing Composer autoloader...")
 	}
 
-	// In a real implementation, this would execute:
+	// TODO: In a real implementation, this would execute:
 	// composer dump-autoload --optimize --no-dev
 	// For now, we'll just simulate it
 

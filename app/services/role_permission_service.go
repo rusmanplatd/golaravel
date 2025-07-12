@@ -22,6 +22,8 @@ type RolePermissionServiceInterface interface {
 	GetRole(roleID string) (*models.Role, error)
 	GetRoleByName(name, guardName string) (*models.Role, error)
 	GetAllRoles(guardName string) ([]models.Role, error)
+	ActivateRole(roleID string) error
+	DeactivateRole(roleID string) error
 
 	// Permission management
 	CreatePermission(name, guardName, description string) (*models.Permission, error)
@@ -222,6 +224,48 @@ func (s *RolePermissionService) GetAllRoles(guardName string) ([]models.Role, er
 		return nil, s.HandleError(err, "failed to get all roles")
 	}
 	return roles, nil
+}
+
+// ActivateRole activates a role
+func (s *RolePermissionService) ActivateRole(roleID string) error {
+	role, err := s.GetRole(roleID)
+	if err != nil {
+		return err
+	}
+
+	if role.IsActive {
+		return fmt.Errorf("role '%s' is already active", role.Name)
+	}
+
+	role.IsActive = true
+	err = s.db.Default().Save(role).Error
+	if err != nil {
+		return s.HandleError(err, "failed to activate role")
+	}
+
+	s.LogInfo("Role activated successfully", logger.String("id", roleID))
+	return nil
+}
+
+// DeactivateRole deactivates a role
+func (s *RolePermissionService) DeactivateRole(roleID string) error {
+	role, err := s.GetRole(roleID)
+	if err != nil {
+		return err
+	}
+
+	if !role.IsActive {
+		return fmt.Errorf("role '%s' is already inactive", role.Name)
+	}
+
+	role.IsActive = false
+	err = s.db.Default().Save(role).Error
+	if err != nil {
+		return s.HandleError(err, "failed to deactivate role")
+	}
+
+	s.LogInfo("Role deactivated successfully", logger.String("id", roleID))
+	return nil
 }
 
 // CreatePermission creates a new permission

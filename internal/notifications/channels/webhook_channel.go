@@ -187,7 +187,7 @@ func (c *WebhookChannel) sendWebhook(ctx context.Context, message *WebhookMessag
 // generateSignature generates HMAC signature for webhook security
 func (c *WebhookChannel) generateSignature(body interface{}, secret string) (string, error) {
 	// This is a simplified implementation
-	// In a real implementation, you would use crypto/hmac with SHA256
+	// TODO: In a real implementation, you would use crypto/hmac with SHA256
 	return fmt.Sprintf("sha256=%s", secret), nil
 }
 

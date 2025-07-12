@@ -301,7 +301,7 @@ func (d *Dashboard) getDashboardData(ctx context.Context) DashboardData {
 // getMetricsData retrieves metrics data
 func (d *Dashboard) getMetricsData(limit, offset int, filter string) []MetricData {
 	// This is a simplified implementation
-	// In a real implementation, you would query the metrics collector
+	// TODO: In a real implementation, you would query the metrics collector
 	// for actual metric data based on the parameters
 
 	var metrics []MetricData
@@ -359,7 +359,7 @@ func (d *Dashboard) getMetricsData(limit, offset int, filter string) []MetricDat
 // getTracesData retrieves traces data
 func (d *Dashboard) getTracesData(limit, offset int, service, operation string) []TraceData {
 	// This is a simplified implementation
-	// In a real implementation, you would query the tracer
+	// TODO: In a real implementation, you would query the tracer
 	// for actual trace data based on the parameters
 
 	var traces []TraceData
@@ -456,7 +456,7 @@ func (d *Dashboard) getDashboardStats() DashboardStats {
 // getAlertsData retrieves alerts data
 func (d *Dashboard) getAlertsData() []AlertData {
 	// This is a simplified implementation
-	// In a real implementation, you would have an alerting system
+	// TODO: In a real implementation, you would have an alerting system
 	// that generates and manages alerts
 
 	var alerts []AlertData
@@ -480,7 +480,7 @@ func (d *Dashboard) getAlertsData() []AlertData {
 // getMetricDetail retrieves detailed metric information
 func (d *Dashboard) getMetricDetail(name, period string) *MetricData {
 	// This is a simplified implementation
-	// In a real implementation, you would query the metrics store
+	// TODO: In a real implementation, you would query the metrics store
 	// for detailed metric data including history
 
 	metrics := d.getMetricsData(1000, 0, "")
@@ -504,7 +504,7 @@ func (d *Dashboard) getMetricDetail(name, period string) *MetricData {
 // getTraceDetail retrieves detailed trace information
 func (d *Dashboard) getTraceDetail(traceID string) *TraceData {
 	// This is a simplified implementation
-	// In a real implementation, you would query the trace store
+	// TODO: In a real implementation, you would query the trace store
 	// for detailed trace data including all spans and logs
 
 	traces := d.getTracesData(1000, 0, "", "")

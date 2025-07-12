@@ -26,7 +26,9 @@ type OAuthServiceInterface interface {
 	CreateClient(name, redirectURI string, userID *string, isPersonal, isPassword bool) (*models.OAuthClient, error)
 	GetClient(clientID string) (*models.OAuthClient, error)
 	GetClients(userID *string) ([]models.OAuthClient, error)
+	GetClientsWithFilters(page, limit int, status, clientType, search string) ([]models.OAuthClient, int64, error)
 	UpdateClient(clientID string, name, redirectURI string) (*models.OAuthClient, error)
+	UpdateClientStatus(clientID string, revoked bool, reason string) (*models.OAuthClient, error)
 	DeleteClient(clientID string) error
 	ValidateClient(clientID, clientSecret string) (*models.OAuthClient, error)
 
@@ -36,6 +38,7 @@ type OAuthServiceInterface interface {
 	GetAccessToken(tokenID string) (*models.OAuthAccessToken, error)
 	GetRefreshToken(tokenID string) (*models.OAuthRefreshToken, error)
 	GetUserTokens(userID string) ([]models.OAuthAccessToken, error)
+	GetTokensWithFilters(page, limit int, clientID, userID, status string) ([]models.OAuthAccessToken, int64, error)
 	RevokeAccessToken(tokenID string) error
 	RevokeRefreshToken(tokenID string) error
 	RevokeAllUserTokens(userID string) error
@@ -295,6 +298,49 @@ func (s *OAuthService) UpdateClient(clientID string, name, redirectURI string) (
 	}
 
 	return &client, nil
+}
+
+// UpdateClientStatus updates the status of an OAuth client
+func (s *OAuthService) UpdateClientStatus(clientID string, revoked bool, reason string) (*models.OAuthClient, error) {
+	// Get the client
+	client, err := s.GetClient(clientID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get client: %w", err)
+	}
+
+	// Update the client status
+	client.Revoked = revoked
+
+	// Store the reason in a log or audit trail instead of metadata
+	// TODO: In a real implementation, this would be stored in a separate audit log table
+	if reason != "" {
+		// Log status change with reason
+		fmt.Printf("Client %s status changed to revoked=%v with reason: %s\n", clientID, revoked, reason)
+	}
+
+	// Save the client
+	if err := s.db.Default().Save(client).Error; err != nil {
+		return nil, fmt.Errorf("failed to update client status: %w", err)
+	}
+
+	// If revoking, revoke all associated tokens
+	if revoked {
+		// Find all active tokens for this client
+		var tokens []models.OAuthAccessToken
+		if err := s.db.Default().Where("client_id = ? AND revoked = ?", clientID, false).Find(&tokens).Error; err != nil {
+			return nil, fmt.Errorf("failed to find client tokens: %w", err)
+		}
+
+		// Revoke each token
+		for _, token := range tokens {
+			if err := s.RevokeAccessToken(token.ID); err != nil {
+				// Log error but continue with other tokens
+				fmt.Printf("Error revoking token %s: %v\n", token.ID, err)
+			}
+		}
+	}
+
+	return client, nil
 }
 
 // DeleteClient soft deletes an OAuth2 client
@@ -1212,4 +1258,90 @@ func (s *OAuthService) CheckScopeUpgrade(userID, clientID string, requestedScope
 		RequestedScopes: requestedScopes,
 		IncludeGranted:  true,
 	})
+}
+
+// GetClientsWithFilters retrieves paginated OAuth clients with filters
+func (s *OAuthService) GetClientsWithFilters(page, limit int, status, clientType, search string) ([]models.OAuthClient, int64, error) {
+	query := s.db.Default().Model(&models.OAuthClient{})
+
+	// Apply filters
+	if status != "" {
+		if status == "active" {
+			query = query.Where("revoked = ?", false)
+		} else if status == "revoked" {
+			query = query.Where("revoked = ?", true)
+		}
+	}
+
+	if clientType != "" {
+		switch clientType {
+		case "personal":
+			query = query.Where("personal_access_client = ?", true)
+		case "password":
+			query = query.Where("password_client = ?", true)
+		case "confidential":
+			query = query.Where("personal_access_client = ? AND password_client = ?", false, false)
+		}
+	}
+
+	if search != "" {
+		search = "%" + search + "%"
+		query = query.Where("name LIKE ?", search)
+	}
+
+	// Count total records
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to count clients: %w", err)
+	}
+
+	// Apply pagination
+	offset := (page - 1) * limit
+	var clients []models.OAuthClient
+	if err := query.Offset(offset).Limit(limit).Find(&clients).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to retrieve clients: %w", err)
+	}
+
+	return clients, total, nil
+}
+
+// GetTokensWithFilters retrieves paginated OAuth tokens with filters
+func (s *OAuthService) GetTokensWithFilters(page, limit int, clientID, userID, status string) ([]models.OAuthAccessToken, int64, error) {
+	query := s.db.Default().Model(&models.OAuthAccessToken{}).
+		Preload("User").
+		Preload("Client")
+
+	// Apply filters
+	if clientID != "" {
+		query = query.Where("client_id = ?", clientID)
+	}
+
+	if userID != "" {
+		query = query.Where("user_id = ?", userID)
+	}
+
+	if status != "" {
+		if status == "active" {
+			query = query.Where("revoked = ? AND (expires_at IS NULL OR expires_at > ?)", false, time.Now())
+		} else if status == "expired" {
+			query = query.Where("revoked = ? AND expires_at <= ?", false, time.Now())
+		} else if status == "revoked" {
+			query = query.Where("revoked = ?", true)
+		}
+	}
+
+	// Count total records
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to count tokens: %w", err)
+	}
+
+	// Apply pagination
+	offset := (page - 1) * limit
+	var tokens []models.OAuthAccessToken
+	if err := query.Offset(offset).Limit(limit).Find(&tokens).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to retrieve tokens: %w", err)
+	}
+
+	return tokens, total, nil
 }

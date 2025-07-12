@@ -1,6 +1,7 @@
 package openapi
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -9,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // AnnotationParser parses OpenAPI annotations from Go source code
@@ -579,10 +581,59 @@ func (ap *AnnotationParser) ApplyAnnotationsToSpec(spec *OpenAPISpec, controller
 
 // applyMethodAnnotationToOperation applies method annotations to specific operations
 func (ap *AnnotationParser) applyMethodAnnotationToOperation(spec *OpenAPISpec, fileName, methodName string, annotation *MethodAnnotation) {
-	// This is a simplified implementation
-	// In a real implementation, you would need to map method names to specific paths and operations
-	// For now, we'll demonstrate the concept
+	// Extract controller and method names for better matching
+	controllerName := ap.extractControllerName(fileName)
+	methodBaseName := ap.extractMethodName(methodName)
 
+	// Look for explicit router annotations first
+	if routerInfo := ap.extractRouterInfo(methodName); routerInfo != nil {
+		path := routerInfo.path
+		method := routerInfo.method
+
+		// Ensure path exists in spec
+		if spec.Paths == nil {
+			spec.Paths = make(map[string]PathItem)
+		}
+
+		// Get or create path item
+		pathItem, exists := spec.Paths[path]
+		if !exists {
+			pathItem = PathItem{}
+		}
+
+		// Get or create operation based on method
+		operation := ap.getOrCreateOperation(&pathItem, method)
+
+		// Apply annotation to operation
+		ap.applyAnnotationToOperation(operation, annotation)
+
+		// Update path item in spec
+		spec.Paths[path] = pathItem
+		return
+	}
+
+	// If no explicit router annotation, try to infer from method name and controller name
+	inferredPaths := ap.inferPathsFromMethod(controllerName, methodBaseName)
+	inferredMethods := ap.inferMethodsFromName(methodBaseName)
+
+	// Apply to all matching paths and methods
+	for _, path := range inferredPaths {
+		// Skip if path doesn't exist in spec
+		pathItem, exists := spec.Paths[path]
+		if !exists {
+			continue
+		}
+
+		for _, method := range inferredMethods {
+			operation := ap.getOperationByMethod(&pathItem, method)
+			if operation != nil {
+				ap.applyAnnotationToOperation(operation, annotation)
+				spec.Paths[path] = pathItem
+			}
+		}
+	}
+
+	// As a fallback, use the existing pattern matching for all paths
 	for path, pathItem := range spec.Paths {
 		operations := map[string]*Operation{
 			"GET":    pathItem.Get,
@@ -597,9 +648,10 @@ func (ap *AnnotationParser) applyMethodAnnotationToOperation(spec *OpenAPISpec, 
 				continue
 			}
 
-			// Simple matching based on method name patterns
+			// Use the existing pattern matching as a fallback
 			if ap.matchesMethodPattern(methodName, method, path) {
 				ap.applyAnnotationToOperation(operation, annotation)
+				spec.Paths[path] = pathItem
 			}
 		}
 	}
@@ -802,4 +854,241 @@ func (ap *AnnotationParser) processRouterAnnotation(spec *OpenAPISpec, line stri
 
 	// Update path in spec
 	spec.Paths[path] = pathItem
+}
+
+// RouterInfo holds information extracted from @Router annotations
+type RouterInfo struct {
+	path   string
+	method string
+}
+
+// extractRouterInfo extracts router information from method comments
+func (ap *AnnotationParser) extractRouterInfo(methodDoc string) *RouterInfo {
+	routerRegex := regexp.MustCompile(`@Router\s+([^\s]+)\s+\[([^\]]+)\]`)
+	matches := routerRegex.FindStringSubmatch(methodDoc)
+
+	if len(matches) < 3 {
+		return nil
+	}
+
+	return &RouterInfo{
+		path:   matches[1],
+		method: strings.ToLower(matches[2]),
+	}
+}
+
+// extractControllerName extracts the controller name from the file name
+func (ap *AnnotationParser) extractControllerName(fileName string) string {
+	// Extract base name without extension
+	base := filepath.Base(fileName)
+	name := strings.TrimSuffix(base, filepath.Ext(base))
+
+	// Remove "Controller" suffix if present
+	name = strings.TrimSuffix(name, "Controller")
+
+	// Convert to kebab case for path matching
+	return ap.toKebabCase(name)
+}
+
+// extractMethodName extracts the method name from the method signature
+func (ap *AnnotationParser) extractMethodName(methodName string) string {
+	// Extract method name from signature
+	parts := strings.Split(methodName, " ")
+	if len(parts) > 0 {
+		funcName := parts[0]
+
+		// Remove receiver if present
+		if idx := strings.Index(funcName, "("); idx != -1 {
+			if endIdx := strings.Index(funcName[idx:], ")"); endIdx != -1 {
+				funcName = funcName[idx+endIdx+1:]
+			}
+		}
+
+		return funcName
+	}
+
+	return methodName
+}
+
+// inferPathsFromMethod infers possible API paths from controller and method names
+func (ap *AnnotationParser) inferPathsFromMethod(controllerName, methodName string) []string {
+	var paths []string
+
+	// Common REST path patterns
+	resourceName := ap.toKebabCase(controllerName)
+
+	// Add common REST paths
+	paths = append(paths, fmt.Sprintf("/api/%s", resourceName))
+	paths = append(paths, fmt.Sprintf("/api/v1/%s", resourceName))
+	paths = append(paths, fmt.Sprintf("/%s", resourceName))
+
+	// Add ID-based paths for show, update, delete methods
+	if ap.isShowUpdateDeleteMethod(methodName) {
+		paths = append(paths, fmt.Sprintf("/api/%s/{id}", resourceName))
+		paths = append(paths, fmt.Sprintf("/api/v1/%s/{id}", resourceName))
+		paths = append(paths, fmt.Sprintf("/%s/{id}", resourceName))
+	}
+
+	// Add nested resource paths if method name suggests it
+	if nestedResource := ap.extractNestedResource(methodName); nestedResource != "" {
+		nestedResourcePath := ap.toKebabCase(nestedResource)
+		paths = append(paths, fmt.Sprintf("/api/%s/{id}/%s", resourceName, nestedResourcePath))
+		paths = append(paths, fmt.Sprintf("/api/v1/%s/{id}/%s", resourceName, nestedResourcePath))
+		paths = append(paths, fmt.Sprintf("/%s/{id}/%s", resourceName, nestedResourcePath))
+	}
+
+	return paths
+}
+
+// inferMethodsFromName infers HTTP methods from the method name
+func (ap *AnnotationParser) inferMethodsFromName(methodName string) []string {
+	methodLower := strings.ToLower(methodName)
+
+	// Map common method name patterns to HTTP methods
+	if ap.containsAny(methodLower, []string{"get", "show", "index", "list", "find", "query"}) {
+		return []string{"get"}
+	}
+
+	if ap.containsAny(methodLower, []string{"post", "create", "store", "add", "insert"}) {
+		return []string{"post"}
+	}
+
+	if ap.containsAny(methodLower, []string{"put", "update", "edit", "modify"}) {
+		return []string{"put", "patch"}
+	}
+
+	if ap.containsAny(methodLower, []string{"delete", "destroy", "remove"}) {
+		return []string{"delete"}
+	}
+
+	// Default to all methods if no match
+	return []string{"get", "post", "put", "patch", "delete"}
+}
+
+// isShowUpdateDeleteMethod checks if method name suggests a single-resource operation
+func (ap *AnnotationParser) isShowUpdateDeleteMethod(methodName string) bool {
+	methodLower := strings.ToLower(methodName)
+	return ap.containsAny(methodLower, []string{
+		"show", "get", "find", "update", "edit", "delete", "destroy", "remove",
+	})
+}
+
+// extractNestedResource tries to extract a nested resource name from method name
+func (ap *AnnotationParser) extractNestedResource(methodName string) string {
+	// Check for patterns like GetUserPosts, UpdateUserComments, etc.
+	methodLower := strings.ToLower(methodName)
+
+	// Common prefixes to ignore
+	prefixes := []string{"get", "find", "list", "show", "create", "store", "update", "edit", "delete", "destroy"}
+
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(methodLower, prefix) {
+			// Remove prefix and check if there's more than one word left (suggesting a nested resource)
+			remainder := methodName[len(prefix):]
+
+			// Find the first lowercase letter after an uppercase one (camelCase boundary)
+			for i := 1; i < len(remainder); i++ {
+				if unicode.IsUpper(rune(remainder[i-1])) && unicode.IsLower(rune(remainder[i])) {
+					// Extract the nested resource name
+					return remainder[i-1:]
+				}
+			}
+		}
+	}
+
+	return ""
+}
+
+// getOrCreateOperation gets or creates an operation for a specific HTTP method
+func (ap *AnnotationParser) getOrCreateOperation(pathItem *PathItem, method string) *Operation {
+	switch strings.ToLower(method) {
+	case "get":
+		if pathItem.Get == nil {
+			pathItem.Get = &Operation{}
+		}
+		return pathItem.Get
+	case "post":
+		if pathItem.Post == nil {
+			pathItem.Post = &Operation{}
+		}
+		return pathItem.Post
+	case "put":
+		if pathItem.Put == nil {
+			pathItem.Put = &Operation{}
+		}
+		return pathItem.Put
+	case "delete":
+		if pathItem.Delete == nil {
+			pathItem.Delete = &Operation{}
+		}
+		return pathItem.Delete
+	case "patch":
+		if pathItem.Patch == nil {
+			pathItem.Patch = &Operation{}
+		}
+		return pathItem.Patch
+	case "options":
+		if pathItem.Options == nil {
+			pathItem.Options = &Operation{}
+		}
+		return pathItem.Options
+	case "head":
+		if pathItem.Head == nil {
+			pathItem.Head = &Operation{}
+		}
+		return pathItem.Head
+	default:
+		return nil
+	}
+}
+
+// getOperationByMethod gets an operation for a specific HTTP method
+func (ap *AnnotationParser) getOperationByMethod(pathItem *PathItem, method string) *Operation {
+	switch strings.ToLower(method) {
+	case "get":
+		return pathItem.Get
+	case "post":
+		return pathItem.Post
+	case "put":
+		return pathItem.Put
+	case "delete":
+		return pathItem.Delete
+	case "patch":
+		return pathItem.Patch
+	case "options":
+		return pathItem.Options
+	case "head":
+		return pathItem.Head
+	default:
+		return nil
+	}
+}
+
+// toKebabCase converts a string to kebab-case
+func (ap *AnnotationParser) toKebabCase(s string) string {
+	// Convert camelCase or PascalCase to kebab-case
+	var result strings.Builder
+
+	for i, r := range s {
+		if unicode.IsUpper(r) {
+			if i > 0 {
+				result.WriteRune('-')
+			}
+			result.WriteRune(unicode.ToLower(r))
+		} else {
+			result.WriteRune(r)
+		}
+	}
+
+	return result.String()
+}
+
+// containsAny checks if a string contains any of the given substrings
+func (ap *AnnotationParser) containsAny(s string, substrings []string) bool {
+	for _, sub := range substrings {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
 }

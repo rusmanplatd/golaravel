@@ -543,7 +543,7 @@ func (p *Paginator) decodeCursor(cursor string) (*Cursor, error) {
 // updateDestination updates the destination with new data
 func (p *Paginator) updateDestination(dest interface{}, items []interface{}) {
 	// This is a simplified implementation
-	// In a real implementation, you'd need to handle different slice types
+	// TODO: In a real implementation, you'd need to handle different slice types
 	destValue := reflect.ValueOf(dest)
 	if destValue.Kind() == reflect.Ptr {
 		destValue = destValue.Elem()

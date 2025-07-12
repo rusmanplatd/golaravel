@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rusman-plat-d/golaravel/internal/validation"
@@ -61,8 +62,59 @@ func ValidateFormRequest(requestType reflect.Type) gin.HandlerFunc {
 // ValidateWithPreset creates middleware for validating with presets
 func ValidateWithPreset(preset string, messages ...map[string]string) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		// TODO: Implement when validation presets are available
-		// For now, just pass through
+		// Extract request data
+		data := extractRequestData(ctx)
+
+		// Get preset rules
+		presetRules, found := validation.GetValidationPreset(preset)
+		if !found {
+			ctx.JSON(http.StatusInternalServerError, gin.H{
+				"message": fmt.Sprintf("Validation preset '%s' not found", preset),
+			})
+			ctx.Abort()
+			return
+		}
+
+		// Convert preset rules to the expected format
+		rules := make(map[string][]string)
+		for field, fieldRules := range presetRules {
+			// Handle different types of rule definitions
+			switch r := fieldRules.(type) {
+			case []string:
+				rules[field] = r
+			case string:
+				rules[field] = strings.Split(r, "|")
+			case []interface{}:
+				stringRules := make([]string, len(r))
+				for i, rule := range r {
+					stringRules[i] = fmt.Sprintf("%v", rule)
+				}
+				rules[field] = stringRules
+			default:
+				rules[field] = []string{fmt.Sprintf("%v", fieldRules)}
+			}
+		}
+
+		// Create validator
+		var msgs map[string]string
+		if len(messages) > 0 {
+			msgs = messages[0]
+		}
+
+		validator := validation.Make(data, rules, msgs)
+
+		// Validate
+		if err := validator.Validate(); err != nil {
+			ctx.JSON(http.StatusUnprocessableEntity, gin.H{
+				"message": "The given data was invalid.",
+				"errors":  validator.Errors(),
+			})
+			ctx.Abort()
+			return
+		}
+
+		// Store validated data in context
+		ctx.Set("validated_data", data)
 		ctx.Next()
 	}
 }
@@ -70,8 +122,32 @@ func ValidateWithPreset(preset string, messages ...map[string]string) gin.Handle
 // ValidateConditional creates middleware for conditional validation
 func ValidateConditional(conditionalRules func(*validation.ConditionalValidator)) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		// TODO: Implement when conditional validation is available
-		// For now, just pass through
+		// Extract request data
+		data := extractRequestData(ctx)
+
+		// Create conditional validator
+		validator := validation.NewValidator()
+		conditionalValidator := validation.NewConditionalValidator(validator)
+		conditionalValidator.SetData(data)
+
+		// Apply conditional rules
+		conditionalRules(conditionalValidator)
+
+		// Validate
+		errors := conditionalValidator.Validate()
+
+		// If there are validation errors, return them
+		if len(errors) > 0 {
+			ctx.JSON(http.StatusUnprocessableEntity, gin.H{
+				"message": "Conditional validation failed.",
+				"errors":  errors,
+			})
+			ctx.Abort()
+			return
+		}
+
+		// Store validated data in context
+		ctx.Set("validated_data", data)
 		ctx.Next()
 	}
 }
@@ -247,28 +323,115 @@ func ValidateArray(itemRules []string, messages ...map[string]string) gin.Handle
 			return
 		}
 
-		// TODO: Implement array validation when API is ready
-		// For now, just validate using basic validator
-		// Validate each item in the array
+		// Implement array validation
+		errors := make(map[string][]string)
+
+		// Create validator for each array item
 		for i, item := range data {
-			itemMap := map[string]interface{}{
-				"item": item,
+			// Convert item to map if it's an object
+			itemMap, ok := item.(map[string]interface{})
+			if !ok {
+				// For primitive values, create a simple map with "value" key
+				itemMap = map[string]interface{}{"value": item}
 			}
-			rules := map[string][]string{
-				"item": itemRules,
+
+			// Create rules map for this item
+			rules := make(map[string][]string)
+			for key := range itemMap {
+				rules[key] = itemRules
 			}
-			validator := validation.Make(itemMap, rules)
+
+			// Create validator
+			var msgs map[string]string
+			if len(messages) > 0 {
+				msgs = messages[0]
+			}
+
+			validator := validation.Make(itemMap, rules, msgs)
+
+			// Validate
 			if err := validator.Validate(); err != nil {
-				ctx.JSON(http.StatusUnprocessableEntity, gin.H{
-					"message": fmt.Sprintf("Array item %d validation failed.", i),
-					"errors":  validator.Errors(),
-				})
-				ctx.Abort()
-				return
+				// Get errors from validator
+				validatorErrors := validator.Errors()
+				for field, fieldErrors := range validatorErrors {
+					indexedField := fmt.Sprintf("%d.%s", i, field)
+					errors[indexedField] = fieldErrors
+				}
 			}
 		}
 
-		// Store validated data in context
+		// If there are validation errors, return them
+		if len(errors) > 0 {
+			ctx.JSON(http.StatusUnprocessableEntity, gin.H{
+				"message": "Array validation failed.",
+				"errors":  errors,
+			})
+			ctx.Abort()
+			return
+		}
+
+		// Store validated array in context
+		ctx.Set("validated_array", data)
+		ctx.Next()
+	}
+}
+
+// ValidateArrayWithRules creates middleware for array validation with specific rules for each field
+func ValidateArrayWithRules(fieldRules map[string][]string, messages ...map[string]string) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		// Parse JSON array
+		var data []interface{}
+		if err := ctx.ShouldBindJSON(&data); err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"message": "Expected JSON array",
+				"error":   err.Error(),
+			})
+			ctx.Abort()
+			return
+		}
+
+		// Implement array validation
+		errors := make(map[string][]string)
+
+		// Create validator for each array item
+		for i, item := range data {
+			// Convert item to map if it's an object
+			itemMap, ok := item.(map[string]interface{})
+			if !ok {
+				errors["format"] = []string{"Each item in the array must be an object"}
+				continue
+			}
+
+			// Create validator
+			var msgs map[string]string
+			if len(messages) > 0 {
+				msgs = messages[0]
+			}
+
+			validator := validation.Make(itemMap, fieldRules, msgs)
+
+			// Validate
+			if err := validator.Validate(); err != nil {
+				// Get errors from validator
+				validatorErrors := validator.Errors()
+				for field, fieldErrors := range validatorErrors {
+					indexedField := fmt.Sprintf("%d.%s", i, field)
+					errors[indexedField] = fieldErrors
+				}
+			}
+		}
+
+		// If there are validation errors, return them
+		if len(errors) > 0 {
+			ctx.JSON(http.StatusUnprocessableEntity, gin.H{
+				"message": "Array validation failed.",
+				"errors":  errors,
+			})
+			ctx.Abort()
+			return
+		}
+
+		// Store validated array in context
 		ctx.Set("validated_array", data)
 		ctx.Next()
 	}
@@ -277,32 +440,68 @@ func ValidateArray(itemRules []string, messages ...map[string]string) gin.Handle
 // ValidateNested creates middleware for nested object validation
 func ValidateNested(nestedRules map[string]map[string][]string, messages ...map[string]string) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		// Parse JSON object
+		// Parse JSON
 		var data map[string]interface{}
 		if err := ctx.ShouldBindJSON(&data); err != nil {
 			ctx.JSON(http.StatusBadRequest, gin.H{
-				"message": "Expected JSON object",
+				"message": "Invalid JSON format",
 				"error":   err.Error(),
 			})
 			ctx.Abort()
 			return
 		}
 
-		// TODO: Implement nested validation when API is ready
-		// For now, flatten the nested rules and validate
-		flatRules := make(map[string][]string)
+		// Implement nested validation
+		errors := make(map[string][]string)
+
+		// Validate each nested object
 		for field, rules := range nestedRules {
-			for subField, subRules := range rules {
-				flatRules[field+"."+subField] = subRules
+			// Get the nested object
+			nestedObj, exists := data[field]
+			if !exists {
+				// If the field is required, add an error
+				if _, required := rules["required"]; required {
+					errors[field] = []string{fmt.Sprintf("The %s field is required", field)}
+				}
+				continue
+			}
+
+			// Handle different types of nested structures
+			switch typedObj := nestedObj.(type) {
+			case map[string]interface{}:
+				// Regular nested object
+				validateNestedObject(field, typedObj, rules, messages, errors)
+
+			case []interface{}:
+				// Array of nested objects
+				for i, item := range typedObj {
+					itemMap, ok := item.(map[string]interface{})
+					if !ok {
+						errors[fmt.Sprintf("%s.%d", field, i)] = []string{"Must be an object"}
+						continue
+					}
+
+					// Create a new errors map for this item
+					itemErrors := make(map[string][]string)
+					validateNestedObject(field, itemMap, rules, messages, itemErrors)
+
+					// Add indexed errors
+					for errField, errMsgs := range itemErrors {
+						indexedField := fmt.Sprintf("%s.%d.%s", field, i, strings.TrimPrefix(errField, field+"."))
+						errors[indexedField] = errMsgs
+					}
+				}
+
+			default:
+				errors[field] = []string{fmt.Sprintf("The %s field must be an object or array of objects", field)}
 			}
 		}
 
-		// Create validator with flattened rules
-		validator := validation.Make(data, flatRules)
-		if err := validator.Validate(); err != nil {
+		// If there are validation errors, return them
+		if len(errors) > 0 {
 			ctx.JSON(http.StatusUnprocessableEntity, gin.H{
 				"message": "Nested validation failed.",
-				"errors":  validator.Errors(),
+				"errors":  errors,
 			})
 			ctx.Abort()
 			return
@@ -311,6 +510,28 @@ func ValidateNested(nestedRules map[string]map[string][]string, messages ...map[
 		// Store validated data in context
 		ctx.Set("validated_data", data)
 		ctx.Next()
+	}
+}
+
+// validateNestedObject validates a nested object against rules
+func validateNestedObject(fieldPrefix string, nestedMap map[string]interface{}, rules map[string][]string, messages []map[string]string, errors map[string][]string) {
+	// Create validator for nested object
+	var msgs map[string]string
+	if len(messages) > 0 {
+		msgs = messages[0]
+	}
+
+	validator := validation.Make(nestedMap, rules, msgs)
+
+	// Validate
+	if err := validator.Validate(); err != nil {
+		// Get errors from validator
+		validatorErrors := validator.Errors()
+		for nestedField, fieldErrors := range validatorErrors {
+			// Create nested field path
+			nestedPath := fmt.Sprintf("%s.%s", fieldPrefix, nestedField)
+			errors[nestedPath] = fieldErrors
+		}
 	}
 }
 
@@ -479,11 +700,35 @@ func UserRegistrationValidation() gin.HandlerFunc {
 
 // ProductCreateValidation creates validation middleware for product creation
 func ProductCreateValidation() gin.HandlerFunc {
-	// TODO: Implement conditional validation when API is ready
-	return ValidateJSON(map[string][]string{
-		"name":     {"required", "string", "min:3", "max:255"},
-		"price":    {"required", "numeric", "min:0"},
-		"category": {"required", "string"},
+	return ValidateConditional(func(cv *validation.ConditionalValidator) {
+		// Always validate these fields
+		cv.Sometimes("name", []string{"required", "string", "min:3", "max:255"})
+		cv.Sometimes("price", []string{"required", "numeric", "min:0"})
+		cv.Sometimes("category", []string{"required", "string"})
+
+		// Conditional validation based on product type
+		cv.When(validation.FieldEquals("type", "digital"), func(cv *validation.ConditionalValidator) {
+			cv.Sometimes("file_size", []string{"required", "numeric", "max:10000"})
+			cv.Sometimes("download_link", []string{"required", "url"})
+		})
+
+		// Validation for physical products
+		cv.When(validation.FieldEquals("type", "physical"), func(cv *validation.ConditionalValidator) {
+			cv.Sometimes("weight", []string{"required", "numeric", "min:0"})
+			cv.Sometimes("dimensions", []string{"required", "string"})
+		})
+
+		// Validation for subscription products
+		cv.When(validation.FieldEquals("type", "subscription"), func(cv *validation.ConditionalValidator) {
+			cv.Sometimes("billing_period", []string{"required", "in:monthly,yearly,weekly"})
+			cv.Sometimes("trial_days", []string{"sometimes", "numeric", "min:0"})
+		})
+
+		// If product is on sale, validate discount fields
+		cv.When(validation.FieldEquals("on_sale", true), func(cv *validation.ConditionalValidator) {
+			cv.Sometimes("sale_price", []string{"required", "numeric", "min:0"})
+			cv.Sometimes("sale_ends_at", []string{"required", "date"})
+		})
 	})
 }
 

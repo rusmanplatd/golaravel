@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -517,8 +518,154 @@ func (s *SettingService) ValidateSettingValue(ctx context.Context, key string, v
 		return nil // No constraints defined
 	}
 
-	// TODO: Implement constraint validation
-	_ = constraints
+	// Get the setting to determine its type
+	setting, err := s.GetSetting(ctx, key)
+	if err != nil {
+		return s.HandleError(err, "failed to get setting for validation")
+	}
+
+	// Convert value to string for validation
+	var strValue string
+	switch v := value.(type) {
+	case string:
+		strValue = v
+	case int:
+		strValue = strconv.Itoa(v)
+	case int64:
+		strValue = strconv.FormatInt(v, 10)
+	case float64:
+		strValue = strconv.FormatFloat(v, 'f', -1, 64)
+	case bool:
+		strValue = strconv.FormatBool(v)
+	default:
+		// For complex types like arrays or JSON, convert to string representation
+		jsonBytes, err := json.Marshal(v)
+		if err != nil {
+			return s.HandleError(err, "failed to convert value to string for validation")
+		}
+		strValue = string(jsonBytes)
+	}
+
+	// Validate min/max length for strings
+	if setting.Type == models.SettingTypeString {
+		if minLen, exists := constraints["min_length"]; exists {
+			if min, ok := minLen.(float64); ok && float64(len(strValue)) < min {
+				return s.HandleError(
+					fmt.Errorf("value length %d is less than minimum %v", len(strValue), min),
+					"validation failed: minimum length constraint",
+				)
+			}
+		}
+
+		if maxLen, exists := constraints["max_length"]; exists {
+			if max, ok := maxLen.(float64); ok && float64(len(strValue)) > max {
+				return s.HandleError(
+					fmt.Errorf("value length %d is greater than maximum %v", len(strValue), max),
+					"validation failed: maximum length constraint",
+				)
+			}
+		}
+	}
+
+	// Validate min/max value for numbers
+	if setting.Type == models.SettingTypeInteger || setting.Type == models.SettingTypeFloat {
+		var numValue float64
+
+		if setting.Type == models.SettingTypeInteger {
+			intVal, parseErr := strconv.ParseInt(strValue, 10, 64)
+			if parseErr != nil {
+				return s.HandleError(parseErr, "failed to parse integer value for validation")
+			}
+			numValue = float64(intVal)
+		} else {
+			var parseErr error
+			numValue, parseErr = strconv.ParseFloat(strValue, 64)
+			if parseErr != nil {
+				return s.HandleError(parseErr, "failed to parse float value for validation")
+			}
+		}
+
+		if minVal, exists := constraints["min_value"]; exists {
+			if min, ok := minVal.(float64); ok && numValue < min {
+				return s.HandleError(
+					fmt.Errorf("value %v is less than minimum %v", numValue, min),
+					"validation failed: minimum value constraint",
+				)
+			}
+		}
+
+		if maxVal, exists := constraints["max_value"]; exists {
+			if max, ok := maxVal.(float64); ok && numValue > max {
+				return s.HandleError(
+					fmt.Errorf("value %v is greater than maximum %v", numValue, max),
+					"validation failed: maximum value constraint",
+				)
+			}
+		}
+	}
+
+	// Validate pattern for strings
+	if setting.Type == models.SettingTypeString {
+		if pattern, exists := constraints["pattern"]; exists {
+			if patternStr, ok := pattern.(string); ok {
+				matched, err := regexp.MatchString(patternStr, strValue)
+				if err != nil {
+					return s.HandleError(err, "invalid pattern constraint")
+				}
+				if !matched {
+					return s.HandleError(
+						fmt.Errorf("value does not match required pattern %s", patternStr),
+						"validation failed: pattern constraint",
+					)
+				}
+			}
+		}
+	}
+
+	// Validate options (enum values)
+	if options, exists := constraints["options"]; exists {
+		if optionsList, ok := options.([]interface{}); ok {
+			valid := false
+			for _, opt := range optionsList {
+				if fmt.Sprintf("%v", opt) == strValue {
+					valid = true
+					break
+				}
+			}
+
+			if !valid {
+				return s.HandleError(
+					fmt.Errorf("value is not in the list of allowed options"),
+					"validation failed: options constraint",
+				)
+			}
+		}
+	}
+
+	// Validate boolean values
+	if setting.Type == models.SettingTypeBoolean {
+		if strValue != "true" && strValue != "false" {
+			return s.HandleError(
+				fmt.Errorf("invalid boolean value: %s", strValue),
+				"validation failed: boolean constraint",
+			)
+		}
+	}
+
+	// Validate JSON structure
+	if setting.Type == models.SettingTypeJSON {
+		if schema, exists := constraints["json_schema"]; exists {
+			if _, ok := schema.(string); ok {
+				// TODO: In a real implementation, this would validate against the JSON schema
+				// For now, just check if it's valid JSON
+				var js interface{}
+				if err := json.Unmarshal([]byte(strValue), &js); err != nil {
+					return s.HandleError(err, "validation failed: invalid JSON structure")
+				}
+			}
+		}
+	}
+
 	return nil
 }
 

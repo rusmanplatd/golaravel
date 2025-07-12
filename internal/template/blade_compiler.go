@@ -76,7 +76,7 @@ func (c *BladeCompiler) initializeSourceMap(template *BladeTemplate) {
 // buildSourceMap builds the final source map after compilation
 func (c *BladeCompiler) buildSourceMap(template *BladeTemplate, compiledContent string) {
 	// This is a simplified source map implementation
-	// In a real implementation, you'd track line transformations throughout compilation
+	// TODO: In a real implementation, you'd track line transformations throughout compilation
 	compiledLines := strings.Split(compiledContent, "\n")
 
 	// Update line map based on compiled content

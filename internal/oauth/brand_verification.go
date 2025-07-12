@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -372,24 +373,46 @@ func (s *BrandVerificationService) checkDomainVerification(domain, token string)
 
 // checkDNSTXTRecord checks for DNS TXT record verification
 func (s *BrandVerificationService) checkDNSTXTRecord(domain, token string) (bool, error) {
-	// This would implement actual DNS lookup
-	// For now, return a placeholder implementation
+	// Format the expected verification record
 	expectedRecord := fmt.Sprintf("golaravel-verification=%s", token)
-	_ = expectedRecord
 
-	// TODO: Implement actual DNS TXT record lookup
-	// txtRecords, err := net.LookupTXT("_golaravel-verification." + domain)
-	// if err != nil {
-	//     return false, err
-	// }
-	//
-	// for _, record := range txtRecords {
-	//     if record == expectedRecord {
-	//         return true, nil
-	//     }
-	// }
+	// Define the verification domain - use a subdomain for verification
+	verificationDomain := fmt.Sprintf("_golaravel-verification.%s", domain)
 
-	return false, fmt.Errorf("DNS TXT record not found")
+	// Perform DNS TXT record lookup
+	txtRecords, err := net.LookupTXT(verificationDomain)
+	if err != nil {
+		// Handle common DNS errors with more specific messages
+		if dnsErr, ok := err.(*net.DNSError); ok {
+			if dnsErr.IsNotFound {
+				return false, fmt.Errorf("verification TXT record not found for %s", verificationDomain)
+			}
+			if dnsErr.IsTimeout {
+				return false, fmt.Errorf("DNS lookup timed out for %s", verificationDomain)
+			}
+		}
+		return false, fmt.Errorf("DNS lookup error: %w", err)
+	}
+
+	// Check if any of the TXT records match our expected verification token
+	for _, record := range txtRecords {
+		if record == expectedRecord {
+			return true, nil
+		}
+	}
+
+	// Also check the main domain as a fallback
+	txtRecords, err = net.LookupTXT(domain)
+	if err == nil {
+		for _, record := range txtRecords {
+			if record == expectedRecord {
+				return true, nil
+			}
+		}
+	}
+
+	// No matching record found
+	return false, fmt.Errorf("verification TXT record not found - expected: %s", expectedRecord)
 }
 
 // checkHTMLFileVerification checks for HTML file verification
@@ -552,4 +575,38 @@ func (s *BrandVerificationService) GetVerificationStats() (map[string]interface{
 	stats["domain_verified"] = domainVerified
 
 	return stats, nil
+}
+
+// GetPendingVerifications returns a paginated list of verifications with optional filtering
+func (s *BrandVerificationService) GetPendingVerifications(page, limit int, status string) ([]ClientVerification, int64, error) {
+	query := s.db.Default().Model(&ClientVerification{})
+
+	// Apply status filter if provided
+	if status != "" {
+		query = query.Where("status = ?", status)
+	} else {
+		// Default to showing pending and in_review statuses if no status filter
+		query = query.Where("status IN ?", []VerificationStatus{VerificationStatusPending, VerificationStatusInReview})
+	}
+
+	// Get total count
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to count verifications: %w", err)
+	}
+
+	// Apply pagination
+	offset := (page - 1) * limit
+	query = query.Offset(offset).Limit(limit)
+
+	// Apply ordering
+	query = query.Order("created_at DESC")
+
+	// Execute query
+	var verifications []ClientVerification
+	if err := query.Find(&verifications).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to fetch verifications: %w", err)
+	}
+
+	return verifications, total, nil
 }

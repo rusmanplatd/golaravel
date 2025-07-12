@@ -509,7 +509,7 @@ func cacheConfigFiles(cache *config.ConfigCache, env string) error {
 	for _, configFile := range configFiles {
 		if _, err := os.Stat(configFile); err == nil {
 			// For now, just mark as cached
-			// In a real implementation, we'd parse and cache the actual config values
+			// TODO: In a real implementation, we'd parse and cache the actual config values
 			cache.Set(configFile, map[string]interface{}{
 				"file":   configFile,
 				"cached": true,
@@ -536,7 +536,7 @@ func cacheViewTemplates(cache *template.ViewCache, viewPath string, recursive bo
 		}
 
 		// For now, just store the raw content as "compiled" code
-		// In a real implementation, we'd compile the HTML template
+		// TODO: In a real implementation, we'd compile the HTML template
 		compiledCode := string(content)
 
 		// Generate view name from file path
@@ -663,7 +663,7 @@ func cacheRoutesFromFiles(cache *router.RouteCache) error {
 	for _, routeFile := range routeFiles {
 		if _, err := os.Stat(routeFile); err == nil {
 			// For now, just create sample routes
-			// In a real implementation, we'd parse the route files
+			// TODO: In a real implementation, we'd parse the route files
 
 			// Sample web routes
 			if strings.Contains(routeFile, "web.go") {

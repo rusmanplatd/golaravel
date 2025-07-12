@@ -468,14 +468,14 @@ func (om *ObservabilityManager) createHealthAggregator() (HealthAggregator, erro
 // metricsHandler handles Prometheus metrics endpoint
 func (om *ObservabilityManager) metricsHandler(c *gin.Context) {
 	// This is a simplified implementation
-	// In a real implementation, you would export metrics in Prometheus format
+	// TODO: In a real implementation, you would export metrics in Prometheus format
 	c.Header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	c.String(http.StatusOK, "# HELP http_requests_total Total HTTP requests\n# TYPE http_requests_total counter\nhttp_requests_total 42\n")
 }
 
 // generateInstanceID generates a unique instance ID
 func generateInstanceID() string {
-	// In a real implementation, this might use hostname + PID or similar
+	// TODO: In a real implementation, this might use hostname + PID or similar
 	return fmt.Sprintf("instance-%d", time.Now().Unix())
 }
 

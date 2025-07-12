@@ -467,7 +467,7 @@ func (c *NotificationController) BulkActions(ctx *gin.Context) {
 	}
 
 	// For now, provide placeholder implementation
-	// In a real implementation, we would iterate through notification IDs
+	// TODO: In a real implementation, we would iterate through notification IDs
 	// and perform the action on each one individually using available service methods
 
 	switch req.Action {

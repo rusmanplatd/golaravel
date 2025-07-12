@@ -572,7 +572,7 @@ func (bm *BroadcastManager) LeaveAllPresenceChannels(connectionID string) []*Pre
 	// Broadcast leave events for each channel
 	for _, user := range leftUsers {
 		// Find which channels the user left (this is a simplified approach)
-		// In a real implementation, you might want to track this more efficiently
+		// TODO: In a real implementation, you might want to track this more efficiently
 		for channelName := range bm.channels {
 			if isPresenceChannel(channelName) {
 				event := NewPresenceLeaveEvent(channelName, user)

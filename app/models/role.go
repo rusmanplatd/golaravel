@@ -15,6 +15,7 @@ type Role struct {
 	ParentID    *string      `json:"parent_id,omitempty" gorm:"type:char(26)"`
 	Level       int          `json:"level" gorm:"default:0"`
 	Path        string       `json:"path,omitempty"`
+	IsActive    bool         `json:"is_active" gorm:"default:true"`
 	Permissions []Permission `json:"permissions,omitempty" gorm:"many2many:role_permissions;"`
 	Users       []User       `json:"users,omitempty" gorm:"many2many:user_roles;"`
 	Parent      *Role        `json:"parent,omitempty" gorm:"foreignKey:ParentID"`

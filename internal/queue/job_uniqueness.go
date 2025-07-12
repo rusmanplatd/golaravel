@@ -529,7 +529,7 @@ func (q *UniqueQueue) Pop(ctx context.Context, queue string) (Job, error) {
 	if uniqueJob, ok := job.(UniqueJob); ok {
 		if err := q.uniqueStore.MarkJobAsProcessing(ctx, uniqueJob); err != nil {
 			// Log error but don't fail the job
-			// In a real implementation, you might want to use a logger here
+			// TODO: In a real implementation, you might want to use a logger here
 		}
 	}
 

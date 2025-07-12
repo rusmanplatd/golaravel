@@ -169,7 +169,7 @@ type PublishableAsset struct {
 
 // Helper functions
 func getPublishablePackages() []PublishablePackage {
-	// In a real implementation, this would scan vendor packages for publishable assets
+	// TODO: In a real implementation, this would scan vendor packages for publishable assets
 	// For now, return some example packages
 	return []PublishablePackage{
 		{

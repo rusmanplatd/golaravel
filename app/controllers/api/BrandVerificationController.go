@@ -357,25 +357,38 @@ func (c *BrandVerificationController) ListPendingVerifications(ctx *gin.Context)
 	}
 	userModel := user.(*models.User)
 
-	// TODO: Check if user has admin role
-	_ = userModel
+	// Check if user has admin role
+	if !userModel.HasRole("admin") {
+		helpers.ErrorResponse(ctx, http.StatusForbidden, "Forbidden: Requires admin role", "")
+		return
+	}
 
 	// Get query parameters
 	page := helpers.GetIntQuery(ctx, "page", 1)
 	limit := helpers.GetIntQuery(ctx, "limit", 20)
 	status := ctx.Query("status")
 
-	// TODO: Implement pagination and filtering
-	_ = page
-	_ = limit
-	_ = status
+	// Fetch verifications with pagination
+	verifications, total, err := c.verificationService.GetPendingVerifications(page, limit, status)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch verifications", err.Error())
+		return
+	}
 
-	// For now, return a placeholder response
+	// Calculate pagination metadata
+	lastPage := (int(total) + limit - 1) / limit
+	if lastPage < 1 {
+		lastPage = 1
+	}
+
 	helpers.SuccessResponse(ctx, gin.H{
-		"message": "Admin verification listing endpoint - implementation pending",
-		"page":    page,
-		"limit":   limit,
-		"status":  status,
+		"data": verifications,
+		"meta": gin.H{
+			"current_page": page,
+			"last_page":    lastPage,
+			"per_page":     limit,
+			"total":        total,
+		},
 	})
 }
 
@@ -408,8 +421,11 @@ func (c *BrandVerificationController) ReviewVerification(ctx *gin.Context) {
 	}
 	userModel := user.(*models.User)
 
-	// TODO: Check if user has admin role
-	_ = userModel
+	// Check if user has admin role
+	if !userModel.HasRole("admin") {
+		helpers.ErrorResponse(ctx, http.StatusForbidden, "Forbidden: Requires admin role", "")
+		return
+	}
 
 	// Parse request
 	var req ReviewRequest

@@ -668,7 +668,7 @@ func (s *EchoServer) authorizeChannel(client *EchoClient, channel *EchoChannel, 
 	}
 
 	// For now, we'll implement a simple authorization check
-	// In a real implementation, this would validate signatures, etc.
+	// TODO: In a real implementation, this would validate signatures, etc.
 	return true
 }
 

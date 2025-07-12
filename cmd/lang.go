@@ -383,7 +383,7 @@ type LocaleStats struct {
 
 // Helper functions
 func getPublishableLanguagePackages() []LanguagePackage {
-	// In a real implementation, this would scan vendor packages
+	// TODO: In a real implementation, this would scan vendor packages
 	return []LanguagePackage{
 		{
 			Name:        "Framework Core",
@@ -499,7 +499,7 @@ func createPlaceholderLangFile(langFile LanguageFile, destPath string, verbose b
 }
 
 func mergeLangFile(sourcePath, destPath string, verbose bool) error {
-	// In a real implementation, this would merge JSON files
+	// TODO: In a real implementation, this would merge JSON files
 	if verbose {
 		printInfo(fmt.Sprintf("Merging language file: %s", destPath))
 	}

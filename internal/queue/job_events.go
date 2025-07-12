@@ -368,7 +368,7 @@ func (d *JobEventDispatcher) Dispatch(ctx context.Context, event JobEvent) error
 	for _, listener := range listeners {
 		if err := listener.Handle(ctx, event); err != nil {
 			// Log error but continue with other listeners
-			// In a real implementation, you might want to handle this differently
+			// TODO: In a real implementation, you might want to handle this differently
 			continue
 		}
 	}

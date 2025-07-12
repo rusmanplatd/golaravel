@@ -191,8 +191,11 @@ func (c *DeviceAuthorizationController) GetDeviceCodeStats(ctx *gin.Context) {
 	}
 	userModel := user.(*models.User)
 
-	// TODO: Check if user has admin role
-	_ = userModel
+	// Check if user has admin role
+	if !userModel.HasRole("admin") {
+		helpers.ErrorResponse(ctx, http.StatusForbidden, "Forbidden: Requires admin role", "")
+		return
+	}
 
 	stats, err := c.deviceAuthService.GetDeviceCodeStats()
 	if err != nil {
@@ -222,8 +225,11 @@ func (c *DeviceAuthorizationController) CleanupExpiredDeviceCodes(ctx *gin.Conte
 	}
 	userModel := user.(*models.User)
 
-	// TODO: Check if user has admin role
-	_ = userModel
+	// Check if user has admin role
+	if !userModel.HasRole("admin") {
+		helpers.ErrorResponse(ctx, http.StatusForbidden, "Forbidden: Requires admin role", "")
+		return
+	}
 
 	err := c.deviceAuthService.CleanupExpiredDeviceCodes()
 	if err != nil {

@@ -337,7 +337,7 @@ func (ad *AnnotationDiscoverer) Discover(paths []string) ([]*ServiceDefinition, 
 	services := make([]*ServiceDefinition, 0)
 
 	// This is a simplified implementation
-	// In a real implementation, you would scan Go files and parse struct tags
+	// TODO: In a real implementation, you would scan Go files and parse struct tags
 
 	ad.logger.Debug("Annotation discovery started", stringsField("paths", paths))
 

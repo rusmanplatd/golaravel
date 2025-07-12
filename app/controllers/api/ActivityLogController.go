@@ -562,14 +562,18 @@ func (c *ActivityLogController) CleanOld(ctx *gin.Context) {
 		return
 	}
 
-	_, exists := ctx.Get("user")
+	user, exists := ctx.Get("user")
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusUnauthorized, "Unauthorized", "User not authenticated")
 		return
 	}
 
-	// TODO: Check if user has admin permissions
-	// For now, we'll allow any authenticated user
+	// Check if user has admin permissions
+	userModel := user.(*models.User)
+	if !userModel.HasRole("admin") {
+		helpers.ErrorResponse(ctx, http.StatusForbidden, "Forbidden: Requires admin role", "")
+		return
+	}
 
 	logName := ctx.Query("log_name")
 

@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rusman-plat-d/golaravel/app/services"
+	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/middleware"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
 )
@@ -365,19 +367,41 @@ func (k *HTTPKernel) BootMiddleware() error {
 
 	// Register tenant middleware when tenant service is available
 	if tenantService, err := k.app.Make("tenant.service"); err == nil {
-		if logger, err := k.app.Make("internal.logger"); err == nil {
-			_ = tenantService // Suppress unused variable warning
-			_ = logger        // Suppress unused variable warning
+		if loggerService, err := k.app.Make("internal.logger"); err == nil {
+			tenantServiceImpl, ok := tenantService.(services.TenantServiceInterface)
+			if !ok {
+				return fmt.Errorf("tenant service does not implement TenantServiceInterface")
+			}
 
-			// TODO: Implement proper tenant middleware when types are available
-			// tenantMiddleware := middleware.NewTenantMiddleware(tenantService, logger)
-			// k.routeMiddleware["tenant.subdomain"] = tenantMiddleware.ResolveTenantBySubdomain()
-			// k.routeMiddleware["tenant.domain"] = tenantMiddleware.ResolveTenantByDomain()
-			// k.routeMiddleware["tenant.header"] = tenantMiddleware.ResolveTenantByHeader()
+			loggerImpl, ok := loggerService.(logger.Logger)
+			if !ok {
+				return fmt.Errorf("logger does not implement Logger interface")
+			}
+
+			// Create tenant middleware
+			tenantMiddleware := middleware.NewTenantMiddleware(tenantServiceImpl, loggerImpl)
+
+			// Register tenant middleware
+			k.routeMiddleware["tenant.subdomain"] = tenantMiddleware.ResolveTenantBySubdomain()
+			k.routeMiddleware["tenant.domain"] = tenantMiddleware.ResolveTenantByDomain()
+			k.routeMiddleware["tenant.header"] = tenantMiddleware.ResolveTenantByHeader()
+			k.routeMiddleware["tenant.access"] = tenantMiddleware.RequireTenantAccess()
+			k.routeMiddleware["tenant.owner"] = tenantMiddleware.RequireTenantOwner()
+			k.routeMiddleware["tenant.admin"] = tenantMiddleware.RequireTenantAdmin()
+			k.routeMiddleware["tenant.member"] = tenantMiddleware.RequireTenantMember()
 
 			// Add to tenant group
-			// k.middlewareGroups["tenant"] = append(k.middlewareGroups["tenant"],
-			//     tenantMiddleware.ResolveTenantBySubdomain())
+			k.middlewareGroups["tenant"] = append(k.middlewareGroups["tenant"],
+				tenantMiddleware.ResolveTenantBySubdomain())
+
+			// Add tenant middleware to global middleware for tenant-aware applications
+			// Uncomment one of the following lines to enable tenant resolution for all routes
+			// k.globalMiddleware = append(k.globalMiddleware, tenantMiddleware.ResolveTenantByHeader())
+			// k.globalMiddleware = append(k.globalMiddleware, tenantMiddleware.ResolveTenantBySubdomain())
+			// k.globalMiddleware = append(k.globalMiddleware, tenantMiddleware.ResolveTenantByDomain())
+
+			// For multi-tenant applications, you may also want to add tenant access middleware to protected routes
+			// Example: k.middlewareGroups["auth"] = append(k.middlewareGroups["auth"], tenantMiddleware.RequireTenantAccess())
 		}
 	}
 

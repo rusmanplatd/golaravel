@@ -105,7 +105,7 @@ func (f *{{.FactoryName}}) Create() (*models.{{.ModelName}}, error) {
 	
 	// Note: You'll need to inject the database connection here
 	// This is a placeholder implementation
-	// In a real implementation, you'd inject the DB and save the model
+	// TODO: In a real implementation, you'd inject the DB and save the model
 	
 	return {{.ModelNameLower}}, nil
 }

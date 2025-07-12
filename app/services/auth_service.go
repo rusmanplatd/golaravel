@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"mime/multipart"
+	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/email"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
+	"github.com/rusman-plat-d/golaravel/internal/storage"
 )
 
 // AuthServiceInterface defines authentication service methods
@@ -256,17 +259,56 @@ func (s *AuthService) UpdateUserAvatar(userID string, file *multipart.FileHeader
 		return "", s.HandleError(err, "failed to find user")
 	}
 
-	// TODO: Implement file upload to storage service
-	// For now, return a placeholder URL
-	avatarURL := fmt.Sprintf("/storage/avatars/%s_%s", userID, file.Filename)
+	// Create uploaded file from multipart file
+	uploadedFile := storage.NewUploadedFile(file)
+
+	// Set options for avatar upload
+	options := &storage.FileUploadOptions{
+		MaxSize:          2 * 1024 * 1024, // 2MB max size for avatars
+		RequireImage:     true,            // Avatar must be an image
+		AllowedExts:      []string{".jpg", ".jpeg", ".png", ".gif"},
+		SanitizeFilename: true,
+		UniqueFilename:   true,
+		GenerateHash:     true,
+	}
+
+	// Validate the file
+	if err := uploadedFile.Validate(options); err != nil {
+		return "", s.HandleError(err, "avatar validation failed")
+	}
+
+	// Generate a unique filename
+	filename := fmt.Sprintf("%s_%s%s", userID, time.Now().Format("20060102150405"), filepath.Ext(file.Filename))
+
+	// Store the file in the avatars directory
+	avatarPath, err := uploadedFile.StorePubliclyAs("avatars", filename, "public")
+	if err != nil {
+		return "", s.HandleError(err, "failed to store avatar")
+	}
+
+	// Get the public URL for the avatar
+	storageProvider := storage.Disk("public")
+	avatarURL, err := storageProvider.URL(avatarPath)
+	if err != nil {
+		// If getting URL fails, try to remove the uploaded file
+		_ = storageProvider.Delete(avatarPath)
+		return "", s.HandleError(err, "failed to get avatar URL")
+	}
 
 	// Update user's avatar URL
 	user.Avatar = avatarURL
 	if err := s.userRepo.UpdateUser(&user); err != nil {
+		// If update fails, try to remove the uploaded file
+		_ = storageProvider.Delete(avatarPath)
 		return "", s.HandleError(err, "failed to update user avatar")
 	}
 
-	s.LogInfo("User avatar updated", logger.String("user_id", userID), logger.String("avatar_url", avatarURL))
+	s.LogInfo("User avatar updated",
+		logger.String("user_id", userID),
+		logger.String("avatar_url", avatarURL),
+		logger.String("file_path", avatarPath),
+		logger.Int64("file_size", file.Size))
+
 	return avatarURL, nil
 }
 
@@ -277,6 +319,39 @@ func (s *AuthService) RemoveUserAvatar(userID string) error {
 	err := s.userRepo.FindByID(userID, &user)
 	if err != nil {
 		return s.HandleError(err, "failed to find user")
+	}
+
+	// Check if user has an avatar
+	if user.Avatar == "" {
+		return nil // No avatar to remove
+	}
+
+	// Get the storage provider
+	storageProvider := storage.Disk("public")
+
+	// Extract the path from the URL
+	// This assumes the avatar URL is in the format: /storage/avatars/filename.ext
+	// or https://domain.com/storage/avatars/filename.ext
+	avatarPath := user.Avatar
+
+	// If it's a full URL, extract just the path
+	if strings.Contains(avatarPath, "://") {
+		parsedURL, err := url.Parse(avatarPath)
+		if err == nil {
+			avatarPath = parsedURL.Path
+		}
+	}
+
+	// Remove the leading "/storage/" if present
+	avatarPath = strings.TrimPrefix(avatarPath, "/storage/")
+
+	// Try to delete the file
+	if err := storageProvider.Delete(avatarPath); err != nil {
+		s.LogWarning("Failed to delete avatar file",
+			logger.String("user_id", userID),
+			logger.String("avatar_path", avatarPath),
+			logger.ErrorField(err))
+		// Continue anyway, as we still want to remove the reference from the user
 	}
 
 	// Remove avatar URL

@@ -181,7 +181,7 @@ func (c *PushChannel) sendViaFCM(ctx context.Context, message *PushMessage) erro
 // sendViaAPNs sends push notification via Apple Push Notification service
 func (c *PushChannel) sendViaAPNs(ctx context.Context, message *PushMessage) error {
 	// This is a simplified implementation
-	// In a real implementation, you would use the APNs HTTP/2 API with JWT authentication
+	// TODO: In a real implementation, you would use the APNs HTTP/2 API with JWT authentication
 	return fmt.Errorf("APNs push implementation not yet available - please use a proper APNs library")
 }
 

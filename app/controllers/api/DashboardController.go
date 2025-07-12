@@ -370,7 +370,7 @@ func (c *DashboardController) GetTopUsers(ctx *gin.Context) {
 	period := ctx.DefaultQuery("period", "month")
 
 	// Get recent users as a placeholder for top users
-	// In a real implementation, this would be based on activity metrics
+	// TODO: In a real implementation, this would be based on activity metrics
 	var days int
 	switch period {
 	case "day":

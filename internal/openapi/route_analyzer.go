@@ -259,6 +259,12 @@ func (ra *RouteAnalyzer) enrichRouteFromHandler(route *RouteInfo) {
 
 			// Update tags to use controller name
 			route.Tags = []string{strings.ToLower(controllerName)}
+
+			// Check for nested resources
+			if nestedResource, hasNested := ra.ExtractNestedResourceFromMethod(controllerName, methodName); hasNested {
+				// Add the nested resource as an additional tag
+				route.Tags = append(route.Tags, nestedResource)
+			}
 		}
 	} else if strings.Contains(handlerName, "func") {
 		// Handle anonymous functions
@@ -657,9 +663,241 @@ func (ra *RouteAnalyzer) GetPublicRoutes() []RouteInfo {
 	})
 }
 
-// GetProtectedRoutes returns only protected routes (authentication required)
+// GetProtectedRoutes returns routes that require authentication
 func (ra *RouteAnalyzer) GetProtectedRoutes() []RouteInfo {
 	return ra.FilterRoutes(func(route RouteInfo) bool {
-		return len(route.Security) > 0
+		return !ra.isPublicRoute(route.Path)
 	})
+}
+
+// MapControllerMethodToOperation maps a controller method to an OpenAPI operation
+func (ra *RouteAnalyzer) MapControllerMethodToOperation(controllerName, methodName, httpMethod, path string) *RouteInfo {
+	// Create a new route info object
+	route := &RouteInfo{
+		Method:      httpMethod,
+		Path:        path,
+		HandlerName: fmt.Sprintf("%s.%s", controllerName, methodName),
+		Tags:        []string{strings.ToLower(controllerName)},
+		Parameters:  ra.extractParametersFromPath(path),
+		Responses:   ra.getDefaultResponses(),
+	}
+
+	// Set operation ID using controller and method name
+	route.HandlerName = fmt.Sprintf("%s%s", strings.ToLower(controllerName), strings.Title(methodName))
+
+	// Set summary and description
+	route.Summary = ra.generateSummary(controllerName, methodName, httpMethod)
+	route.Description = ra.generateDescription(controllerName, methodName, httpMethod)
+
+	// Set security requirements for protected routes
+	if !ra.isPublicRoute(path) {
+		route.Security = []SecurityRequirement{
+			{"BearerAuth": []string{}},
+		}
+	}
+
+	// Set request body for POST/PUT/PATCH methods
+	if httpMethod == "POST" || httpMethod == "PUT" || httpMethod == "PATCH" {
+		route.RequestBody = ra.generateRequestBody(path, httpMethod)
+	}
+
+	// Apply method-specific patterns
+	ra.applyMethodPatterns(route, methodName)
+
+	return route
+}
+
+// InferAPIPathFromController infers API path from controller and method names
+func (ra *RouteAnalyzer) InferAPIPathFromController(controllerName, methodName string) string {
+	// Convert controller name to resource name (plural)
+	resourceName := strings.ToLower(controllerName)
+
+	// Remove "Controller" suffix if present
+	resourceName = strings.TrimSuffix(resourceName, "controller")
+
+	// Pluralize the resource name if it's not already plural
+	if !strings.HasSuffix(resourceName, "s") {
+		resourceName = resourceName + "s"
+	}
+
+	// Build the base path
+	basePath := fmt.Sprintf("/api/v1/%s", resourceName)
+
+	// Determine the full path based on method name
+	methodLower := strings.ToLower(methodName)
+
+	switch {
+	case methodLower == "index" || methodLower == "list" || methodLower == "all":
+		return basePath
+	case methodLower == "show" || methodLower == "get" || methodLower == "find":
+		return fmt.Sprintf("%s/{id}", basePath)
+	case methodLower == "store" || methodLower == "create" || methodLower == "add":
+		return basePath
+	case methodLower == "update" || methodLower == "edit" || methodLower == "patch":
+		return fmt.Sprintf("%s/{id}", basePath)
+	case methodLower == "destroy" || methodLower == "delete" || methodLower == "remove":
+		return fmt.Sprintf("%s/{id}", basePath)
+	case strings.HasPrefix(methodLower, "get") && strings.Contains(methodLower, "by"):
+		// Handle methods like getUserByEmail
+		paramName := extractParamNameFromMethod(methodLower)
+		return fmt.Sprintf("%s/by-%s/{%s}", basePath, paramName, paramName)
+	case strings.HasPrefix(methodLower, "find") && strings.Contains(methodLower, "by"):
+		// Handle methods like findUserByEmail
+		paramName := extractParamNameFromMethod(methodLower)
+		return fmt.Sprintf("%s/by-%s/{%s}", basePath, paramName, paramName)
+	case strings.HasPrefix(methodLower, "search"):
+		return fmt.Sprintf("%s/search", basePath)
+	default:
+		// For custom actions, use the method name as the action
+		return fmt.Sprintf("%s/%s", basePath, methodLower)
+	}
+}
+
+// extractParamNameFromMethod extracts parameter name from method name
+// e.g., "getUserByEmail" -> "email"
+func extractParamNameFromMethod(methodName string) string {
+	parts := strings.Split(methodName, "by")
+	if len(parts) < 2 {
+		return "param"
+	}
+
+	paramName := strings.ToLower(parts[1])
+	return paramName
+}
+
+// InferHTTPMethodFromControllerMethod infers the HTTP method from controller method name
+func (ra *RouteAnalyzer) InferHTTPMethodFromControllerMethod(methodName string) string {
+	methodLower := strings.ToLower(methodName)
+
+	switch {
+	case methodLower == "index" || methodLower == "show" || methodLower == "get" ||
+		methodLower == "find" || strings.HasPrefix(methodLower, "get") ||
+		strings.HasPrefix(methodLower, "find") || strings.HasPrefix(methodLower, "list"):
+		return "GET"
+	case methodLower == "store" || methodLower == "create" || methodLower == "add" ||
+		strings.HasPrefix(methodLower, "create") || strings.HasPrefix(methodLower, "add"):
+		return "POST"
+	case methodLower == "update" || methodLower == "edit" || methodLower == "patch" ||
+		strings.HasPrefix(methodLower, "update") || strings.HasPrefix(methodLower, "edit"):
+		return "PUT"
+	case methodLower == "destroy" || methodLower == "delete" || methodLower == "remove" ||
+		strings.HasPrefix(methodLower, "delete") || strings.HasPrefix(methodLower, "remove"):
+		return "DELETE"
+	default:
+		// Default to GET for unknown methods
+		return "GET"
+	}
+}
+
+// ExtractNestedResourceFromMethod extracts nested resource from method name
+func (ra *RouteAnalyzer) ExtractNestedResourceFromMethod(controllerName, methodName string) (string, bool) {
+	// Convert to lowercase for easier matching
+	controllerLower := strings.ToLower(controllerName)
+	methodLower := strings.ToLower(methodName)
+
+	// Remove "Controller" suffix if present
+	controllerLower = strings.TrimSuffix(controllerLower, "controller")
+
+	// Check for patterns like getUserPosts, createUserComments, etc.
+	if len(methodLower) > len(controllerLower) &&
+		(strings.Contains(methodLower, controllerLower) ||
+			strings.Contains(methodLower, strings.TrimSuffix(controllerLower, "s"))) {
+
+		// Extract the part after the controller name
+		remainder := methodLower
+		if strings.Contains(methodLower, controllerLower) {
+			remainder = methodLower[strings.Index(methodLower, controllerLower)+len(controllerLower):]
+		} else {
+			singular := strings.TrimSuffix(controllerLower, "s")
+			if strings.Contains(methodLower, singular) {
+				remainder = methodLower[strings.Index(methodLower, singular)+len(singular):]
+			}
+		}
+
+		// Remove common prefixes
+		for _, prefix := range []string{"get", "find", "list", "create", "update", "delete"} {
+			remainder = strings.TrimPrefix(remainder, prefix)
+		}
+
+		// If we have a remainder, it might be a nested resource
+		if len(remainder) > 0 {
+			// Convert to lowercase and pluralize
+			resource := strings.ToLower(remainder)
+			if !strings.HasSuffix(resource, "s") {
+				resource = resource + "s"
+			}
+
+			return resource, true
+		}
+	}
+
+	return "", false
+}
+
+// ExtractRouterAnnotation extracts router annotation from method documentation
+func (ra *RouteAnalyzer) ExtractRouterAnnotation(docString string) (string, string, bool) {
+	// Look for @Router annotation in the doc string
+	// Format: @Router /path [method]
+	routerRegex := regexp.MustCompile(`@Router\s+([^\s]+)\s+\[([^\]]+)\]`)
+	matches := routerRegex.FindStringSubmatch(docString)
+
+	if len(matches) >= 3 {
+		path := matches[1]
+		method := strings.ToUpper(matches[2])
+		return path, method, true
+	}
+
+	return "", "", false
+}
+
+// ProcessControllerMethod processes a controller method and returns a route info
+func (ra *RouteAnalyzer) ProcessControllerMethod(controllerName, methodName, docString string) *RouteInfo {
+	// First, check for explicit router annotation
+	path, httpMethod, hasAnnotation := ra.ExtractRouterAnnotation(docString)
+
+	// If no annotation, infer from method name
+	if !hasAnnotation {
+		httpMethod = ra.InferHTTPMethodFromControllerMethod(methodName)
+		path = ra.InferAPIPathFromController(controllerName, methodName)
+	}
+
+	// Create route info using the mapping function
+	return ra.MapControllerMethodToOperation(controllerName, methodName, httpMethod, path)
+}
+
+// ProcessControllerMethods processes all methods of a controller
+func (ra *RouteAnalyzer) ProcessControllerMethods(controllerName string, methods map[string]string) []RouteInfo {
+	routes := make([]RouteInfo, 0, len(methods))
+
+	for methodName, docString := range methods {
+		route := ra.ProcessControllerMethod(controllerName, methodName, docString)
+		if route != nil {
+			routes = append(routes, *route)
+		}
+	}
+
+	return routes
+}
+
+// MergeRoutes merges routes from different sources, avoiding duplicates
+func (ra *RouteAnalyzer) MergeRoutes(existingRoutes []RouteInfo, newRoutes []RouteInfo) []RouteInfo {
+	// Create a map to track existing routes by path and method
+	routeMap := make(map[string]bool)
+
+	// Add existing routes to the map
+	for _, route := range existingRoutes {
+		key := route.Method + ":" + route.Path
+		routeMap[key] = true
+	}
+
+	// Add new routes that don't already exist
+	for _, route := range newRoutes {
+		key := route.Method + ":" + route.Path
+		if !routeMap[key] {
+			existingRoutes = append(existingRoutes, route)
+			routeMap[key] = true
+		}
+	}
+
+	return existingRoutes
 }

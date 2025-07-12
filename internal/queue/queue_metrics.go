@@ -584,7 +584,7 @@ func (i *InMemoryMetricsCollector) RecordCustomMetric(name string, value float64
 // IncrementCounter increments a counter metric
 func (i *InMemoryMetricsCollector) IncrementCounter(name string, tags map[string]string) {
 	// For simplicity, we'll just increment the appropriate counter based on the name
-	// In a real implementation, you might want to store custom counters
+	// TODO: In a real implementation, you might want to store custom counters
 	if len(tags) > 0 {
 		if queueName, exists := tags["queue"]; exists {
 			jobType := tags["job_type"]

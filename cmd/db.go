@@ -98,7 +98,7 @@ func runDBSeed(cmd *cobra.Command, args []string) error {
 		printInfo("Running all seeders...")
 	}
 
-	// In a real implementation, this would:
+	// TODO: In a real implementation, this would:
 	// 1. Get database connection from container
 	// 2. Load and run seeders
 	// 3. Track seeding progress
@@ -144,7 +144,7 @@ func runDBWipe(cmd *cobra.Command, args []string) error {
 
 	printInfo("Wiping database...")
 
-	// In a real implementation, this would:
+	// TODO: In a real implementation, this would:
 	// 1. Get database connection from container
 	// 2. Drop all tables
 	// 3. Clean up any remaining database objects
@@ -170,7 +170,7 @@ func runDBStatus(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to initialize application: %w", err)
 	}
 
-	// In a real implementation, this would:
+	// TODO: In a real implementation, this would:
 	// 1. Get database connection from container
 	// 2. Test connection
 	// 3. Get database information
@@ -223,7 +223,7 @@ func runDBBackup(cmd *cobra.Command, args []string) error {
 		printInfo("Compression: Enabled")
 	}
 
-	// In a real implementation, this would:
+	// TODO: In a real implementation, this would:
 	// 1. Get database connection from container
 	// 2. Use database-specific backup tools (pg_dump, mysqldump, etc.)
 	// 3. Optionally compress the backup
@@ -290,7 +290,7 @@ func runDBRestore(cmd *cobra.Command, args []string) error {
 
 	printInfo(fmt.Sprintf("Restoring database from: %s", backupFile))
 
-	// In a real implementation, this would:
+	// TODO: In a real implementation, this would:
 	// 1. Get database connection from container
 	// 2. Use database-specific restore tools
 	// 3. Handle compressed backups if needed

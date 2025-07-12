@@ -1166,7 +1166,7 @@ func (c *InMemoryJobCollector) matchesFilter(job JobMetric, filter JobFilter) bo
 
 func (c *InMemoryJobCollector) removeOldestJobs(count int) {
 	// Simple implementation - remove first N jobs
-	// In a real implementation, you'd sort by timestamp
+	// TODO: In a real implementation, you'd sort by timestamp
 	removed := 0
 	for id := range c.jobs {
 		if removed >= count {
@@ -1353,7 +1353,7 @@ func NewBasicQueueAnalyzer(slowJobThreshold time.Duration, highQueueDepthThresho
 
 func (a *BasicQueueAnalyzer) AnalyzeQueueDepth(queue string, duration time.Duration) (QueueDepthAnalysis, error) {
 	// This is a simplified implementation
-	// In a real implementation, you would analyze actual queue depth data
+	// TODO: In a real implementation, you would analyze actual queue depth data
 	return QueueDepthAnalysis{
 		Queue:           queue,
 		Period:          duration.String(),

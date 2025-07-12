@@ -212,7 +212,7 @@ func (l *SendEmailVerificationListener) Handle(event events.Event) error {
 
 	user := userRegistered.User
 
-	// In a real implementation, you would generate a verification token here
+	// TODO: In a real implementation, you would generate a verification token here
 	// For now, we'll use a placeholder
 	verificationToken := "verification_token_placeholder"
 

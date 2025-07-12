@@ -11,10 +11,11 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/database"
 )
 
-// DeviceAuthorizationService handles device authorization flow (RFC 8628)
+// DeviceAuthorizationService handles OAuth 2.0 Device Authorization Grant
 type DeviceAuthorizationService struct {
-	db           *database.Database
-	oauthService OAuthServiceInterface
+	db              *database.Database
+	oauthService    OAuthServiceInterface
+	verificationURI string
 }
 
 // DeviceAuthorizationRequest represents a device authorization request
@@ -97,9 +98,18 @@ const (
 // NewDeviceAuthorizationService creates a new device authorization service
 func NewDeviceAuthorizationService(db *database.Database, oauthService OAuthServiceInterface) *DeviceAuthorizationService {
 	return &DeviceAuthorizationService{
-		db:           db,
-		oauthService: oauthService,
+		db:              db,
+		oauthService:    oauthService,
+		verificationURI: "https://localhost:8080/device", // Default value
 	}
+}
+
+// SetVerificationURI sets the verification URI for device authorization
+func (s *DeviceAuthorizationService) SetVerificationURI(uri string) {
+	if uri != "" {
+		s.verificationURI = uri
+	}
+	// If URI is empty, keep the default value set in the constructor
 }
 
 // InitiateDeviceAuthorization initiates the device authorization flow
@@ -333,8 +343,7 @@ func (s *DeviceAuthorizationService) validateScopes(scope, clientID string) erro
 
 // buildVerificationURI builds the verification URI
 func (s *DeviceAuthorizationService) buildVerificationURI() string {
-	// TODO: Make this configurable
-	return "https://localhost:8080/device"
+	return s.verificationURI
 }
 
 // buildVerificationURIComplete builds the complete verification URI with user code

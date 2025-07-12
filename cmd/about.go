@@ -127,7 +127,7 @@ func gatherApplicationInfo() map[string]map[string]interface{} {
 }
 
 func displayAsJSON(info map[string]map[string]interface{}, only string) error {
-	// In a real implementation, this would use json.Marshal
+	// TODO: In a real implementation, this would use json.Marshal
 	fmt.Println("{")
 
 	sections := getSectionsToDisplay(info, only)
@@ -254,27 +254,27 @@ func checkEventCache() bool {
 }
 
 func checkDatabaseConnection() bool {
-	// In a real implementation, this would test the database connection
+	// TODO: In a real implementation, this would test the database connection
 	return true
 }
 
 func checkMigrationStatus() string {
-	// In a real implementation, this would check migration status
+	// TODO: In a real implementation, this would check migration status
 	return "Up to date"
 }
 
 func checkFailedJobs() int {
-	// In a real implementation, this would count failed jobs
+	// TODO: In a real implementation, this would count failed jobs
 	return 0
 }
 
 func checkQueueWorkers() int {
-	// In a real implementation, this would count active workers
+	// TODO: In a real implementation, this would count active workers
 	return 0
 }
 
 func checkWebSocketStatus() bool {
-	// In a real implementation, this would check WebSocket server status
+	// TODO: In a real implementation, this would check WebSocket server status
 	return false
 }
 

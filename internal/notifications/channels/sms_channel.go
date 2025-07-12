@@ -225,7 +225,7 @@ func (c *SMSChannel) sendViaNexmo(ctx context.Context, message *SMSMessage) erro
 // sendViaAWSSNS sends SMS via AWS SNS
 func (c *SMSChannel) sendViaAWSSNS(ctx context.Context, message *SMSMessage) error {
 	// This is a simplified implementation
-	// In a real implementation, you would use the AWS SDK
+	// TODO: In a real implementation, you would use the AWS SDK
 	return fmt.Errorf("AWS SNS SMS implementation not yet available - please use AWS SDK")
 }
 

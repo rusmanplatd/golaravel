@@ -1,10 +1,14 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"math"
 
 	"github.com/rusman-plat-d/golaravel/app/models"
 	"github.com/rusman-plat-d/golaravel/internal/oauth"
@@ -108,28 +112,54 @@ func (c *OAuthAdminController) ListClients(ctx *gin.Context) {
 	clientType := ctx.Query("type")
 	search := ctx.Query("search")
 
-	// TODO: Implement client listing with filters and pagination
-	clients := []gin.H{
-		{
-			"id":          "client-1",
-			"name":        "Sample App",
-			"type":        "confidential",
-			"status":      "active",
-			"created_at":  time.Now(),
-			"last_used":   time.Now(),
-			"token_count": 5,
-			"user_count":  100,
-			"verified":    true,
-		},
+	// Get clients with filters and pagination
+	clients, total, err := c.oauthService.GetClientsWithFilters(page, limit, status, clientType, search)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to retrieve clients", err.Error())
+		return
+	}
+
+	// Calculate total pages
+	totalPages := int(math.Ceil(float64(total) / float64(limit)))
+
+	// Transform clients for response
+	clientsData := make([]map[string]interface{}, 0, len(clients))
+	for _, client := range clients {
+		// Get token count for this client
+		tokenCount := c.getClientTokenCount(client.ID)
+
+		// Get user count for this client
+		userCount := c.getClientUserCount(client.ID)
+
+		// Check if client has verification
+		verification, _ := c.verificationService.GetVerification(client.ID)
+		isVerified := verification != nil && verification.Status == oauth.VerificationStatusVerified
+
+		// Format last used time (in a real implementation, this would come from a usage log)
+		lastUsed := client.UpdatedAt
+
+		clientData := map[string]interface{}{
+			"id":          client.ID,
+			"name":        client.Name,
+			"type":        getClientType(&client),
+			"status":      getClientStatus(&client),
+			"created_at":  client.CreatedAt,
+			"last_used":   lastUsed,
+			"token_count": tokenCount,
+			"user_count":  userCount,
+			"verified":    isVerified,
+		}
+
+		clientsData = append(clientsData, clientData)
 	}
 
 	response := gin.H{
-		"data": clients,
+		"data": clientsData,
 		"pagination": gin.H{
 			"current_page": page,
 			"per_page":     limit,
-			"total":        1,
-			"total_pages":  1,
+			"total":        total,
+			"total_pages":  totalPages,
 		},
 		"filters": gin.H{
 			"status": status,
@@ -139,6 +169,23 @@ func (c *OAuthAdminController) ListClients(ctx *gin.Context) {
 	}
 
 	helpers.SuccessResponse(ctx, response)
+}
+
+// Helper functions for client listing
+func getClientType(client *models.OAuthClient) string {
+	if client.PersonalAccessClient {
+		return "personal"
+	} else if client.PasswordClient {
+		return "password"
+	}
+	return "confidential"
+}
+
+func getClientStatus(client *models.OAuthClient) string {
+	if client.Revoked {
+		return "revoked"
+	}
+	return "active"
 }
 
 // GetClientDetails returns detailed information about a specific OAuth client
@@ -224,12 +271,32 @@ func (c *OAuthAdminController) UpdateClientStatus(ctx *gin.Context) {
 		return
 	}
 
-	// TODO: Implement client status update
+	// Validate status
+	var revoked bool
+	switch req.Status {
+	case "active":
+		revoked = false
+	case "revoked":
+		revoked = true
+	default:
+		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Invalid status", "Status must be 'active' or 'revoked'")
+		return
+	}
+
+	// Update client status
+	client, err := c.oauthService.UpdateClientStatus(clientID, revoked, req.Reason)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to update client status", err.Error())
+		return
+	}
+
+	// Return updated client status
 	helpers.SuccessResponse(ctx, gin.H{
 		"message":   "Client status updated successfully",
 		"client_id": clientID,
 		"status":    req.Status,
 		"reason":    req.Reason,
+		"client":    client,
 	})
 }
 
@@ -261,27 +328,66 @@ func (c *OAuthAdminController) GetTokens(ctx *gin.Context) {
 	userID := ctx.Query("user_id")
 	status := ctx.Query("status")
 
-	// TODO: Implement token listing with filters and pagination
-	tokens := []gin.H{
-		{
-			"id":         "token-1",
-			"client_id":  "client-1",
-			"user_id":    "user-1",
-			"scopes":     []string{"read", "write"},
-			"expires_at": time.Now().Add(time.Hour),
-			"created_at": time.Now(),
-			"last_used":  time.Now(),
-			"status":     "active",
-		},
+	// Get tokens with filters and pagination
+	tokens, total, err := c.oauthService.GetTokensWithFilters(page, limit, clientID, userID, status)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to retrieve tokens", err.Error())
+		return
+	}
+
+	// Calculate total pages
+	totalPages := int(math.Ceil(float64(total) / float64(limit)))
+
+	// Transform tokens for response
+	tokensData := make([]map[string]interface{}, 0, len(tokens))
+	for _, token := range tokens {
+		// Determine token status
+		tokenStatus := getTokenStatus(&token)
+
+		// Get username if available
+		var username string
+		if token.User != nil {
+			username = token.User.Name
+		}
+
+		// Get client name if available
+		var clientName string
+		if token.Client != nil {
+			clientName = token.Client.Name
+		}
+
+		// Format scopes
+		scopes := []string{}
+		if token.Scopes != nil && *token.Scopes != "" {
+			scopes = strings.Split(*token.Scopes, " ")
+		}
+
+		// Format last used time (in a real implementation, this would come from a usage log)
+		lastUsed := token.UpdatedAt
+
+		tokenData := map[string]interface{}{
+			"id":          token.ID,
+			"client_id":   token.ClientID,
+			"client_name": clientName,
+			"user_id":     token.UserID,
+			"username":    username,
+			"scopes":      scopes,
+			"expires_at":  token.ExpiresAt,
+			"created_at":  token.CreatedAt,
+			"last_used":   lastUsed,
+			"status":      tokenStatus,
+		}
+
+		tokensData = append(tokensData, tokenData)
 	}
 
 	response := gin.H{
-		"data": tokens,
+		"data": tokensData,
 		"pagination": gin.H{
 			"current_page": page,
 			"per_page":     limit,
-			"total":        1,
-			"total_pages":  1,
+			"total":        total,
+			"total_pages":  totalPages,
 		},
 		"filters": gin.H{
 			"client_id": clientID,
@@ -293,15 +399,28 @@ func (c *OAuthAdminController) GetTokens(ctx *gin.Context) {
 	helpers.SuccessResponse(ctx, response)
 }
 
+// Helper function for token listing
+func getTokenStatus(token *models.OAuthAccessToken) string {
+	if token.Revoked {
+		return "revoked"
+	}
+
+	if token.ExpiresAt != nil && time.Now().After(*token.ExpiresAt) {
+		return "expired"
+	}
+
+	return "active"
+}
+
 // RevokeToken revokes a specific OAuth token
-// @Summary Revoke Token (Admin)
+// @Summary Revoke OAuth Token (Admin)
 // @Description Revoke a specific OAuth token
 // @Tags OAuth Admin
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param token_id path string true "Token ID"
-// @Param request body TokenRevokeRequest true "Revoke request"
+// @Param request body TokenRevokeRequest false "Revocation request"
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse
@@ -321,15 +440,36 @@ func (c *OAuthAdminController) RevokeToken(ctx *gin.Context) {
 
 	var req TokenRevokeRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Invalid request", err.Error())
+		// Not a critical error, just proceed without reason
+		req.Reason = ""
+	}
+
+	// Get token details before revocation for the response
+	token, err := c.oauthService.GetAccessToken(tokenID)
+	if err != nil {
+		helpers.ErrorResponse(ctx, http.StatusNotFound, "Token not found", err.Error())
 		return
 	}
 
-	// TODO: Implement token revocation
+	// Revoke the token
+	if err := c.oauthService.RevokeAccessToken(tokenID); err != nil {
+		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to revoke token", err.Error())
+		return
+	}
+
+	// Log the revocation with reason if provided
+	if req.Reason != "" {
+		// TODO: In a real implementation, this would be stored in an audit log
+		fmt.Printf("Token %s revoked by admin with reason: %s\n", tokenID, req.Reason)
+	}
+
+	// Return success response with token details
 	helpers.SuccessResponse(ctx, gin.H{
-		"message":  "Token revoked successfully",
-		"token_id": tokenID,
-		"reason":   req.Reason,
+		"message":   "Token revoked successfully",
+		"token_id":  tokenID,
+		"client_id": token.ClientID,
+		"user_id":   token.UserID,
+		"reason":    req.Reason,
 	})
 }
 
@@ -486,8 +626,11 @@ func (c *OAuthAdminController) checkAdminPermissions(ctx *gin.Context) error {
 	}
 	userModel := user.(*models.User)
 
-	// TODO: Check if user has admin role
-	_ = userModel
+	// Check if user has admin role
+	if !userModel.HasRole("admin") {
+		helpers.ErrorResponse(ctx, http.StatusForbidden, "Forbidden: Requires admin role", "")
+		return gin.Error{}
+	}
 
 	return nil
 }

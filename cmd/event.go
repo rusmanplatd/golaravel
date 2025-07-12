@@ -389,7 +389,7 @@ type RegisteredListener struct {
 
 // Helper functions
 func getRegisteredEvents() []RegisteredEvent {
-	// In a real implementation, this would scan for registered events
+	// TODO: In a real implementation, this would scan for registered events
 	// For now, return some example events
 	return []RegisteredEvent{
 		{
@@ -477,7 +477,7 @@ func filterEventsByPattern(events []RegisteredEvent, pattern string) []Registere
 }
 
 func outputEventsAsJSON(events []RegisteredEvent, showListeners bool) error {
-	// In a real implementation, would use proper JSON marshaling
+	// TODO: In a real implementation, would use proper JSON marshaling
 	fmt.Println("[")
 	for i, event := range events {
 		fmt.Printf("  {")
@@ -627,7 +627,7 @@ func generateEventCache(events []RegisteredEvent) string {
 }
 
 func fireTestEvent(event RegisteredEvent, data map[string]string, async bool, timeout int) error {
-	// In a real implementation, this would fire the actual event
+	// TODO: In a real implementation, this would fire the actual event
 	// For now, simulate event firing
 	fmt.Printf("Firing event: %s\n", event.Name)
 

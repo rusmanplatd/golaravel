@@ -520,7 +520,7 @@ func NewDiskSpaceHealthChecker(name, path string, minFreeBytes int64, minFreePer
 
 	checkFunc := func(ctx context.Context) error {
 		// This is a simplified implementation
-		// In a real implementation, you would use syscall.Statfs or similar
+		// TODO: In a real implementation, you would use syscall.Statfs or similar
 		// to get actual disk usage information
 		return nil // Placeholder
 	}
@@ -545,7 +545,7 @@ func NewMemoryHealthChecker(name string, maxMemoryBytes int64, maxMemoryPercent 
 
 	checkFunc := func(ctx context.Context) error {
 		// This is a simplified implementation
-		// In a real implementation, you would use runtime.ReadMemStats
+		// TODO: In a real implementation, you would use runtime.ReadMemStats
 		// to get actual memory usage information
 		return nil // Placeholder
 	}

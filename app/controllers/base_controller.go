@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
@@ -94,9 +95,31 @@ func (bc *BaseController) Authorize(ctx *gin.Context, ability string, resource .
 		return false
 	}
 
-	// TODO: Implement policy-based authorization
-	// For now, just check if user exists
-	return userID != ""
+	// Store user ID in context for policies that might need it
+	ctx.Set("current_user_id", userID)
+
+	// Check if the ability contains a policy reference (format: policy@method)
+	parts := strings.Split(ability, "@")
+	if len(parts) == 2 {
+		policyName := parts[0]
+		method := parts[1]
+
+		// Get policy from registry
+		policy, exists := validation.GetPolicy(policyName)
+		if exists {
+			// Get policy methods
+			policies := policy.GetPolicies()
+
+			// Check if method exists in policy
+			if callback, exists := policies[method]; exists {
+				// Call the policy method with the resource
+				return callback(ctx, resource...)
+			}
+		}
+	}
+
+	// Fall back to global gate if no policy is specified or found
+	return validation.AllowsGate(ctx, ability, resource...)
 }
 
 // AuthorizeOrFail authorizes or fails with 403
@@ -243,9 +266,35 @@ func (bc *BaseController) Redirect(ctx *gin.Context, url string, statusCode ...i
 
 // RedirectToRoute redirects to a named route
 func (bc *BaseController) RedirectToRoute(ctx *gin.Context, routeName string, params ...interface{}) {
-	// TODO: Implement route URL generation
+	// Get router from context
+	routerInterface, exists := ctx.Get("router")
+	if !exists {
+		// Fallback to simple URL if router is not available
+		url := "/" + routeName
+		bc.Redirect(ctx, url)
+		return
+	}
+
+	// Try to generate URL using the router
+	if url := bc.generateRouteURL(routerInterface, routeName, params...); url != "" {
+		bc.Redirect(ctx, url)
+		return
+	}
+
+	// Fallback if route generation fails
 	url := "/" + routeName
 	bc.Redirect(ctx, url)
+}
+
+// generateRouteURL attempts to generate a URL for a named route
+func (bc *BaseController) generateRouteURL(routerInterface interface{}, routeName string, params ...interface{}) string {
+	// Check if we can call the URL method on the router
+	if router, ok := routerInterface.(interface {
+		URL(string, ...interface{}) string
+	}); ok {
+		return router.URL(routeName, params...)
+	}
+	return ""
 }
 
 // RedirectBack redirects back to the previous page
@@ -541,20 +590,35 @@ func (bc *BaseController) AbortUnless(ctx *gin.Context, condition bool, statusCo
 
 // Cache gets a value from cache
 func (bc *BaseController) Cache(key string) (interface{}, bool) {
-	// TODO: Integrate with cache system
-	return nil, false
+	value, err := facades.CacheGet(key)
+	if err != nil {
+		return nil, false
+	}
+	return value, true
 }
 
 // CacheRemember caches a value with a callback
 func (bc *BaseController) CacheRemember(key string, ttl int, callback func() interface{}) interface{} {
-	// TODO: Integrate with cache system
-	return callback()
+	// Convert ttl from seconds to duration
+	duration := time.Duration(ttl) * time.Second
+
+	// Use the facades.CacheRemember function with a wrapper for the callback
+	value, err := facades.CacheRemember(key, duration, func() (interface{}, error) {
+		return callback(), nil
+	})
+
+	if err != nil {
+		// If there's an error, just execute the callback directly
+		return callback()
+	}
+
+	return value
 }
 
 // CacheForget removes a value from cache
 func (bc *BaseController) CacheForget(key string) bool {
-	// TODO: Integrate with cache system
-	return true
+	err := facades.CacheForget(key)
+	return err == nil
 }
 
 // Method Registration Helpers

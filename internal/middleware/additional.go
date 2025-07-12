@@ -471,7 +471,7 @@ func GetAuthenticatedUser(c *gin.Context) (string, bool) {
 // extractUserIDFromJWT extracts user ID from JWT token
 func extractUserIDFromJWT(authHeader string) string {
 	// This is a placeholder implementation
-	// In a real implementation, you would:
+	// TODO: In a real implementation, you would:
 	// 1. Parse the JWT token
 	// 2. Validate the token
 	// 3. Extract the user ID from the claims

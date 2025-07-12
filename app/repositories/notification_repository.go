@@ -732,7 +732,7 @@ func (r *NotificationRepository) GetScheduledNotifications() ([]models.Notificat
 	}
 
 	// For now, return notifications that haven't been delivered yet
-	// In a real implementation, you'd have a scheduled_at field or use a job queue
+	// TODO: In a real implementation, you'd have a scheduled_at field or use a job queue
 	var notifications []models.Notification
 	err := db.Where("created_at > ?", time.Now().Add(-24*time.Hour)).Find(&notifications).Error
 	return notifications, err
@@ -865,7 +865,7 @@ func (r *NotificationRepository) applyFilters(query *gorm.DB, filters map[string
 			query = query.Where("created_at <= ?", value)
 		case "scheduled":
 			// For now, treat all notifications as potentially scheduled
-			// In a real implementation, you'd have a scheduled_at field
+			// TODO: In a real implementation, you'd have a scheduled_at field
 			continue
 		case "failed":
 			if value.(bool) {
