@@ -12,6 +12,8 @@ import (
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
+	"github.com/rusman-plat-d/golaravel/app/providers"
+	"github.com/rusman-plat-d/golaravel/internal/framework"
 	"github.com/rusman-plat-d/golaravel/internal/openapi"
 )
 
@@ -28,8 +30,8 @@ Examples:
   # Generate OpenAPI documentation to stdout
   go run main.go openapi generate
 
-  # Generate and save to file
-  go run main.go openapi generate --output=docs/openapi.json
+  # Generate and save to file (creates both JSON and YAML files)
+  go run main.go openapi generate --output=docs/openapi
 
   # Generate with custom configuration
   go run main.go openapi generate --title="My API" --version="2.0.0"
@@ -48,7 +50,10 @@ var generateCmd = &cobra.Command{
 	Long: `Generate OpenAPI v3 documentation from your API routes.
 
 This command analyzes your application routes and generates a complete OpenAPI specification
-including request/response schemas, parameters, authentication, and examples.`,
+including request/response schemas, parameters, authentication, and examples.
+
+When an output file is specified with --output, both JSON and YAML files will be generated.
+When no output file is specified, the output is sent to stdout in the format specified by --format.`,
 	RunE: runGenerate,
 }
 
@@ -106,14 +111,14 @@ func init() {
 	openapiCmd.AddCommand(validateCmd)
 
 	// Generate command flags
-	generateCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Output file path (default: stdout)")
+	generateCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Output file path (default: stdout). When specified, both JSON and YAML files are generated")
 	generateCmd.Flags().StringVar(&title, "title", "GoLaravel API", "API title")
 	generateCmd.Flags().StringVar(&description, "description", "API documentation for GoLaravel framework", "API description")
 	generateCmd.Flags().StringVar(&version, "version", "1.0.0", "API version")
 	generateCmd.Flags().StringVar(&host, "host", "localhost:8080", "API host")
 	generateCmd.Flags().StringVar(&basePath, "base-path", "/api/v1", "API base path")
 	generateCmd.Flags().StringSliceVar(&schemes, "schemes", []string{"http"}, "API schemes")
-	generateCmd.Flags().StringVar(&format, "format", "json", "Output format (json, yaml)")
+	generateCmd.Flags().StringVar(&format, "format", "json", "Output format for stdout (json, yaml)")
 	generateCmd.Flags().StringVar(&controllers, "controllers", "app/controllers/api", "Controllers directory")
 	generateCmd.Flags().BoolVar(&includeModels, "include-models", true, "Include model schemas")
 	generateCmd.Flags().BoolVar(&prettify, "prettify", true, "Pretty print JSON output")
@@ -172,25 +177,10 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		fmt.Println()
 	}
 
-	// Generate output
-	var output []byte
-	var err error
+	// Get the generator for spec generation
+	generator := builder.GetGenerator()
 
-	if format == "yaml" {
-		output, err = builder.GetGenerator().ToYAML()
-	} else {
-		if prettify {
-			output, err = json.MarshalIndent(builder.GetGenerator().GetSpec(), "", "  ")
-		} else {
-			output, err = json.Marshal(builder.GetGenerator().GetSpec())
-		}
-	}
-
-	if err != nil {
-		return fmt.Errorf("failed to generate output: %w", err)
-	}
-
-	// Write output
+	// If output file is specified, generate both JSON and YAML
 	if outputFile != "" {
 		// Ensure output directory exists
 		dir := filepath.Dir(outputFile)
@@ -198,13 +188,55 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("failed to create output directory: %w", err)
 		}
 
-		if err := ioutil.WriteFile(outputFile, output, 0644); err != nil {
-			return fmt.Errorf("failed to write output file: %w", err)
+		// Generate JSON output
+		var jsonOutput []byte
+		var err error
+		if prettify {
+			jsonOutput, err = json.MarshalIndent(generator.GetSpec(), "", "  ")
+		} else {
+			jsonOutput, err = json.Marshal(generator.GetSpec())
+		}
+		if err != nil {
+			return fmt.Errorf("failed to generate JSON output: %w", err)
+		}
+
+		// Generate YAML output
+		yamlOutput, err := generator.ToYAML()
+		if err != nil {
+			return fmt.Errorf("failed to generate YAML output: %w", err)
+		}
+
+		// Determine file paths
+		jsonFilePath := outputFile
+		yamlFilePath := outputFile
+
+		// If the output file has a JSON extension, keep it for JSON and change for YAML
+		if strings.HasSuffix(strings.ToLower(outputFile), ".json") {
+			yamlFilePath = strings.TrimSuffix(outputFile, ".json") + ".yaml"
+		} else if strings.HasSuffix(strings.ToLower(outputFile), ".yaml") || strings.HasSuffix(strings.ToLower(outputFile), ".yml") {
+			// If the output file has a YAML extension, keep it for YAML and change for JSON
+			jsonFilePath = strings.TrimSuffix(outputFile, filepath.Ext(outputFile)) + ".json"
+		} else {
+			// If no extension, add appropriate extensions
+			jsonFilePath = outputFile + ".json"
+			yamlFilePath = outputFile + ".yaml"
+		}
+
+		// Write JSON file
+		if err := os.WriteFile(jsonFilePath, jsonOutput, 0644); err != nil {
+			return fmt.Errorf("failed to write JSON output file: %w", err)
+		}
+
+		// Write YAML file
+		if err := os.WriteFile(yamlFilePath, yamlOutput, 0644); err != nil {
+			return fmt.Errorf("failed to write YAML output file: %w", err)
 		}
 
 		// Show statistics
-		stats := builder.GetGenerator().GetStatistics()
-		fmt.Printf("✅ OpenAPI documentation generated: %s\n", outputFile)
+		stats := generator.GetStatistics()
+		fmt.Printf("✅ OpenAPI documentation generated:\n")
+		fmt.Printf("  - JSON: %s\n", jsonFilePath)
+		fmt.Printf("  - YAML: %s\n", yamlFilePath)
 		fmt.Printf("📊 Statistics:\n")
 		fmt.Printf("  - Paths: %v\n", stats["paths"])
 		fmt.Printf("  - Schemas: %v\n", stats["schemas"])
@@ -212,6 +244,24 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		fmt.Printf("  - Parameters: %v\n", stats["parameters"])
 		fmt.Printf("  - Responses: %v\n", stats["responses"])
 	} else {
+		// Output to stdout based on format flag
+		var output []byte
+		var err error
+
+		if format == "yaml" {
+			output, err = generator.ToYAML()
+		} else {
+			if prettify {
+				output, err = json.MarshalIndent(generator.GetSpec(), "", "  ")
+			} else {
+				output, err = json.Marshal(generator.GetSpec())
+			}
+		}
+
+		if err != nil {
+			return fmt.Errorf("failed to generate output: %w", err)
+		}
+
 		fmt.Print(string(output))
 	}
 
@@ -224,80 +274,39 @@ func runServeDocs(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("validation error: %w", err)
 	}
 
-	// Create generator options
-	options := &openapi.GeneratorOptions{
-		Title:       title,
-		Description: description,
-		Version:     version,
-		BasePath:    basePath,
-		Host:        host,
-		Schemes:     schemes,
-		Tags:        getDefaultTags(),
-		Security:    getDefaultSecurity(),
+	// Create a new application instance
+	app, err := framework.NewApplication()
+	if err != nil {
+		return fmt.Errorf("failed to create application: %w", err)
 	}
 
-	// Create documentation builder
-	builder := openapi.NewDocumentationBuilder(options)
+	// Register all necessary service providers
+	app.RegisterProvider(providers.NewAppServiceProvider())
+	app.RegisterProvider(providers.NewRouteServiceProvider())
+	app.RegisterProvider(providers.NewOpenAPIServiceProvider())
 
-	// Create a mock Gin engine to analyze routes
-	gin.SetMode(gin.ReleaseMode)
-	engine := gin.New()
-
-	// Register routes
-	if err := registerAPIRoutes(engine, builder); err != nil {
-		return fmt.Errorf("failed to register routes: %w", err)
+	// Boot the application to initialize all services
+	if err := app.Boot(); err != nil {
+		return fmt.Errorf("failed to boot application: %w", err)
 	}
 
-	// Build documentation from routes
-	if err := builder.BuildFromGinEngine(engine); err != nil {
-		return fmt.Errorf("failed to build documentation: %w", err)
-	}
+	// Now we can safely access the OpenAPI generator and middleware config
+	generator := app.MustMake("openapi.generator").(*openapi.Generator)
+	middlewareConfig := app.MustMake("openapi.middleware.config").(*openapi.MiddlewareConfig)
 
-	// Validate the generated spec
-	if warnings := builder.GetGenerator().Validate(); len(warnings) > 0 {
-		fmt.Printf("⚠️  OpenAPI spec has %d warnings:\n", len(warnings))
-		for _, warning := range warnings {
-			fmt.Printf("  - %s\n", warning)
-		}
-		fmt.Println()
-	}
+	// Override only the port and basePath from command line flags
+	middlewareConfig.BasePath = docsPath
 
 	// Create documentation server
 	docServer := gin.New()
 	docServer.Use(gin.Recovery())
 
-	// Configure middleware
-	middlewareConfig := &openapi.MiddlewareConfig{
-		BasePath:          docsPath,
-		SwaggerUIPath:     "/swagger",
-		DocsPath:          "/openapi.json",
-		RedocPath:         "/redoc",
-		SwaggerUIVersion:  "4.15.5",
-		RedocVersion:      "2.0.0",
-		Title:             title,
-		EnableSwaggerUI:   true,
-		EnableRedoc:       true,
-		EnableAuth:        authUser != "" && authPass != "",
-		AuthUsers:         map[string]string{},
-		EnableCORS:        true,
-		CORSOrigins:       []string{"*"},
-		EnableRateLimit:   true,
-		RateLimitRequests: 100,
-		EnableSecurity:    true,
-		EnableCaching:     true,
-		CacheMaxAge:       3600,
-	}
-
-	if middlewareConfig.EnableAuth {
-		middlewareConfig.AuthUsers[authUser] = authPass
-	}
-
-	// Register documentation routes
-	middleware := builder.GetMiddlewareWithConfig(middlewareConfig)
+	// Register documentation routes using the same middleware as the main app
+	middleware := openapi.NewOpenAPIMiddleware(generator, middlewareConfig)
 	middleware.RegisterRoutes(docServer)
 
 	// Show statistics
-	stats := builder.GetGenerator().GetStatistics()
+	stats := generator.GetStatistics()
 	fmt.Printf("🚀 OpenAPI documentation server starting on :%d\n", port)
 	fmt.Printf("📊 Generated documentation with:\n")
 	fmt.Printf("  - Paths: %v\n", stats["paths"])
@@ -307,9 +316,17 @@ func runServeDocs(cmd *cobra.Command, args []string) error {
 	fmt.Printf("  - Swagger UI: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.SwaggerUIPath)
 	fmt.Printf("  - Redoc: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.RedocPath)
 	fmt.Printf("  - OpenAPI JSON: http://localhost:%d%s%s\n", port, docsPath, middlewareConfig.DocsPath)
+	fmt.Printf("  - OpenAPI YAML: http://localhost:%d%s/openapi.yaml\n", port, docsPath)
+
+	// Add versioned API URLs if versioning is enabled
+	if middlewareConfig.EnableAPIVersioning {
+		for _, version := range middlewareConfig.APIVersions {
+			fmt.Printf("  - OpenAPI YAML (%s): http://localhost:%d%s/%s/openapi.yaml\n", version, port, docsPath, version)
+		}
+	}
 
 	if middlewareConfig.EnableAuth {
-		fmt.Printf("🔐 Authentication enabled (user: %s)\n", authUser)
+		fmt.Printf("🔐 Authentication enabled\n")
 	}
 
 	return docServer.Run(fmt.Sprintf(":%d", port))

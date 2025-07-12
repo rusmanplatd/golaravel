@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
 // OpenAPIMiddleware provides OpenAPI documentation endpoints
@@ -150,6 +151,9 @@ func (m *OpenAPIMiddleware) registerStandardRoutes(docs *gin.RouterGroup) {
 	// OpenAPI JSON spec endpoint
 	docs.GET(m.config.DocsPath, m.handleOpenAPISpec)
 
+	// OpenAPI YAML spec endpoint
+	docs.GET("/openapi.yaml", m.handleOpenAPIYAMLSpec)
+
 	// Swagger UI endpoint
 	if m.config.EnableSwaggerUI {
 		docs.GET(m.config.SwaggerUIPath, m.handleSwaggerUI)
@@ -181,6 +185,9 @@ func (m *OpenAPIMiddleware) registerVersionedRoutes(docs *gin.RouterGroup) {
 
 		// OpenAPI JSON spec endpoint
 		versionGroup.GET(m.config.DocsPath, m.handleVersionedOpenAPISpec(version))
+
+		// OpenAPI YAML spec endpoint
+		versionGroup.GET("/openapi.yaml", m.handleVersionedOpenAPIYAMLSpec(version))
 
 		// Swagger UI endpoint
 		if m.config.EnableSwaggerUI {
@@ -217,6 +224,29 @@ func (m *OpenAPIMiddleware) handleOpenAPISpec(c *gin.Context) {
 	c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
 	c.JSON(http.StatusOK, spec)
+}
+
+// handleOpenAPIYAMLSpec serves the OpenAPI YAML specification
+func (m *OpenAPIMiddleware) handleOpenAPIYAMLSpec(c *gin.Context) {
+	// Get the YAML data
+	yamlData, err := m.generator.ToYAML()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to generate YAML specification",
+		})
+		return
+	}
+
+	// Set CORS headers
+	c.Header("Access-Control-Allow-Origin", "*")
+	c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+	c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+	// Set content type for YAML
+	c.Header("Content-Type", "application/yaml; charset=utf-8")
+
+	// Write the YAML data
+	c.Writer.Write(yamlData)
 }
 
 // handleSwaggerUI serves the Swagger UI HTML page
@@ -489,6 +519,36 @@ func (m *OpenAPIMiddleware) handleVersionedRedoc(version string) gin.HandlerFunc
 		html := m.generateVersionedRedocHTML(version)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, html)
+	}
+}
+
+// handleVersionedOpenAPIYAMLSpec returns a handler for versioned OpenAPI YAML specs
+func (m *OpenAPIMiddleware) handleVersionedOpenAPIYAMLSpec(version string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		spec := m.generator.GetSpec()
+
+		// Modify spec for specific version if needed
+		versionedSpec := m.createVersionedSpec(spec, version)
+
+		// Convert to YAML
+		yamlData, err := yaml.Marshal(versionedSpec)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Failed to generate YAML specification",
+			})
+			return
+		}
+
+		// Set CORS headers
+		c.Header("Access-Control-Allow-Origin", "*")
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+		// Set content type for YAML
+		c.Header("Content-Type", "application/yaml; charset=utf-8")
+
+		// Write the YAML data
+		c.Writer.Write(yamlData)
 	}
 }
 
