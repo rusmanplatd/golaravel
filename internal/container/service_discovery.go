@@ -2,9 +2,17 @@ package container
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+
+	"go/ast"
+	"go/parser"
+	"go/token"
 
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
@@ -336,28 +344,279 @@ func NewAnnotationDiscoverer(logger logger.Logger) *AnnotationDiscoverer {
 func (ad *AnnotationDiscoverer) Discover(paths []string) ([]*ServiceDefinition, error) {
 	services := make([]*ServiceDefinition, 0)
 
-	// This is a simplified implementation
+	// Laravel-style annotation discovery implementation
 	// TODO: In a real implementation, you would scan Go files and parse struct tags
 
 	ad.logger.Debug("Annotation discovery started", stringsField("paths", paths))
 
-	// Example: Discover services with specific struct tags
-	// type UserService struct {
-	//     `service:"user" singleton:"true" tags:"business,user"`
-	// }
+	// Walk through all paths
+	for _, path := range paths {
+		if err := filepath.Walk(path, func(filePath string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+
+			// Skip directories and non-Go files
+			if info.IsDir() || !strings.HasSuffix(filePath, ".go") {
+				return nil
+			}
+
+			// Parse Go file for struct tags
+			fileServices, err := ad.discoverServicesInFile(filePath)
+			if err != nil {
+				ad.logger.Warn("Error discovering services in file",
+					logger.String("file", filePath),
+					logger.ErrorField(err))
+				return nil // Continue with other files
+			}
+
+			services = append(services, fileServices...)
+			return nil
+		}); err != nil {
+			ad.logger.Error("Error walking path",
+				logger.String("path", path),
+				logger.ErrorField(err))
+		}
+	}
+
+	ad.logger.Info("Annotation discovery completed",
+		logger.Int("services_found", len(services)))
 
 	return services, nil
 }
 
-// CanDiscover checks if the discoverer can handle the path
-func (ad *AnnotationDiscoverer) CanDiscover(path string) bool {
-	return strings.HasSuffix(path, ".go")
+// discoverServicesInFile discovers services in a Go file
+func (ad *AnnotationDiscoverer) discoverServicesInFile(filePath string) ([]*ServiceDefinition, error) {
+	services := make([]*ServiceDefinition, 0)
+
+	// Read file content
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+
+	// Parse file with go/parser
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, filePath, content, parser.ParseComments)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse file: %w", err)
+	}
+
+	// Get package name
+	packageName := file.Name.Name
+
+	// Extract struct declarations with service annotations
+	ast.Inspect(file, func(n ast.Node) bool {
+		// Look for struct type declarations
+		typeSpec, ok := n.(*ast.TypeSpec)
+		if !ok || typeSpec.Type == nil {
+			return true
+		}
+
+		structType, ok := typeSpec.Type.(*ast.StructType)
+		if !ok {
+			return true
+		}
+
+		// Check for service tag in struct comments
+		serviceTag := ad.extractServiceTag(typeSpec.Doc)
+		if serviceTag == "" {
+			return true
+		}
+
+		// Create service definition
+		serviceName := serviceTag
+		if serviceName == "" {
+			// Default to struct name with package prefix
+			serviceName = packageName + "." + typeSpec.Name.Name
+		}
+
+		// Create type using reflection (in a real implementation)
+		// For now, we'll create a placeholder type
+		serviceType := reflect.TypeOf(struct{}{})
+
+		// Create service definition
+		service := &ServiceDefinition{
+			Name:         serviceName,
+			Type:         serviceType,
+			Dependencies: ad.extractDependencies(structType),
+			Tags:         ad.extractTags(typeSpec.Doc),
+			Singleton:    ad.extractSingleton(typeSpec.Doc),
+			Lazy:         ad.extractLazy(typeSpec.Doc),
+			Priority:     ad.extractPriority(typeSpec.Doc),
+			Metadata:     ad.extractMetadata(typeSpec.Doc),
+		}
+
+		services = append(services, service)
+
+		ad.logger.Debug("Discovered service",
+			logger.String("name", serviceName),
+			logger.String("file", filePath))
+
+		return true
+	})
+
+	return services, nil
 }
 
-// GetName returns the discoverer name
-func (ad *AnnotationDiscoverer) GetName() string {
-	return "annotation"
+// extractServiceTag extracts the service tag from doc comments
+func (ad *AnnotationDiscoverer) extractServiceTag(doc *ast.CommentGroup) string {
+	if doc == nil {
+		return ""
+	}
+
+	for _, comment := range doc.List {
+		text := comment.Text
+
+		// Look for @Service annotation
+		if match := serviceTagRegex.FindStringSubmatch(text); len(match) > 1 {
+			return match[1]
+		}
+	}
+
+	return ""
 }
+
+// extractDependencies extracts dependencies from struct fields
+func (ad *AnnotationDiscoverer) extractDependencies(structType *ast.StructType) []string {
+	var dependencies []string
+
+	if structType.Fields == nil {
+		return dependencies
+	}
+
+	for _, field := range structType.Fields.List {
+		// Check for inject tag
+		if field.Tag != nil {
+			tag := strings.Trim(field.Tag.Value, "`")
+
+			// Parse struct tag
+			structTag := reflect.StructTag(tag)
+
+			// Check for inject tag
+			if injectTag, ok := structTag.Lookup("inject"); ok {
+				if injectTag == "" {
+					// Use field type as dependency name
+					if len(field.Names) > 0 {
+						dependencies = append(dependencies, field.Names[0].Name)
+					}
+				} else {
+					dependencies = append(dependencies, injectTag)
+				}
+			}
+		}
+	}
+
+	return dependencies
+}
+
+// extractTags extracts tags from doc comments
+func (ad *AnnotationDiscoverer) extractTags(doc *ast.CommentGroup) []string {
+	if doc == nil {
+		return nil
+	}
+
+	var tags []string
+
+	for _, comment := range doc.List {
+		text := comment.Text
+
+		// Look for @Tags annotation
+		if match := tagsRegex.FindStringSubmatch(text); len(match) > 1 {
+			// Split tags by comma
+			for _, tag := range strings.Split(match[1], ",") {
+				tags = append(tags, strings.TrimSpace(tag))
+			}
+		}
+	}
+
+	return tags
+}
+
+// extractSingleton extracts singleton flag from doc comments
+func (ad *AnnotationDiscoverer) extractSingleton(doc *ast.CommentGroup) bool {
+	if doc == nil {
+		return false
+	}
+
+	for _, comment := range doc.List {
+		// Look for @Singleton annotation
+		if singletonRegex.MatchString(comment.Text) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// extractLazy extracts lazy flag from doc comments
+func (ad *AnnotationDiscoverer) extractLazy(doc *ast.CommentGroup) bool {
+	if doc == nil {
+		return false
+	}
+
+	for _, comment := range doc.List {
+		// Look for @Lazy annotation
+		if lazyRegex.MatchString(comment.Text) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// extractPriority extracts priority from doc comments
+func (ad *AnnotationDiscoverer) extractPriority(doc *ast.CommentGroup) int {
+	if doc == nil {
+		return 0
+	}
+
+	for _, comment := range doc.List {
+		text := comment.Text
+
+		// Look for @Priority annotation
+		if match := priorityRegex.FindStringSubmatch(text); len(match) > 1 {
+			priority, err := strconv.Atoi(match[1])
+			if err == nil {
+				return priority
+			}
+		}
+	}
+
+	return 0
+}
+
+// extractMetadata extracts metadata from doc comments
+func (ad *AnnotationDiscoverer) extractMetadata(doc *ast.CommentGroup) map[string]interface{} {
+	metadata := make(map[string]interface{})
+
+	if doc == nil {
+		return metadata
+	}
+
+	for _, comment := range doc.List {
+		text := comment.Text
+
+		// Look for @Metadata annotation
+		if match := metadataRegex.FindStringSubmatch(text); len(match) > 2 {
+			key := match[1]
+			value := match[2]
+			metadata[key] = value
+		}
+	}
+
+	return metadata
+}
+
+// Regex patterns for annotation parsing
+var (
+	serviceTagRegex = regexp.MustCompile(`@Service\s*\(\s*["']?([^"'\)]+)["']?\s*\)`)
+	tagsRegex       = regexp.MustCompile(`@Tags\s*\(\s*["']?([^"'\)]+)["']?\s*\)`)
+	singletonRegex  = regexp.MustCompile(`@Singleton`)
+	lazyRegex       = regexp.MustCompile(`@Lazy`)
+	priorityRegex   = regexp.MustCompile(`@Priority\s*\(\s*(\d+)\s*\)`)
+	metadataRegex   = regexp.MustCompile(`@Metadata\s*\(\s*["']?([^"'\)]+)["']?\s*,\s*["']?([^"'\)]+)["']?\s*\)`)
+)
 
 // ReflectionDiscoverer implementation
 
@@ -611,4 +870,14 @@ func AutoDiscovery(container *Container, logger logger.Logger, config DiscoveryC
 	discovery.AddDiscoverer(NewInterfaceDiscoverer(commonInterfaces, logger))
 
 	return discovery
+}
+
+// CanDiscover checks if the discoverer can handle the path
+func (ad *AnnotationDiscoverer) CanDiscover(path string) bool {
+	return strings.HasSuffix(path, ".go")
+}
+
+// GetName returns the discoverer name
+func (ad *AnnotationDiscoverer) GetName() string {
+	return "annotation"
 }

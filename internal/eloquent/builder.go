@@ -1204,9 +1204,30 @@ func (b *Builder) Lock(lock ...string) *Builder {
 	if len(lock) > 0 {
 		lockType = lock[0]
 	}
-	// Implementation would depend on GORM's locking capabilities
+
+	// Laravel-style locking implementation
 	// TODO: Use lockType when implementing actual locking
-	_ = lockType // Suppress unused variable warning
+
+	// Apply the lock clause to the query
+	if lockType == "FOR UPDATE" {
+		b.query = b.query.Clauses(&clause.Locking{Strength: "UPDATE"})
+	} else if lockType == "LOCK IN SHARE MODE" || lockType == "FOR SHARE" {
+		b.query = b.query.Clauses(&clause.Locking{Strength: "SHARE"})
+	} else if lockType == "SKIP LOCKED" {
+		b.query = b.query.Clauses(&clause.Locking{
+			Strength: "UPDATE",
+			Options:  "SKIP LOCKED",
+		})
+	} else if lockType == "NOWAIT" {
+		b.query = b.query.Clauses(&clause.Locking{
+			Strength: "UPDATE",
+			Options:  "NOWAIT",
+		})
+	} else {
+		// Custom lock clause
+		b.query = b.query.Set("gorm:query_option", lockType)
+	}
+
 	return b
 }
 
@@ -1215,7 +1236,17 @@ func (b *Builder) LockForUpdate() *Builder {
 	return b.Lock("FOR UPDATE")
 }
 
-// SharedLock adds a shared lock
+// LockForUpdateSkipLocked adds a FOR UPDATE SKIP LOCKED lock
+func (b *Builder) LockForUpdateSkipLocked() *Builder {
+	return b.Lock("SKIP LOCKED")
+}
+
+// LockForUpdateNoWait adds a FOR UPDATE NOWAIT lock
+func (b *Builder) LockForUpdateNoWait() *Builder {
+	return b.Lock("NOWAIT")
+}
+
+// SharedLock adds a shared lock (LOCK IN SHARE MODE)
 func (b *Builder) SharedLock() *Builder {
 	return b.Lock("LOCK IN SHARE MODE")
 }

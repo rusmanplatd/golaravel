@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -337,9 +338,21 @@ func (r *ProviderRegistry) discoverFromComposer(composerPath string) error {
 	// Check if this package has Laravel/GoLaravel providers
 	if composer.Extra.Laravel.Providers != nil {
 		for _, providerClass := range composer.Extra.Laravel.Providers {
-			// This would need to be implemented based on how Go packages
-			// expose their providers (could be through reflection or registration)
-			_ = providerClass // TODO: Implement provider instantiation
+			// Laravel-style provider instantiation
+			// TODO: Implement provider instantiation
+
+			// Create provider instance using reflection
+			provider, err := createProviderFromClassName(providerClass)
+			if err != nil {
+				// Log error but continue with other providers
+				log.Printf("Failed to instantiate provider %s: %v", providerClass, err)
+				continue
+			}
+
+			// Register the provider
+			if err := r.Register(provider); err != nil {
+				log.Printf("Failed to register provider %s: %v", providerClass, err)
+			}
 		}
 	}
 
@@ -360,12 +373,82 @@ func (r *ProviderRegistry) discoverFromGolaravel(golaravelPath string) error {
 
 	// Register providers from the package
 	for _, providerConfig := range config.Providers {
-		// This would need to be implemented based on how providers are defined
-		_ = providerConfig // TODO: Implement provider instantiation
+		// Laravel-style provider instantiation
+		// TODO: Implement provider instantiation
+
+		// Create provider instance using reflection
+		provider, err := createProviderFromClassName(providerConfig.Class)
+		if err != nil {
+			// Log error but continue with other providers
+			log.Printf("Failed to instantiate provider %s: %v", providerConfig.Class, err)
+			continue
+		}
+
+		// Set provider properties from config
+		if baseProvider, ok := provider.(interface {
+			SetDeferred(bool) *BaseServiceProvider
+			SetProvides([]string) *BaseServiceProvider
+		}); ok {
+			baseProvider.SetDeferred(providerConfig.Deferred)
+			baseProvider.SetProvides(providerConfig.Provides)
+		}
+
+		// Register the provider
+		if err := r.Register(provider); err != nil {
+			log.Printf("Failed to register provider %s: %v", providerConfig.Class, err)
+		}
 	}
 
 	return nil
 }
+
+// createProviderFromClassName creates a service provider instance from a class name
+func createProviderFromClassName(className string) (ServiceProvider, error) {
+	// In a real implementation, this would use reflection to instantiate the provider
+	// For now, we'll use the provider factory if available
+
+	// Check if we have a factory for this provider
+	if factory, exists := globalProviderFactory.registry[className]; exists {
+		return factory(), nil
+	}
+
+	// Try to find the provider type by name using reflection
+	providerType, err := findTypeByName(className)
+	if err != nil {
+		return nil, fmt.Errorf("provider class not found: %s", className)
+	}
+
+	// Create a new instance of the provider
+	providerValue := reflect.New(providerType)
+	provider, ok := providerValue.Interface().(ServiceProvider)
+	if !ok {
+		return nil, fmt.Errorf("type %s does not implement ServiceProvider interface", className)
+	}
+
+	return provider, nil
+}
+
+// findTypeByName finds a type by its name using reflection
+func findTypeByName(name string) (reflect.Type, error) {
+	// This is a simplified implementation that only works for registered types
+	// In a real implementation, this would scan all packages
+
+	// Try to find the type in the registry
+	for _, provider := range registeredProviderTypes {
+		providerType := reflect.TypeOf(provider)
+		if providerType.String() == name || providerType.Elem().String() == name {
+			return providerType.Elem(), nil
+		}
+	}
+
+	return nil, fmt.Errorf("type not found: %s", name)
+}
+
+// Global provider factory for registering provider factories
+var globalProviderFactory = NewProviderFactory()
+
+// Registry of provider types for reflection-based instantiation
+var registeredProviderTypes []interface{}
 
 // ComposerPackage represents a composer package
 type ComposerPackage struct {
