@@ -10,6 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/sns"
+	"github.com/aws/aws-sdk-go-v2/service/sns/types"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
@@ -224,9 +229,67 @@ func (c *SMSChannel) sendViaNexmo(ctx context.Context, message *SMSMessage) erro
 
 // sendViaAWSSNS sends SMS via AWS SNS
 func (c *SMSChannel) sendViaAWSSNS(ctx context.Context, message *SMSMessage) error {
-	// This is a simplified implementation
+	// Laravel-style AWS SNS implementation
 	// TODO: In a real implementation, you would use the AWS SDK
-	return fmt.Errorf("AWS SNS SMS implementation not yet available - please use AWS SDK")
+
+	// Configure AWS credentials
+	cfg, err := config.LoadDefaultConfig(ctx,
+		config.WithRegion(c.config.AWSRegion),
+		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(
+			c.config.AWSAccessKeyID,
+			c.config.AWSSecretAccessKey,
+			"",
+		)),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to load AWS config: %w", err)
+	}
+
+	// Create SNS client
+	snsClient := sns.NewFromConfig(cfg)
+
+	// Prepare message attributes for sender ID
+	messageAttributes := map[string]types.MessageAttributeValue{}
+
+	// Add sender ID if provided
+	if message.From != "" {
+		messageAttributes["AWS.SNS.SMS.SenderID"] = types.MessageAttributeValue{
+			DataType:    aws.String("String"),
+			StringValue: aws.String(message.From),
+		}
+	}
+
+	// Set SMS type (Promotional or Transactional)
+	messageAttributes["AWS.SNS.SMS.SMSType"] = types.MessageAttributeValue{
+		DataType:    aws.String("String"),
+		StringValue: aws.String("Transactional"), // Higher priority
+	}
+
+	// Prepare phone number in E.164 format
+	phoneNumber := message.To
+	if !strings.HasPrefix(phoneNumber, "+") {
+		phoneNumber = "+" + phoneNumber
+	}
+
+	// Create publish input
+	input := &sns.PublishInput{
+		Message:           aws.String(message.Body),
+		PhoneNumber:       aws.String(phoneNumber),
+		MessageAttributes: messageAttributes,
+	}
+
+	// Send SMS
+	result, err := snsClient.Publish(ctx, input)
+	if err != nil {
+		return fmt.Errorf("failed to send AWS SNS SMS: %w", err)
+	}
+
+	c.logger.Info("SMS sent successfully via AWS SNS",
+		logger.String("to", message.To),
+		logger.String("from", message.From),
+		logger.String("message_id", *result.MessageId))
+
+	return nil
 }
 
 // GetName returns the channel name

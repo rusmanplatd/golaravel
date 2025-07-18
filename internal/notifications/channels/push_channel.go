@@ -3,12 +3,24 @@ package channels
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/asn1"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net/http"
+	"os"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
+	"golang.org/x/net/http2"
 )
 
 // PushChannel handles push notifications
@@ -180,9 +192,209 @@ func (c *PushChannel) sendViaFCM(ctx context.Context, message *PushMessage) erro
 
 // sendViaAPNs sends push notification via Apple Push Notification service
 func (c *PushChannel) sendViaAPNs(ctx context.Context, message *PushMessage) error {
-	// This is a simplified implementation
+	// Laravel-style APNs implementation with HTTP/2 and JWT
 	// TODO: In a real implementation, you would use the APNs HTTP/2 API with JWT authentication
-	return fmt.Errorf("APNs push implementation not yet available - please use a proper APNs library")
+
+	// Validate configuration
+	if c.config.APNsKeyID == "" || c.config.APNsTeamID == "" || c.config.APNsBundleID == "" || c.config.APNsKeyPath == "" {
+		return fmt.Errorf("incomplete APNs configuration")
+	}
+
+	// Read private key file
+	privateKeyData, err := os.ReadFile(c.config.APNsKeyPath)
+	if err != nil {
+		return fmt.Errorf("failed to read APNs private key: %w", err)
+	}
+
+	// Parse private key
+	block, _ := pem.Decode(privateKeyData)
+	if block == nil || block.Type != "PRIVATE KEY" {
+		return fmt.Errorf("failed to decode APNs private key")
+	}
+
+	privateKey, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return fmt.Errorf("failed to parse APNs private key: %w", err)
+	}
+
+	ecdsaKey, ok := privateKey.(*ecdsa.PrivateKey)
+	if !ok {
+		return fmt.Errorf("APNs key is not an ECDSA key")
+	}
+
+	// Generate JWT token
+	token, err := c.generateAPNsJWT(ecdsaKey)
+	if err != nil {
+		return fmt.Errorf("failed to generate APNs JWT: %w", err)
+	}
+
+	// Determine APNs URL based on production flag
+	baseURL := "https://api.development.push.apple.com"
+	if c.config.APNsProduction {
+		baseURL = "https://api.push.apple.com"
+	}
+
+	// Create request URL
+	deviceToken := message.DeviceID
+	url := fmt.Sprintf("%s/3/device/%s", baseURL, deviceToken)
+
+	// Prepare payload
+	payload := map[string]interface{}{
+		"aps": map[string]interface{}{
+			"alert": map[string]interface{}{
+				"title": message.Title,
+				"body":  message.Body,
+			},
+			"content-available": 1,
+		},
+	}
+
+	// Add optional fields
+	if message.Sound != "" {
+		payload["aps"].(map[string]interface{})["sound"] = message.Sound
+	}
+
+	if message.Badge > 0 {
+		payload["aps"].(map[string]interface{})["badge"] = message.Badge
+	}
+
+	// Add custom data
+	if len(message.Data) > 0 {
+		for k, v := range message.Data {
+			if k != "aps" { // Prevent overriding the aps dictionary
+				payload[k] = v
+			}
+		}
+	}
+
+	// Marshal payload to JSON
+	jsonPayload, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal APNs payload: %w", err)
+	}
+
+	// Create HTTP/2 client
+	transport := &http2.Transport{
+		TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: false,
+		},
+	}
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   30 * time.Second,
+	}
+
+	// Create request
+	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewBuffer(jsonPayload))
+	if err != nil {
+		return fmt.Errorf("failed to create APNs request: %w", err)
+	}
+
+	// Set headers
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "bearer "+token)
+	req.Header.Set("apns-topic", c.config.APNsBundleID)
+	req.Header.Set("apns-push-type", "alert") // For notification
+
+	// Set optional headers
+	if message.Priority == "high" {
+		req.Header.Set("apns-priority", "10") // High priority
+	} else {
+		req.Header.Set("apns-priority", "5") // Normal priority
+	}
+
+	if message.TTL > 0 {
+		expiration := time.Now().Add(time.Duration(message.TTL) * time.Second).Unix()
+		req.Header.Set("apns-expiration", fmt.Sprintf("%d", expiration))
+	}
+
+	// Set unique ID for this notification
+	apnsID := uuid.New().String()
+	req.Header.Set("apns-id", apnsID)
+
+	// Send request
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to send APNs push: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Check response
+	if resp.StatusCode == 200 {
+		c.logger.Info("Push notification sent successfully via APNs",
+			logger.String("device_id", message.DeviceID),
+			logger.String("title", message.Title),
+			logger.String("apns_id", apnsID))
+		return nil
+	}
+
+	// Handle error response
+	var errorResponse struct {
+		Reason string `json:"reason"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&errorResponse); err != nil {
+		return fmt.Errorf("APNs push failed with status %d", resp.StatusCode)
+	}
+
+	return fmt.Errorf("APNs push failed: %s", errorResponse.Reason)
+}
+
+// generateAPNsJWT generates a JWT token for APNs authentication
+func (c *PushChannel) generateAPNsJWT(privateKey *ecdsa.PrivateKey) (string, error) {
+	// Create JWT header
+	header := map[string]interface{}{
+		"alg": "ES256",
+		"kid": c.config.APNsKeyID,
+	}
+
+	// Create JWT claims
+	now := time.Now()
+	claims := map[string]interface{}{
+		"iss": c.config.APNsTeamID,
+		"iat": now.Unix(),
+	}
+
+	// Create JWT token
+	headerJSON, err := json.Marshal(header)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal JWT header: %w", err)
+	}
+
+	claimsJSON, err := json.Marshal(claims)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal JWT claims: %w", err)
+	}
+
+	// Base64 encode header and claims
+	headerBase64 := base64.RawURLEncoding.EncodeToString(headerJSON)
+	claimsBase64 := base64.RawURLEncoding.EncodeToString(claimsJSON)
+
+	// Create signature input
+	signatureInput := headerBase64 + "." + claimsBase64
+
+	// Create signature
+	hash := sha256.Sum256([]byte(signatureInput))
+	r, s, err := ecdsa.Sign(rand.Reader, privateKey, hash[:])
+	if err != nil {
+		return "", fmt.Errorf("failed to sign JWT: %w", err)
+	}
+
+	// Convert signature to ASN.1 DER format
+	signature, err := asn1.Marshal(struct {
+		R, S *big.Int
+	}{r, s})
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal signature: %w", err)
+	}
+
+	// Base64 encode signature
+	signatureBase64 := base64.RawURLEncoding.EncodeToString(signature)
+
+	// Create JWT token
+	token := headerBase64 + "." + claimsBase64 + "." + signatureBase64
+
+	return token, nil
 }
 
 // GetName returns the channel name

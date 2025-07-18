@@ -10,6 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 )
 
@@ -186,9 +190,74 @@ func (c *WebhookChannel) sendWebhook(ctx context.Context, message *WebhookMessag
 
 // generateSignature generates HMAC signature for webhook security
 func (c *WebhookChannel) generateSignature(body interface{}, secret string) (string, error) {
-	// This is a simplified implementation
+	// Laravel-style HMAC signature implementation
 	// TODO: In a real implementation, you would use crypto/hmac with SHA256
-	return fmt.Sprintf("sha256=%s", secret), nil
+
+	// Convert body to bytes
+	var bodyBytes []byte
+	var err error
+
+	switch v := body.(type) {
+	case string:
+		bodyBytes = []byte(v)
+	case []byte:
+		bodyBytes = v
+	default:
+		// Marshal to JSON for other types
+		bodyBytes, err = json.Marshal(v)
+		if err != nil {
+			return "", fmt.Errorf("failed to marshal body for signature: %w", err)
+		}
+	}
+
+	// Create HMAC-SHA256 hash
+	h := hmac.New(sha256.New, []byte(secret))
+	h.Write(bodyBytes)
+	signature := hex.EncodeToString(h.Sum(nil))
+
+	// Format signature similar to Laravel's Webhook signature
+	return fmt.Sprintf("sha256=%s", signature), nil
+}
+
+// verifySignature verifies the HMAC signature from a webhook request
+func (c *WebhookChannel) verifySignature(body []byte, signature string, secret string) bool {
+	// Calculate expected signature
+	h := hmac.New(sha256.New, []byte(secret))
+	h.Write(body)
+	expectedSignature := fmt.Sprintf("sha256=%s", hex.EncodeToString(h.Sum(nil)))
+
+	// Compare signatures using constant-time comparison to prevent timing attacks
+	return hmac.Equal([]byte(expectedSignature), []byte(signature))
+}
+
+// ValidateWebhookRequest validates a webhook request signature
+func (c *WebhookChannel) ValidateWebhookRequest(r *http.Request, secret string) (bool, error) {
+	// Get signature from header
+	signatureHeader := c.config.SignHeader
+	if signatureHeader == "" {
+		signatureHeader = "X-Signature"
+	}
+
+	signature := r.Header.Get(signatureHeader)
+	if signature == "" {
+		return false, fmt.Errorf("missing signature header: %s", signatureHeader)
+	}
+
+	// Read request body
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return false, fmt.Errorf("failed to read request body: %w", err)
+	}
+
+	// Restore request body for further processing
+	r.Body = io.NopCloser(bytes.NewBuffer(body))
+
+	// Verify signature
+	if !c.verifySignature(body, signature, secret) {
+		return false, fmt.Errorf("invalid signature")
+	}
+
+	return true, nil
 }
 
 // GetName returns the channel name

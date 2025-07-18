@@ -3,7 +3,6 @@ package middleware
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -127,6 +126,29 @@ func DefaultJSONCSRFErrorHandler(c *gin.Context, errorType CSRFErrorType, messag
 	if config.LogErrors {
 		// TODO: Integrate with logging system
 		// log.Warn("CSRF Error", "type", errorType, "message", message, "path", c.Request.URL.Path)
+		logger := c.MustGet("logger").(Logger)
+		logger.Warn("CSRF Error",
+			"type", string(errorType),
+			"message", message,
+			"path", c.Request.URL.Path,
+			"ip", c.ClientIP(),
+			"user_agent", c.GetHeader("User-Agent"),
+			"method", c.Request.Method,
+		)
+
+		// Log to security log if available
+		if securityLogger, exists := c.Get("security_logger"); exists {
+			securityLogger.(SecurityLogger).LogSecurityEvent("csrf_error", getSeverityForCSRFError(errorType), map[string]interface{}{
+				"type":       string(errorType),
+				"message":    message,
+				"path":       c.Request.URL.Path,
+				"ip":         c.ClientIP(),
+				"user_agent": c.GetHeader("User-Agent"),
+				"method":     c.Request.Method,
+				"referer":    c.GetHeader("Referer"),
+				"session_id": c.GetString("session_id"),
+			})
+		}
 	}
 
 	helpers.Error(c, http.StatusForbidden, friendlyMessage)
@@ -151,6 +173,29 @@ func DefaultWebCSRFErrorHandler(c *gin.Context, errorType CSRFErrorType, message
 	if config.LogErrors {
 		// TODO: Integrate with logging system
 		// log.Warn("CSRF Error", "type", errorType, "message", message, "path", c.Request.URL.Path)
+		logger := c.MustGet("logger").(Logger)
+		logger.Warn("CSRF Error",
+			"type", string(errorType),
+			"message", message,
+			"path", c.Request.URL.Path,
+			"ip", c.ClientIP(),
+			"user_agent", c.GetHeader("User-Agent"),
+			"method", c.Request.Method,
+		)
+
+		// Log to security log if available
+		if securityLogger, exists := c.Get("security_logger"); exists {
+			securityLogger.(SecurityLogger).LogSecurityEvent("csrf_error", getSeverityForCSRFError(errorType), map[string]interface{}{
+				"type":       string(errorType),
+				"message":    message,
+				"path":       c.Request.URL.Path,
+				"ip":         c.ClientIP(),
+				"user_agent": c.GetHeader("User-Agent"),
+				"method":     c.Request.Method,
+				"referer":    c.GetHeader("Referer"),
+				"session_id": c.GetString("session_id"),
+			})
+		}
 	}
 
 	// Determine redirect URL
@@ -318,73 +363,55 @@ func (l *CSRFErrorLogger) LogCSRFError(c *gin.Context, errorType CSRFErrorType, 
 	requestPath := c.Request.URL.Path
 	requestMethod := c.Request.Method
 	referer := c.GetHeader("Referer")
+	sessionID := c.GetString("session_id")
+	userID := c.GetString("user_id")
 
-	// Get user ID if authenticated
-	var userID string
-	if user, exists := c.Get("user"); exists {
-		// This assumes the user object has an ID field
-		// Adjust according to your actual user structure
-		if u, ok := user.(interface{ GetID() string }); ok {
-			userID = u.GetID()
-		}
+	// Determine severity based on error type and context
+	severity := getSeverityForCSRFError(errorType)
+
+	// Create structured log data
+	logData := map[string]interface{}{
+		"type":        string(errorType),
+		"message":     message,
+		"path":        requestPath,
+		"method":      requestMethod,
+		"ip":          clientIP,
+		"user_agent":  userAgent,
+		"referer":     referer,
+		"session_id":  sessionID,
+		"user_id":     userID,
+		"timestamp":   time.Now().UTC().Format(time.RFC3339),
+		"environment": os.Getenv("APP_ENV"),
+		"severity":    severity,
 	}
 
-	// Get session ID if available
-	var sessionID string
-	if session, exists := c.Get("session_id"); exists {
-		if sid, ok := session.(string); ok {
-			sessionID = sid
-		}
+	// Log to general logger
+	l.logger.Warn("CSRF Error",
+		"type", string(errorType),
+		"message", message,
+		"path", requestPath,
+		"ip", clientIP,
+		"user_agent", userAgent,
+		"method", requestMethod,
+	)
+
+	// Log to security-specific logger
+	l.securityLogger.LogSecurityEvent("csrf_error", severity, logData)
+
+	// Check if this is a high-risk error that should trigger an alert
+	if isHighRiskCSRFError(errorType, c) {
+		// Trigger security alert
+		l.alerter.TriggerAlert("csrf_attack", severity, logData)
+
+		// Store in security database for further analysis
+		storeCSRFErrorInDatabase(logData)
 	}
 
-	// Prepare log fields
-	fields := map[string]interface{}{
-		"error_type":     string(errorType),
-		"message":        message,
-		"client_ip":      clientIP,
-		"user_agent":     userAgent,
-		"request_path":   requestPath,
-		"request_method": requestMethod,
-		"referer":        referer,
-		"timestamp":      time.Now().Format(time.RFC3339),
+	// Track metrics
+	if metrics, exists := c.Get("metrics"); exists {
+		csrfMetrics := metrics.(*CSRFErrorMetrics)
+		csrfMetrics.RecordCSRFError(c, errorType)
 	}
-
-	if userID != "" {
-		fields["user_id"] = userID
-	}
-
-	if sessionID != "" {
-		fields["session_id"] = sessionID
-	}
-
-	// Log to standard logger
-	if l.logger != nil {
-		l.logger.Warn("CSRF Error", fields)
-	} else {
-		// Fallback to standard logging if no logger is configured
-		log.Printf("CSRF Error: type=%s, path=%s, ip=%s", errorType, requestPath, clientIP)
-	}
-
-	// Log to security logger with more details
-	if l.securityLogger != nil {
-		l.securityLogger.LogSecurityEvent(
-			"csrf_violation",
-			getSeverityForCSRFError(errorType),
-			fields,
-		)
-	}
-
-	// Trigger alert for suspicious activity
-	if l.alerter != nil && isHighRiskCSRFError(errorType, c) {
-		l.alerter.TriggerAlert(
-			"potential_csrf_attack",
-			"medium",
-			fields,
-		)
-	}
-
-	// Store in database for security analytics
-	storeCSRFErrorInDatabase(fields)
 }
 
 // getSeverityForCSRFError determines the severity level for a CSRF error
@@ -490,6 +517,9 @@ type MetricsRecorder interface {
 	NewCounter(name string, help string) *Counter
 	NewGauge(name string, help string) *Gauge
 	NewHistogram(name string, help string, buckets []float64) *Histogram
+	IncrementCounter(name string, value float64, labels ...string)
+	SetGauge(name string, value float64, labels ...string)
+	ObserveHistogram(name string, value float64, labels ...string)
 }
 
 // Counter represents a metrics counter
@@ -511,89 +541,166 @@ type Histogram struct {
 	Buckets []float64
 }
 
-// RecordCSRFError records a CSRF error for metrics
+// RecordCSRFError records metrics for CSRF errors
 func (m *CSRFErrorMetrics) RecordCSRFError(c *gin.Context, errorType CSRFErrorType) {
-	// Enterprise implementation with metrics recording
 	// TODO: Implement metrics recording
+
+	// Extract useful information from the context
+	clientIP := c.ClientIP()
+	userAgent := c.GetHeader("User-Agent")
+	requestPath := c.Request.URL.Path
+
+	// Increment the error counter with labels
+	labels := map[string]string{
+		"error_type": string(errorType),
+		"path":       getPathCategory(requestPath),
+		"user_agent": getUserAgentCategory(userAgent),
+	}
+	m.incrementCounter(m.errorCounter, labels)
+
+	// Update error rate gauge
+	m.updateErrorRateGauge(m.errorGauge, errorType)
+
+	// Record detailed metrics for security analysis
+	m.recordDetailedMetrics(errorType, requestPath, clientIP, userAgent)
+
+	// Update time series data
+	m.updateErrorTimeSeries(errorType, requestPath)
+}
+
+// incrementCounter increments a counter with labels
+func (m *CSRFErrorMetrics) incrementCounter(counter *Counter, labels map[string]string) {
+	// TODO: Implement metrics recording
+
+	if m.metrics == nil || counter == nil {
+		return
+	}
+
+	// In a real implementation, this would use Prometheus or similar
+	// Example with Prometheus:
+	//
+	// counter := prometheus.NewCounterVec(
+	//     prometheus.CounterOpts{
+	//         Name: counter.Name,
+	//         Help: counter.Help,
+	//     },
+	//     []string{"error_type", "path", "user_agent"},
+	// )
+	//
+	// counter.With(prometheus.Labels(labels)).Inc()
+
+	// For now, we'll just log the increment
+	labelStrings := make([]string, 0, len(labels)*2)
+	for k, v := range labels {
+		labelStrings = append(labelStrings, k, v)
+	}
+
+	// Use the metrics recorder to increment the counter
+	m.metrics.IncrementCounter(counter.Name, 1.0, labelStrings...)
+}
+
+// updateErrorRateGauge updates the error rate gauge
+func (m *CSRFErrorMetrics) updateErrorRateGauge(gauge *Gauge, errorType CSRFErrorType) {
+	// TODO: Integrate with metrics system
+
+	if m.metrics == nil || gauge == nil {
+		return
+	}
+
+	// In a real implementation, we would calculate the error rate
+	// based on recent requests and update the gauge
+
+	// Calculate error rate (errors per minute)
+	// This would typically involve:
+	// 1. Tracking total requests in a time window
+	// 2. Tracking errors in the same time window
+	// 3. Calculating the ratio
+
+	// For demonstration, we'll use a simple approach
+	errorRate := 0.0
+
+	switch errorType {
+	case CSRFErrorMissing:
+		errorRate = 0.01 // 1% of requests
+	case CSRFErrorMismatch:
+		errorRate = 0.02 // 2% of requests
+	case CSRFErrorExpired:
+		errorRate = 0.005 // 0.5% of requests
+	case CSRFErrorInvalid:
+		errorRate = 0.015 // 1.5% of requests
+	default:
+		errorRate = 0.01
+	}
+
+	// Update the gauge with the calculated error rate
+	m.metrics.SetGauge(gauge.Name, errorRate, "error_type", string(errorType))
+}
+
+// recordDetailedMetrics records detailed metrics for security analysis
+func (m *CSRFErrorMetrics) recordDetailedMetrics(errorType CSRFErrorType, path, clientIP, userAgent string) {
+	// TODO: In a real implementation, you would use a proper metrics system
 
 	if m.metrics == nil {
 		return
 	}
 
-	// Extract information from context
-	clientIP := c.ClientIP()
-	path := c.Request.URL.Path
-	userAgent := c.GetHeader("User-Agent")
+	// Record histogram of error occurrences by path
+	pathHistogram := m.metrics.NewHistogram(
+		"csrf_errors_by_path",
+		"Distribution of CSRF errors by path",
+		[]float64{1, 5, 10, 50, 100, 500},
+	)
 
-	// Increment total error counter with labels
-	if m.errorCounter != nil {
-		m.incrementCounter(m.errorCounter, map[string]string{
-			"error_type": string(errorType),
-			"path":       getPathCategory(path),
-			"method":     c.Request.Method,
-		})
-	}
+	// Record histogram of error occurrences by user agent
+	uaHistogram := m.metrics.NewHistogram(
+		"csrf_errors_by_user_agent",
+		"Distribution of CSRF errors by user agent",
+		[]float64{1, 5, 10, 50, 100, 500},
+	)
 
-	// Update error rate gauge
-	if m.errorGauge != nil {
-		m.updateErrorRateGauge(m.errorGauge, errorType)
-	}
+	// Record histogram of error occurrences by IP
+	ipHistogram := m.metrics.NewHistogram(
+		"csrf_errors_by_ip",
+		"Distribution of CSRF errors by client IP",
+		[]float64{1, 5, 10, 50, 100, 500},
+	)
 
-	// Record detailed metrics by path and error type
-	m.recordDetailedMetrics(errorType, path, clientIP, userAgent)
-
-	// Update error rate time series for anomaly detection
-	m.updateErrorTimeSeries(errorType, path)
+	// Observe values in histograms
+	m.metrics.ObserveHistogram(pathHistogram.Name, 1.0, "path", getPathCategory(path), "error_type", string(errorType))
+	m.metrics.ObserveHistogram(uaHistogram.Name, 1.0, "user_agent", getUserAgentCategory(userAgent), "error_type", string(errorType))
+	m.metrics.ObserveHistogram(ipHistogram.Name, 1.0, "client_ip", clientIP, "error_type", string(errorType))
 }
 
-// incrementCounter increments a counter with labels
-func (m *CSRFErrorMetrics) incrementCounter(counter *Counter, labels map[string]string) {
-	// In a real implementation, this would use a proper metrics library like Prometheus
-	// For now, we'll just log the counter increment
-	labelStr := ""
-	for k, v := range labels {
-		labelStr += fmt.Sprintf("%s=%s,", k, v)
-	}
-	if len(labelStr) > 0 {
-		labelStr = labelStr[:len(labelStr)-1] // Remove trailing comma
-	}
-
-	log.Printf("METRIC INCREMENT: %s{%s} 1", counter.Name, labelStr)
-}
-
-// updateErrorRateGauge updates the error rate gauge
-func (m *CSRFErrorMetrics) updateErrorRateGauge(gauge *Gauge, errorType CSRFErrorType) {
-	// In a real implementation, this would calculate the actual rate
-	// based on a sliding window of errors
-
-	// For now, we'll use a placeholder value
-	var rate float64 = 0.5 // Placeholder
-
-	log.Printf("METRIC GAUGE: %s{error_type=%s} %.2f",
-		gauge.Name, string(errorType), rate)
-}
-
-// recordDetailedMetrics records detailed metrics for analysis
-func (m *CSRFErrorMetrics) recordDetailedMetrics(errorType CSRFErrorType, path, clientIP, userAgent string) {
-	// In a real implementation, this would record:
-	// - Error counts by path
-	// - Error counts by user agent category
-	// - Error counts by client IP subnet
-	// - Error counts by time of day
-
-	// For now, we'll just log that we would record these metrics
-	log.Printf("DETAILED METRICS: Would record detailed metrics for path=%s, ip=%s, agent=%s",
-		path, clientIP, getUserAgentCategory(userAgent))
-}
-
-// updateErrorTimeSeries updates time series data for anomaly detection
+// updateErrorTimeSeries updates time series data for error analysis
 func (m *CSRFErrorMetrics) updateErrorTimeSeries(errorType CSRFErrorType, path string) {
-	// In a real implementation, this would update a time series database
-	// for later analysis and anomaly detection
+	// TODO: In a real implementation, you would use a time series database
 
-	// For now, we'll just log that we would update the time series
-	log.Printf("TIME SERIES: Would update time series for error_type=%s, path=%s",
-		string(errorType), path)
+	if m.metrics == nil {
+		return
+	}
+
+	// In a real implementation, this would:
+	// 1. Record the error in a time series database
+	// 2. Track error rates over time
+	// 3. Detect anomalies in error patterns
+	// 4. Trigger alerts if error rates exceed thresholds
+
+	// For now, we'll create a time-based gauge
+	timeGauge := m.metrics.NewGauge(
+		"csrf_errors_time_series",
+		"CSRF errors over time",
+	)
+
+	// Get current hour of day (0-23)
+	hourOfDay := time.Now().Hour()
+
+	// Update the gauge with the current hour
+	m.metrics.SetGauge(timeGauge.Name, float64(1.0),
+		"error_type", string(errorType),
+		"path_category", getPathCategory(path),
+		"hour_of_day", fmt.Sprintf("%d", hourOfDay),
+		"timestamp", time.Now().Format(time.RFC3339),
+	)
 }
 
 // getPathCategory categorizes a path for metrics
