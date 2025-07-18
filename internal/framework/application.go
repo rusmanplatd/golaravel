@@ -15,6 +15,7 @@ import (
 	"github.com/rusman-plat-d/golaravel/internal/logger"
 	"github.com/rusman-plat-d/golaravel/internal/router"
 	"github.com/rusman-plat-d/golaravel/internal/validation"
+	"gorm.io/gorm"
 )
 
 // Application represents the main application
@@ -284,6 +285,20 @@ func (app *Application) GetRouter() *router.Router {
 // GetDatabase returns the database manager
 func (app *Application) GetDatabase() *database.Database {
 	return app.database
+}
+
+// GetDatabaseConnection returns a specific database connection
+func (app *Application) GetDatabaseConnection(name string) (*gorm.DB, error) {
+	if app.database == nil {
+		return nil, fmt.Errorf("database manager is not initialized")
+	}
+
+	conn := app.database.Connection(name)
+	if conn == nil {
+		return nil, fmt.Errorf("database connection '%s' not found", name)
+	}
+
+	return conn, nil
 }
 
 // GetConfig returns the application configuration

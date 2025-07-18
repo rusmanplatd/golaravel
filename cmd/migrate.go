@@ -9,6 +9,7 @@ import (
 
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
+	"gorm.io/gorm"
 
 	"github.com/rusman-plat-d/golaravel/database/seeders"
 	"github.com/rusman-plat-d/golaravel/internal/database"
@@ -192,13 +193,28 @@ func runMigrate(cmd *cobra.Command, args []string) error {
 	}
 
 	// Create migration manager
-	db := app.GetDatabase()
+	var db *database.Database
+	var gormDB *gorm.DB
+
 	if databaseConn != "" {
-		// TODO: Support multiple database connections
+		// Support multiple database connections
+		var err error
+		gormDB, err = app.GetDatabaseConnection(databaseConn)
+		if err != nil {
+			printError(fmt.Sprintf("Failed to get database connection '%s': %v", databaseConn, err))
+			return err
+		}
 		printInfo(fmt.Sprintf("Using database connection: %s", databaseConn))
+	} else {
+		db = app.GetDatabase()
 	}
 
-	migrationManager := database.NewMigrationManager(db, migrationPath)
+	var migrationManager *database.MigrationManager
+	if gormDB != nil {
+		migrationManager = database.NewMigrationManagerWithConnection(gormDB, migrationPath)
+	} else {
+		migrationManager = database.NewMigrationManager(db, migrationPath)
+	}
 	if isolated {
 		migrationManager.SetIsolated(true)
 	}

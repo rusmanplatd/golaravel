@@ -44,6 +44,22 @@ func NewMigrationManager(db *Database, migrationsPath string) *MigrationManager 
 	}
 }
 
+// NewMigrationManagerWithConnection creates a new migration manager with a specific connection
+func NewMigrationManagerWithConnection(conn *gorm.DB, migrationsPath string) *MigrationManager {
+	// Create a wrapper Database object with the specific connection
+	db := &Database{
+		connections: map[string]*gorm.DB{
+			"default": conn,
+		},
+	}
+
+	return &MigrationManager{
+		db:             db,
+		migrationsPath: migrationsPath,
+		isolated:       false,
+	}
+}
+
 // MigrationFile represents a migration file
 type MigrationFile struct {
 	Name      string
