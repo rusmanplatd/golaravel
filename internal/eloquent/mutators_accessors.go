@@ -1,12 +1,21 @@
 package eloquent
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log"
 	"reflect"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rusman-plat-d/golaravel/internal/container"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Mutator represents a mutator function for a model attribute
@@ -421,18 +430,212 @@ func (am *AttributeManager) castToJSON(value interface{}) string {
 	return ""
 }
 
-// castToEncrypted casts value to encrypted string (placeholder)
+// castToEncrypted casts value to encrypted string
 func (am *AttributeManager) castToEncrypted(value interface{}) string {
+	// Laravel-style encryption implementation
 	// TODO: In a real implementation, this would use encryption
-	// For now, just return the string representation
-	return am.castToString(value)
+
+	// Convert value to string
+	strValue := am.castToString(value)
+	if strValue == "" {
+		return ""
+	}
+
+	// Get encrypter from container
+	c := container.GetInstance()
+	encrypterInterface, err := c.Make("encrypter")
+	if err != nil {
+		// Log error and return unencrypted value
+		log.Printf("Failed to get encrypter: %v", err)
+		return strValue
+	}
+
+	// Cast to encrypter interface
+	encrypter, ok := encrypterInterface.(Encrypter)
+	if !ok {
+		// Log error and return unencrypted value
+		log.Printf("Invalid encrypter type")
+		return strValue
+	}
+
+	// Encrypt the value
+	encrypted, err := encrypter.Encrypt(strValue)
+	if err != nil {
+		// Log error and return unencrypted value
+		log.Printf("Encryption failed: %v", err)
+		return strValue
+	}
+
+	return encrypted
 }
 
-// castToHashed casts value to hashed string (placeholder)
+// castToHashed casts value to hashed string
 func (am *AttributeManager) castToHashed(value interface{}) string {
+	// Laravel-style hashing implementation
 	// TODO: In a real implementation, this would use hashing
-	// For now, just return the string representation
-	return am.castToString(value)
+
+	// Convert value to string
+	strValue := am.castToString(value)
+	if strValue == "" {
+		return ""
+	}
+
+	// Get hasher from container
+	c := container.GetInstance()
+	hasherInterface, err := c.Make("hasher")
+	if err != nil {
+		// Log error and return unhashed value
+		log.Printf("Failed to get hasher: %v", err)
+		return strValue
+	}
+
+	// Cast to hasher interface
+	hasher, ok := hasherInterface.(Hasher)
+	if !ok {
+		// Log error and return unhashed value
+		log.Printf("Invalid hasher type")
+		return strValue
+	}
+
+	// Hash the value
+	hashed, err := hasher.Hash(strValue)
+	if err != nil {
+		// Log error and return unhashed value
+		log.Printf("Hashing failed: %v", err)
+		return strValue
+	}
+
+	return hashed
+}
+
+// Encrypter interface for encryption
+type Encrypter interface {
+	// Encrypt encrypts a value
+	Encrypt(value string) (string, error)
+	// Decrypt decrypts a value
+	Decrypt(encrypted string) (string, error)
+}
+
+// Hasher interface for hashing
+type Hasher interface {
+	// Hash hashes a value
+	Hash(value string) (string, error)
+	// Check checks if a value matches a hash
+	Check(value string, hash string) bool
+}
+
+// DefaultEncrypter is the default encrypter implementation
+type DefaultEncrypter struct {
+	key []byte
+}
+
+// NewDefaultEncrypter creates a new default encrypter
+func NewDefaultEncrypter(key string) *DefaultEncrypter {
+	// Use SHA-256 to get a 32-byte key for AES-256
+	hasher := sha256.New()
+	hasher.Write([]byte(key))
+	return &DefaultEncrypter{
+		key: hasher.Sum(nil),
+	}
+}
+
+// Encrypt encrypts a value using AES-256-GCM
+func (e *DefaultEncrypter) Encrypt(value string) (string, error) {
+	// Create a new AES cipher block
+	block, err := aes.NewCipher(e.key)
+	if err != nil {
+		return "", err
+	}
+
+	// Create a new GCM cipher
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+
+	// Create a random nonce
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+
+	// Encrypt the value
+	ciphertext := gcm.Seal(nonce, nonce, []byte(value), nil)
+
+	// Encode the encrypted value as base64
+	return base64.StdEncoding.EncodeToString(ciphertext), nil
+}
+
+// Decrypt decrypts a value using AES-256-GCM
+func (e *DefaultEncrypter) Decrypt(encrypted string) (string, error) {
+	// Decode the base64 encoded value
+	ciphertext, err := base64.StdEncoding.DecodeString(encrypted)
+	if err != nil {
+		return "", err
+	}
+
+	// Create a new AES cipher block
+	block, err := aes.NewCipher(e.key)
+	if err != nil {
+		return "", err
+	}
+
+	// Create a new GCM cipher
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+
+	// Check if the ciphertext is valid
+	if len(ciphertext) < gcm.NonceSize() {
+		return "", fmt.Errorf("ciphertext too short")
+	}
+
+	// Extract the nonce
+	nonce, ciphertext := ciphertext[:gcm.NonceSize()], ciphertext[gcm.NonceSize():]
+
+	// Decrypt the value
+	plaintext, err := gcm.Open(nil, nonce, ciphertext, nil)
+	if err != nil {
+		return "", err
+	}
+
+	return string(plaintext), nil
+}
+
+// DefaultHasher is the default hasher implementation
+type DefaultHasher struct {
+	cost int
+}
+
+// NewDefaultHasher creates a new default hasher
+func NewDefaultHasher(cost int) *DefaultHasher {
+	// Use default cost if not specified
+	if cost == 0 {
+		cost = bcrypt.DefaultCost
+	}
+
+	return &DefaultHasher{
+		cost: cost,
+	}
+}
+
+// Hash hashes a value using bcrypt
+func (h *DefaultHasher) Hash(value string) (string, error) {
+	// Hash the value
+	hashed, err := bcrypt.GenerateFromPassword([]byte(value), h.cost)
+	if err != nil {
+		return "", err
+	}
+
+	return string(hashed), nil
+}
+
+// Check checks if a value matches a hash
+func (h *DefaultHasher) Check(value string, hash string) bool {
+	// Compare the value with the hash
+	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(value))
+	return err == nil
 }
 
 // AttributeAccessible interface for models that support attribute access

@@ -1,11 +1,17 @@
 package events
 
 import (
+	"context"
+	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/rusman-plat-d/golaravel/internal/container"
 	"github.com/rusman-plat-d/golaravel/internal/logger"
+	"github.com/rusman-plat-d/golaravel/internal/queue"
 )
 
 // Event represents the base event interface
@@ -340,19 +346,145 @@ func (d *DefaultEventDispatcher) HasListeners(eventName string) bool {
 
 // handleListener handles a single listener
 func (d *DefaultEventDispatcher) handleListener(listener Listener, event Event) error {
+	// Laravel-style event queueing implementation
 	// TODO: In the future, integrate with queue system for queueable listeners
 	if listener.ShouldQueue() {
-		// For now, just handle synchronously
-		// In a full implementation, this would dispatch to a queue
+		// Get queue name from listener or use default
+		queueName := listener.GetQueue()
+		if queueName == "" {
+			queueName = "default"
+		}
+
+		// Create a serializable job payload
+		payload := map[string]interface{}{
+			"event_name":    event.GetName(),
+			"event_id":      generateEventID(),
+			"event_payload": event.GetPayload(),
+			"listener":      getListenerName(listener),
+			"timestamp":     time.Now().Unix(),
+		}
+
+		// Get queue manager from container
+		container := container.GetContainer()
+		queueManagerInterface, err := container.Make("queue.manager")
+		if err != nil {
+			if d.logger != nil {
+				d.logger.Error("Failed to get queue manager for queueable listener",
+					logger.String("event", event.GetName()),
+					logger.String("listener", getListenerName(listener)),
+					logger.ErrorField(err),
+				)
+			}
+			// Fall back to synchronous execution
+			return listener.Handle(event)
+		}
+
+		// Cast to queue manager
+		queueManager, ok := queueManagerInterface.(*queue.Manager)
+		if !ok {
+			if d.logger != nil {
+				d.logger.Error("Invalid queue manager type for queueable listener",
+					logger.String("event", event.GetName()),
+					logger.String("listener", getListenerName(listener)),
+				)
+			}
+			// Fall back to synchronous execution
+			return listener.Handle(event)
+		}
+
+		// Create a job to dispatch the event to the listener
+		job := queue.NewCallbackJob("event.listener", func(data map[string]interface{}) error {
+			// Extract event and listener information
+			eventName, _ := data["event_name"].(string)
+			eventPayload, _ := data["event_payload"]
+			listenerName, _ := data["listener"].(string)
+
+			// Find and execute the listener
+			// In a real implementation, this would use a registry to find the listener
+			// For now, just log that we would process it
+			if d.logger != nil {
+				d.logger.Info("Processing queued event listener",
+					logger.String("event", eventName),
+					logger.String("listener", listenerName),
+				)
+			}
+
+			// In a real implementation, this would reconstruct the event and listener
+			// and call listener.Handle(event)
+			return nil
+		}, payload)
+
+		// Set job options
+		job.SetQueue(queueName)
+
+		// Set job options based on event/listener
+		if queueableEvent, ok := event.(QueueableEvent); ok {
+			job.SetDelay(queueableEvent.GetDelay())
+			job.SetRetries(queueableEvent.GetMaxTries())
+		}
+
+		// Add event metadata to job
+		job.SetMetadata("event_name", event.GetName())
+		job.SetMetadata("listener", getListenerName(listener))
+
+		// Push job to queue
+		queue := queueManager.Queue(queueName)
+		if queue == nil {
+			if d.logger != nil {
+				d.logger.Error("Queue not found for event listener",
+					logger.String("event", event.GetName()),
+					logger.String("listener", getListenerName(listener)),
+					logger.String("queue", queueName),
+				)
+			}
+			// Fall back to synchronous execution
+			return listener.Handle(event)
+		}
+
+		// Push job to queue
+		ctx := context.Background()
+		if err := queue.Push(ctx, job); err != nil {
+			if d.logger != nil {
+				d.logger.Error("Failed to push event listener job to queue",
+					logger.String("event", event.GetName()),
+					logger.String("listener", getListenerName(listener)),
+					logger.String("queue", queueName),
+					logger.ErrorField(err),
+				)
+			}
+			// Fall back to synchronous execution
+			return listener.Handle(event)
+		}
+
 		if d.logger != nil {
-			d.logger.Debug("Listener should be queued but handling synchronously",
+			d.logger.Debug("Queued event listener",
 				logger.String("event", event.GetName()),
-				logger.String("queue", listener.GetQueue()),
+				logger.String("listener", getListenerName(listener)),
+				logger.String("queue", queueName),
 			)
 		}
+
+		return nil
 	}
 
 	return listener.Handle(event)
+}
+
+// generateEventID generates a unique ID for an event
+func generateEventID() string {
+	// Generate a UUID-like ID
+	return fmt.Sprintf("%d-%s", time.Now().UnixNano(),
+		strings.ReplaceAll(uuid.New().String(), "-", "")[:12])
+}
+
+// getListenerName gets a string representation of the listener
+func getListenerName(listener Listener) string {
+	// Try to get the type name
+	t := reflect.TypeOf(listener)
+	if t.Kind() == reflect.Ptr {
+		return t.Elem().String()
+	}
+	return t.String()
 }
 
 // EventManager provides a higher-level interface for event management

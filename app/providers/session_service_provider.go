@@ -122,11 +122,37 @@ func (p *SessionServiceProvider) Register() error {
 			store = session.NewMemoryStore()
 		}
 
+		// Get encryption key from config
+		encryptionEnabled := cfg.Session.Encrypt
+		var encrypter session.Encrypter
+
+		// Implement Laravel-style session encryption
+		if encryptionEnabled {
+			// Get encryption key from app config
+			appKey := cfg.App.Key
+			if appKey == "" {
+				log.Warn("Session encryption enabled but app key is empty, encryption will be disabled")
+			} else {
+				// Create encrypter with app key
+				encrypterInstance, err := p.container.Make("encrypter")
+				if err != nil {
+					log.Error("Failed to get encrypter, encryption will be disabled", logger.Any("error", err))
+				} else {
+					if enc, ok := encrypterInstance.(session.Encrypter); ok {
+						encrypter = enc
+						log.Info("Session encryption enabled")
+					} else {
+						log.Error("Invalid encrypter type, encryption will be disabled")
+					}
+				}
+			}
+		}
+
 		// Create session configuration
 		sessionConfig := session.Config{
 			Driver:     driver,
 			Lifetime:   lifetime,
-			Encrypt:    false, // TODO: Add encryption support
+			Encrypt:    encryptionEnabled && encrypter != nil, // Enable encryption if configured and encrypter is available
 			CookieName: cookieName,
 			CookiePath: cookiePath,
 			Domain:     cfg.Session.Domain,
@@ -145,7 +171,36 @@ func (p *SessionServiceProvider) Register() error {
 		// Create session manager
 		manager := session.NewManager(store, sessionConfig, log)
 
+		// Set encrypter if available
+		if encrypter != nil {
+			manager.SetEncrypter(encrypter)
+		}
+
 		return manager, nil
+	})
+
+	// Register session encrypter as singleton
+	p.container.Singleton("session.encrypter", func() (interface{}, error) {
+		// Get configuration
+		configInstance, err := p.container.Make("config")
+		if err != nil {
+			return nil, fmt.Errorf("failed to get config: %w", err)
+		}
+
+		cfg, ok := configInstance.(*config.Config)
+		if !ok {
+			return nil, fmt.Errorf("invalid config type")
+		}
+
+		// Get app key from config
+		appKey := cfg.App.Key
+		if appKey == "" {
+			return nil, fmt.Errorf("app key is required for session encryption")
+		}
+
+		// Create encrypter with app key
+		encrypter := session.NewAESEncrypter(appKey)
+		return encrypter, nil
 	})
 
 	return nil

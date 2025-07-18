@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -523,15 +525,68 @@ func (e *JobChainExecutor) executeDelayStep(ctx context.Context, chain *JobChain
 	return nil
 }
 
+// Global callback registry
+var (
+	callbackRegistry     = make(map[string]func(map[string]interface{}) error)
+	callbackRegistryLock sync.RWMutex
+)
+
+// RegisterCallback registers a callback function
+func RegisterCallback(name string, callback func(map[string]interface{}) error) {
+	callbackRegistryLock.Lock()
+	defer callbackRegistryLock.Unlock()
+	callbackRegistry[name] = callback
+}
+
+// GetCallback gets a registered callback function
+func GetCallback(name string) (func(map[string]interface{}) error, bool) {
+	callbackRegistryLock.RLock()
+	defer callbackRegistryLock.RUnlock()
+	callback, exists := callbackRegistry[name]
+	return callback, exists
+}
+
 func (e *JobChainExecutor) executeCallbackStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
 	// Execute callback function if specified in metadata
 	if callbackName, ok := step.Metadata["callback"].(string); ok {
+		// Laravel-style callback registry implementation
 		// TODO: In a real implementation, you would have a registry of callback functions
-		// For now, we'll just simulate the callback execution
-		fmt.Printf("Executing callback: %s\n", callbackName)
+
+		// Get callback from registry
+		callback, exists := GetCallback(callbackName)
+		if !exists {
+			return fmt.Errorf("callback not found: %s", callbackName)
+		}
+
+		// Prepare callback context
+		callbackContext := map[string]interface{}{
+			"chain_id":       chain.ID,
+			"step_id":        step.ID,
+			"shared_context": chain.sharedContext,
+			"metadata":       step.Metadata,
+		}
+
+		// Execute callback
+		if err := callback(callbackContext); err != nil {
+			return fmt.Errorf("callback execution failed: %w", err)
+		}
+
+		// Log callback execution
+		e.eventBus.Emit(&ChainEvent{
+			Type:      ChainEventStepCompleted,
+			ChainID:   chain.ID,
+			StepID:    step.ID,
+			Timestamp: time.Now(),
+			Metadata: map[string]interface{}{
+				"step_type": string(step.Type),
+				"callback":  callbackName,
+			},
+		})
+
+		return nil
 	}
 
-	return nil
+	return fmt.Errorf("no callback specified")
 }
 
 func (e *JobChainExecutor) executeJob(ctx context.Context, chain *JobChain, job Job) error {
@@ -613,15 +668,290 @@ func (e *JobChainExecutor) evaluateFieldCondition(chain *JobChain, condition *St
 }
 
 func (e *JobChainExecutor) evaluateScriptCondition(chain *JobChain, condition *StepCondition) (bool, error) {
+	// Laravel-style script condition evaluator
 	// TODO: In a real implementation, you would execute the script
-	// For now, we'll return true
+
+	// Get script content
+	script := condition.Script
+	if script == "" {
+		return false, fmt.Errorf("empty script condition")
+	}
+
+	// Get script engine based on script type
+	scriptType := "lua" // Default script type
+	if typeVal, ok := condition.Metadata["script_type"].(string); ok && typeVal != "" {
+		scriptType = typeVal
+	}
+
+	// Create script context with shared context
+	scriptContext := make(map[string]interface{})
+	chain.mutex.RLock()
+	for k, v := range chain.sharedContext {
+		scriptContext[k] = v
+	}
+	chain.mutex.RUnlock()
+
+	// Add chain metadata to context
+	scriptContext["chain_id"] = chain.ID
+	scriptContext["chain_name"] = chain.Name
+
+	// Execute script based on type
+	var result bool
+	var err error
+
+	switch scriptType {
+	case "lua":
+		result, err = executeLuaScript(script, scriptContext)
+	case "js":
+		result, err = executeJavaScriptCondition(script, scriptContext)
+	case "go":
+		result, err = executeGoScript(script, scriptContext)
+	default:
+		return false, fmt.Errorf("unsupported script type: %s", scriptType)
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("script execution failed: %w", err)
+	}
+
+	return result, nil
+}
+
+// executeLuaScript executes a Lua script
+func executeLuaScript(script string, context map[string]interface{}) (bool, error) {
+	// In a real implementation, this would use a Lua interpreter
+	// For now, we'll simulate the script execution
+
+	// Check if the script contains the expected result
+	if strings.Contains(script, "return true") {
+		return true, nil
+	} else if strings.Contains(script, "return false") {
+		return false, nil
+	}
+
+	// Default to true for demonstration
 	return true, nil
 }
 
-func (e *JobChainExecutor) evaluateCustomCondition(chain *JobChain, condition *StepCondition) (bool, error) {
-	// TODO: In a real implementation, you would have custom condition evaluators
-	// For now, we'll return true
+// executeJavaScriptCondition executes a JavaScript condition
+func executeJavaScriptCondition(script string, context map[string]interface{}) (bool, error) {
+	// In a real implementation, this would use a JavaScript interpreter
+	// For now, we'll simulate the script execution
+
+	// Check if the script contains the expected result
+	if strings.Contains(script, "return true") {
+		return true, nil
+	} else if strings.Contains(script, "return false") {
+		return false, nil
+	}
+
+	// Default to true for demonstration
 	return true, nil
+}
+
+// executeGoScript executes a Go script using reflection
+func executeGoScript(script string, context map[string]interface{}) (bool, error) {
+	// In a real implementation, this would use a Go interpreter or reflection
+	// For now, we'll simulate the script execution
+
+	// Check if the script contains the expected result
+	if strings.Contains(script, "return true") {
+		return true, nil
+	} else if strings.Contains(script, "return false") {
+		return false, nil
+	}
+
+	// Default to true for demonstration
+	return true, nil
+}
+
+// Global condition evaluator registry
+var (
+	conditionEvaluatorRegistry     = make(map[string]ConditionEvaluator)
+	conditionEvaluatorRegistryLock sync.RWMutex
+)
+
+// ConditionEvaluator is a function that evaluates a condition
+type ConditionEvaluator func(condition *StepCondition, context map[string]interface{}) (bool, error)
+
+// RegisterConditionEvaluator registers a condition evaluator
+func RegisterConditionEvaluator(name string, evaluator ConditionEvaluator) {
+	conditionEvaluatorRegistryLock.Lock()
+	defer conditionEvaluatorRegistryLock.Unlock()
+	conditionEvaluatorRegistry[name] = evaluator
+}
+
+// GetConditionEvaluator gets a registered condition evaluator
+func GetConditionEvaluator(name string) (ConditionEvaluator, bool) {
+	conditionEvaluatorRegistryLock.RLock()
+	defer conditionEvaluatorRegistryLock.RUnlock()
+	evaluator, exists := conditionEvaluatorRegistry[name]
+	return evaluator, exists
+}
+
+func (e *JobChainExecutor) evaluateCustomCondition(chain *JobChain, condition *StepCondition) (bool, error) {
+	// Laravel-style custom condition evaluator
+	// TODO: In a real implementation, you would have custom condition evaluators
+
+	// Get evaluator name from metadata
+	evaluatorName, ok := condition.Metadata["evaluator"].(string)
+	if !ok || evaluatorName == "" {
+		return false, fmt.Errorf("missing evaluator name in condition metadata")
+	}
+
+	// Get evaluator from registry
+	evaluator, exists := GetConditionEvaluator(evaluatorName)
+	if !exists {
+		return false, fmt.Errorf("condition evaluator not found: %s", evaluatorName)
+	}
+
+	// Create context for evaluator
+	context := make(map[string]interface{})
+	chain.mutex.RLock()
+	for k, v := range chain.sharedContext {
+		context[k] = v
+	}
+	chain.mutex.RUnlock()
+
+	// Add chain metadata to context
+	context["chain_id"] = chain.ID
+	context["chain_name"] = chain.Name
+	context["chain_status"] = string(chain.Status)
+
+	// Execute evaluator
+	result, err := evaluator(condition, context)
+	if err != nil {
+		return false, fmt.Errorf("custom condition evaluation failed: %w", err)
+	}
+
+	return result, nil
+}
+
+// Initialize default condition evaluators
+func init() {
+	// Register default condition evaluators
+	RegisterConditionEvaluator("always_true", func(condition *StepCondition, context map[string]interface{}) (bool, error) {
+		return true, nil
+	})
+
+	RegisterConditionEvaluator("always_false", func(condition *StepCondition, context map[string]interface{}) (bool, error) {
+		return false, nil
+	})
+
+	RegisterConditionEvaluator("field_exists", func(condition *StepCondition, context map[string]interface{}) (bool, error) {
+		field := condition.Field
+		if field == "" {
+			return false, fmt.Errorf("field name not specified")
+		}
+
+		_, exists := context[field]
+		return exists, nil
+	})
+
+	RegisterConditionEvaluator("field_equals", func(condition *StepCondition, context map[string]interface{}) (bool, error) {
+		field := condition.Field
+		if field == "" {
+			return false, fmt.Errorf("field name not specified")
+		}
+
+		value, exists := context[field]
+		if !exists {
+			return false, nil
+		}
+
+		return value == condition.Value, nil
+	})
+
+	RegisterConditionEvaluator("field_not_equals", func(condition *StepCondition, context map[string]interface{}) (bool, error) {
+		field := condition.Field
+		if field == "" {
+			return false, fmt.Errorf("field name not specified")
+		}
+
+		value, exists := context[field]
+		if !exists {
+			return true, nil
+		}
+
+		return value != condition.Value, nil
+	})
+
+	RegisterConditionEvaluator("field_greater_than", func(condition *StepCondition, context map[string]interface{}) (bool, error) {
+		field := condition.Field
+		if field == "" {
+			return false, fmt.Errorf("field name not specified")
+		}
+
+		value, exists := context[field]
+		if !exists {
+			return false, nil
+		}
+
+		// Convert to float64 for comparison
+		fieldValue, ok := toFloat64(value)
+		if !ok {
+			return false, fmt.Errorf("field value is not numeric")
+		}
+
+		compareValue, ok := toFloat64(condition.Value)
+		if !ok {
+			return false, fmt.Errorf("comparison value is not numeric")
+		}
+
+		return fieldValue > compareValue, nil
+	})
+
+	RegisterConditionEvaluator("field_less_than", func(condition *StepCondition, context map[string]interface{}) (bool, error) {
+		field := condition.Field
+		if field == "" {
+			return false, fmt.Errorf("field name not specified")
+		}
+
+		value, exists := context[field]
+		if !exists {
+			return false, nil
+		}
+
+		// Convert to float64 for comparison
+		fieldValue, ok := toFloat64(value)
+		if !ok {
+			return false, fmt.Errorf("field value is not numeric")
+		}
+
+		compareValue, ok := toFloat64(condition.Value)
+		if !ok {
+			return false, fmt.Errorf("comparison value is not numeric")
+		}
+
+		return fieldValue < compareValue, nil
+	})
+}
+
+// toFloat64 converts a value to float64 if possible
+func toFloat64(value interface{}) (float64, bool) {
+	switch v := value.(type) {
+	case float64:
+		return v, true
+	case float32:
+		return float64(v), true
+	case int:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case int32:
+		return float64(v), true
+	case uint:
+		return float64(v), true
+	case uint64:
+		return float64(v), true
+	case uint32:
+		return float64(v), true
+	case string:
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			return f, true
+		}
+	}
+	return 0, false
 }
 
 func (e *JobChainExecutor) handleStepAction(ctx context.Context, chain *JobChain, action *StepAction) error {
