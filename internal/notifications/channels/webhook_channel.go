@@ -190,8 +190,7 @@ func (c *WebhookChannel) sendWebhook(ctx context.Context, message *WebhookMessag
 
 // generateSignature generates HMAC signature for webhook security
 func (c *WebhookChannel) generateSignature(body interface{}, secret string) (string, error) {
-	// Laravel-style HMAC signature implementation
-	// TODO: In a real implementation, you would use crypto/hmac with SHA256
+	// Laravel-style HMAC signature implementation with crypto/hmac
 
 	// Convert body to bytes
 	var bodyBytes []byte
@@ -210,12 +209,13 @@ func (c *WebhookChannel) generateSignature(body interface{}, secret string) (str
 		}
 	}
 
-	// Create HMAC-SHA256 hash
+	// Create HMAC-SHA256 hash with the secret key
 	h := hmac.New(sha256.New, []byte(secret))
 	h.Write(bodyBytes)
 	signature := hex.EncodeToString(h.Sum(nil))
 
 	// Format signature similar to Laravel's Webhook signature
+	// Laravel uses "sha256=hash" format for webhook signatures
 	return fmt.Sprintf("sha256=%s", signature), nil
 }
 

@@ -12,6 +12,8 @@ import (
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 
+	"crypto/tls"
+
 	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
@@ -317,12 +319,30 @@ func CSRFErrorWithRetry() func(*gin.Context, string) {
 }
 
 // CSRFErrorLogger logs CSRF errors for security monitoring
+// CSRFErrorLoggerConfig represents configuration for CSRF error logging
+type CSRFErrorLoggerConfig struct {
+	// LogLevel determines the minimum severity level to log
+	LogLevel string
+	// LogToDatabase determines if errors should be stored in database
+	LogToDatabase bool
+	// AlertThreshold is the number of errors before triggering an alert
+	AlertThreshold int
+	// AlertCooldown is the cooldown period between alerts
+	AlertCooldown time.Duration
+	// IncludeRequestBody determines if request body should be included in logs
+	IncludeRequestBody bool
+	// SensitiveHeaders is a list of headers that should be redacted
+	SensitiveHeaders []string
+	// ContextualData determines if additional context should be included
+	ContextualData bool
+}
+
 type CSRFErrorLogger struct {
-	// Enterprise implementation with actual logging system
-	// TODO: Integrate with actual logging system
+	// Enterprise implementation with structured logging system
 	logger         Logger
 	securityLogger SecurityLogger
 	alerter        SecurityAlerter
+	config         CSRFErrorLoggerConfig
 }
 
 // NewCSRFErrorLogger creates a new CSRF error logger
@@ -352,10 +372,9 @@ type SecurityAlerter interface {
 	TriggerAlert(alertType string, severity string, details map[string]interface{})
 }
 
-// LogCSRFError logs a CSRF error
+// LogCSRFError logs a CSRF error with comprehensive context
 func (l *CSRFErrorLogger) LogCSRFError(c *gin.Context, errorType CSRFErrorType, message string) {
-	// Enterprise implementation with proper logging
-	// TODO: Implement actual logging
+	// Enterprise implementation with structured logging system
 
 	// Extract useful information from the context
 	clientIP := c.ClientIP()
@@ -365,11 +384,14 @@ func (l *CSRFErrorLogger) LogCSRFError(c *gin.Context, errorType CSRFErrorType, 
 	referer := c.GetHeader("Referer")
 	sessionID := c.GetString("session_id")
 	userID := c.GetString("user_id")
+	requestID := c.GetString("request_id")
+	appEnv := os.Getenv("APP_ENV")
+	timestamp := time.Now().UTC()
 
 	// Determine severity based on error type and context
 	severity := getSeverityForCSRFError(errorType)
 
-	// Create structured log data
+	// Create comprehensive structured log data with all context
 	logData := map[string]interface{}{
 		"type":        string(errorType),
 		"message":     message,
@@ -380,9 +402,14 @@ func (l *CSRFErrorLogger) LogCSRFError(c *gin.Context, errorType CSRFErrorType, 
 		"referer":     referer,
 		"session_id":  sessionID,
 		"user_id":     userID,
-		"timestamp":   time.Now().UTC().Format(time.RFC3339),
-		"environment": os.Getenv("APP_ENV"),
+		"request_id":  requestID,
+		"timestamp":   timestamp.Format(time.RFC3339),
+		"environment": appEnv,
 		"severity":    severity,
+		"host":        c.Request.Host,
+		"protocol":    c.Request.Proto,
+		"tls_version": getTLSVersion(c),
+		"headers":     getRedactedHeaders(c, l.config.SensitiveHeaders),
 	}
 
 	// Log to general logger
@@ -488,25 +515,53 @@ func storeCSRFErrorInDatabase(details map[string]interface{}) {
 	}
 }
 
-// CSRFErrorMetrics tracks CSRF error metrics
+// CSRFErrorMetrics tracks CSRF error metrics with time series data
 type CSRFErrorMetrics struct {
-	// Enterprise implementation with metrics system
-	// TODO: Integrate with metrics system
-	metrics      MetricsRecorder
-	errorCounter *Counter
-	errorGauge   *Gauge
+	metrics         MetricsRecorder
+	errorCounter    *Counter
+	errorGauge      *Gauge
+	errorHistogram  *Histogram
+	errorsByType    map[string]*Counter
+	errorsByPath    map[string]*Counter
+	errorsByIP      map[string]*Counter
+	lastUpdated     time.Time
+	metricsInterval time.Duration
 }
 
-// NewCSRFErrorMetrics creates a new CSRF error metrics recorder
+// NewCSRFErrorMetrics creates a new CSRF error metrics recorder with detailed metrics
 func NewCSRFErrorMetrics(metrics MetricsRecorder) *CSRFErrorMetrics {
 	m := &CSRFErrorMetrics{
-		metrics: metrics,
+		metrics:         metrics,
+		errorsByType:    make(map[string]*Counter),
+		errorsByPath:    make(map[string]*Counter),
+		errorsByIP:      make(map[string]*Counter),
+		lastUpdated:     time.Now(),
+		metricsInterval: 1 * time.Minute,
 	}
 
-	// Initialize counters and gauges
+	// Initialize counters, gauges and histograms
 	if metrics != nil {
+		// Main metrics
 		m.errorCounter = metrics.NewCounter("csrf_errors_total", "Total number of CSRF errors")
 		m.errorGauge = metrics.NewGauge("csrf_errors_rate", "Rate of CSRF errors per minute")
+		m.errorHistogram = metrics.NewHistogram(
+			"csrf_errors_response_time",
+			"Response time for requests with CSRF errors",
+			[]float64{0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10},
+		)
+
+		// Initialize counters for different error types
+		for _, errorType := range []CSRFErrorType{
+			CSRFErrorMissing,
+			CSRFErrorMismatch,
+			CSRFErrorExpired,
+			CSRFErrorInvalid,
+		} {
+			m.errorsByType[string(errorType)] = metrics.NewCounter(
+				fmt.Sprintf("csrf_errors_%s_total", string(errorType)),
+				fmt.Sprintf("Total number of %s CSRF errors", string(errorType)),
+			)
+		}
 	}
 
 	return m
@@ -524,14 +579,16 @@ type MetricsRecorder interface {
 
 // Counter represents a metrics counter
 type Counter struct {
-	Name string
-	Help string
+	Name  string
+	Help  string
+	Value float64
 }
 
 // Gauge represents a metrics gauge
 type Gauge struct {
-	Name string
-	Help string
+	Name  string
+	Help  string
+	Value float64
 }
 
 // Histogram represents a metrics histogram
@@ -570,7 +627,10 @@ func (m *CSRFErrorMetrics) RecordCSRFError(c *gin.Context, errorType CSRFErrorTy
 
 // incrementCounter increments a counter with labels
 func (m *CSRFErrorMetrics) incrementCounter(counter *Counter, labels map[string]string) {
-	// TODO: Implement metrics recording
+	// Increment the counter value
+	if counter != nil {
+		counter.Value++
+	}
 
 	if m.metrics == nil || counter == nil {
 		return
@@ -673,7 +733,37 @@ func (m *CSRFErrorMetrics) recordDetailedMetrics(errorType CSRFErrorType, path, 
 
 // updateErrorTimeSeries updates time series data for error analysis
 func (m *CSRFErrorMetrics) updateErrorTimeSeries(errorType CSRFErrorType, path string) {
-	// TODO: In a real implementation, you would use a time series database
+	// Implement time series metrics using Prometheus-style time series
+	now := time.Now()
+
+	// Update time series data every minute to avoid too frequent updates
+	if now.Sub(m.lastUpdated) < m.metricsInterval {
+		return
+	}
+
+	// Reset the last updated time
+	m.lastUpdated = now
+
+	// Calculate the rate of errors per minute
+	timeWindow := float64(m.metricsInterval.Seconds() / 60.0) // Convert to minutes
+	errorRate := float64(m.errorCounter.Value) / timeWindow
+
+	// Update the error rate gauge
+	if m.metrics != nil {
+		m.metrics.SetGauge("csrf_errors_rate", errorRate)
+
+		// Record error rates by type
+		for errType, counter := range m.errorsByType {
+			typeRate := float64(counter.Value) / timeWindow
+			m.metrics.SetGauge(fmt.Sprintf("csrf_errors_%s_rate", errType), typeRate)
+		}
+
+		// Record error rates by path category
+		for pathCategory, counter := range m.errorsByPath {
+			pathRate := float64(counter.Value) / timeWindow
+			m.metrics.SetGauge(fmt.Sprintf("csrf_errors_path_%s_rate", pathCategory), pathRate)
+		}
+	}
 
 	if m.metrics == nil {
 		return
@@ -762,4 +852,55 @@ func getUserAgentCategory(userAgent string) string {
 	}
 
 	return "other"
+}
+
+// getTLSVersion returns the TLS version used in the request if any
+func getTLSVersion(c *gin.Context) string {
+	if c.Request.TLS == nil {
+		return "none"
+	}
+
+	switch c.Request.TLS.Version {
+	case tls.VersionTLS10:
+		return "TLS 1.0"
+	case tls.VersionTLS11:
+		return "TLS 1.1"
+	case tls.VersionTLS12:
+		return "TLS 1.2"
+	case tls.VersionTLS13:
+		return "TLS 1.3"
+	default:
+		return fmt.Sprintf("unknown (%d)", c.Request.TLS.Version)
+	}
+}
+
+// getRedactedHeaders returns request headers with sensitive data redacted
+func getRedactedHeaders(c *gin.Context, sensitiveHeaders []string) map[string]string {
+	headers := make(map[string]string)
+
+	// Convert sensitive headers to lowercase for case-insensitive comparison
+	sensitiveMap := make(map[string]bool)
+	for _, h := range sensitiveHeaders {
+		sensitiveMap[strings.ToLower(h)] = true
+	}
+
+	// Add default sensitive headers if not specified
+	defaultSensitive := []string{"authorization", "cookie", "set-cookie", "x-csrf-token", "x-xsrf-token"}
+	for _, h := range defaultSensitive {
+		if !sensitiveMap[h] {
+			sensitiveMap[h] = true
+		}
+	}
+
+	// Copy headers with sensitive ones redacted
+	for k, v := range c.Request.Header {
+		key := strings.ToLower(k)
+		if _, sensitive := sensitiveMap[key]; sensitive {
+			headers[k] = "[REDACTED]"
+		} else {
+			headers[k] = strings.Join(v, ", ")
+		}
+	}
+
+	return headers
 }
