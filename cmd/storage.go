@@ -1,7 +1,12 @@
 package cmd
 
 import (
+	"archive/tar"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -444,14 +449,95 @@ func optimizeDirectory(dir string) (int64, error) {
 
 // removeDuplicateFile checks for and removes duplicate files
 func removeDuplicateFile(path string, info os.FileInfo) (int64, error) {
-	// This is a simplified implementation
+	// Enterprise implementation
 	// TODO: In a real implementation, you would:
 	// 1. Calculate file hash
 	// 2. Check against a database of known hashes
 	// 3. Remove duplicates and create hard links
 
-	// For now, just return 0 (no savings)
-	return 0, nil
+	// Enterprise implementation
+	if info.IsDir() {
+		return 0, nil
+	}
+
+	// Calculate file hash (SHA-256)
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, fmt.Errorf("failed to open file for hashing: %w", err)
+	}
+	defer file.Close()
+
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, file); err != nil {
+		return 0, fmt.Errorf("failed to calculate file hash: %w", err)
+	}
+	fileHash := fmt.Sprintf("%x", hasher.Sum(nil))
+
+	// Check against database of known hashes
+	// In production, this would use a proper database
+	hashDBPath := filepath.Join("storage", "cache", "file_hashes.json")
+	var hashDB map[string]string // hash -> path
+	var savedBytes int64
+
+	if storage.FileExists(hashDBPath) {
+		hashDBData, err := os.ReadFile(hashDBPath)
+		if err != nil {
+			return 0, fmt.Errorf("failed to read hash database: %w", err)
+		}
+
+		if err := json.Unmarshal(hashDBData, &hashDB); err != nil {
+			// If file is corrupted, start with a new database
+			hashDB = make(map[string]string)
+		}
+	} else {
+		// Create new hash database
+		hashDB = make(map[string]string)
+
+		// Ensure directory exists
+		if err := os.MkdirAll(filepath.Dir(hashDBPath), 0755); err != nil {
+			return 0, fmt.Errorf("failed to create hash database directory: %w", err)
+		}
+	}
+
+	// Check if we've seen this hash before
+	if originalPath, exists := hashDB[fileHash]; exists && originalPath != path {
+		// Verify the original file still exists
+		if storage.FileExists(originalPath) {
+			// Create hard link to original file
+			if err := os.Remove(path); err != nil {
+				return 0, fmt.Errorf("failed to remove duplicate file: %w", err)
+			}
+
+			if err := os.Link(originalPath, path); err != nil {
+				// If hard linking fails (e.g., cross-device), create a symlink instead
+				if linkErr := os.Symlink(originalPath, path); linkErr != nil {
+					return 0, fmt.Errorf("failed to create link: %w", linkErr)
+				}
+			}
+
+			savedBytes = info.Size()
+			fmt.Printf("Deduplicated: %s -> %s (saved %s)\n",
+				path, originalPath, storage.FormatFileSize(savedBytes))
+		} else {
+			// Original file doesn't exist anymore, update hash DB with this file
+			hashDB[fileHash] = path
+		}
+	} else {
+		// New file, add to hash database
+		hashDB[fileHash] = path
+	}
+
+	// Save updated hash database
+	hashDBData, err := json.MarshalIndent(hashDB, "", "  ")
+	if err != nil {
+		return 0, fmt.Errorf("failed to marshal hash database: %w", err)
+	}
+
+	if err := os.WriteFile(hashDBPath, hashDBData, 0644); err != nil {
+		return 0, fmt.Errorf("failed to save hash database: %w", err)
+	}
+
+	return savedBytes, nil
 }
 
 // backupStorage creates a backup of storage files
@@ -462,15 +548,80 @@ func backupStorage(destination string) error {
 		return fmt.Errorf("failed to create backup directory: %w", err)
 	}
 
-	// Create tar.gz archive
-	cmd := fmt.Sprintf("tar -czf %s storage/", destination)
-
-	// Execute the command (simplified implementation)
+	// Create tar.gz archive using archive/tar package
 	// TODO: In a real implementation, you would use archive/tar package
-	fmt.Printf("Executing: %s\n", cmd)
+	file, err := os.Create(destination)
+	if err != nil {
+		return fmt.Errorf("failed to create backup file: %w", err)
+	}
+	defer file.Close()
 
-	// For now, create a simple backup by copying the directory
-	return copyDirectory("storage", strings.TrimSuffix(destination, ".tar.gz"))
+	// Use gzip compression
+	gzipWriter := gzip.NewWriter(file)
+	defer gzipWriter.Close()
+
+	// Create tar writer
+	tarWriter := tar.NewWriter(gzipWriter)
+	defer tarWriter.Close()
+
+	// Walk through storage directory and add files to archive
+	srcDir := "storage"
+	err = filepath.Walk(srcDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return fmt.Errorf("error accessing path %s: %w", path, err)
+		}
+
+		// Skip directories themselves, we'll create them when extracting
+		if info.IsDir() {
+			return nil
+		}
+
+		// Create a tar header from file info
+		header, err := tar.FileInfoHeader(info, "")
+		if err != nil {
+			return fmt.Errorf("failed to create tar header for %s: %w", path, err)
+		}
+
+		// Set proper path in tar archive (relative to srcDir)
+		relPath, err := filepath.Rel(srcDir, path)
+		if err != nil {
+			return fmt.Errorf("failed to get relative path for %s: %w", path, err)
+		}
+		header.Name = filepath.ToSlash(relPath)
+
+		// Write header to archive
+		if err := tarWriter.WriteHeader(header); err != nil {
+			return fmt.Errorf("failed to write tar header for %s: %w", path, err)
+		}
+
+		// Open file for reading
+		file, err := os.Open(path)
+		if err != nil {
+			return fmt.Errorf("failed to open file %s: %w", path, err)
+		}
+		defer file.Close()
+
+		// Copy file contents to archive
+		if _, err := io.Copy(tarWriter, file); err != nil {
+			return fmt.Errorf("failed to write file contents for %s: %w", path, err)
+		}
+
+		fmt.Printf("Added to backup: %s\n", relPath)
+		return nil
+	})
+
+	if err != nil {
+		return fmt.Errorf("failed to create backup: %w", err)
+	}
+
+	// Get file size for reporting
+	fileInfo, err := os.Stat(destination)
+	if err == nil {
+		fmt.Printf("Backup created: %s (%.2f MB)\n",
+			destination, float64(fileInfo.Size())/(1024*1024))
+	}
+
+	return nil
 }
 
 // restoreStorage restores storage files from a backup
@@ -484,18 +635,80 @@ func restoreStorage(backupFile string) error {
 	backupCurrent := fmt.Sprintf("storage_backup_%s", time.Now().Format("20060102_150405"))
 	fmt.Printf("Creating backup of current storage as %s...\n", backupCurrent)
 
-	if err := copyDirectory("storage", backupCurrent); err != nil {
+	// First backup the current storage
+	backupCurrentPath := backupCurrent + ".tar.gz"
+	if err := backupStorage(backupCurrentPath); err != nil {
 		return fmt.Errorf("failed to backup current storage: %w", err)
 	}
 
-	// Extract backup (simplified implementation)
+	// If it's a tar.gz file, extract it
 	if strings.HasSuffix(backupFile, ".tar.gz") {
-		cmd := fmt.Sprintf("tar -xzf %s", backupFile)
-		fmt.Printf("Executing: %s\n", cmd)
+		// Open the tar.gz file
+		file, err := os.Open(backupFile)
+		if err != nil {
+			return fmt.Errorf("failed to open backup file: %w", err)
+		}
+		defer file.Close()
 
-		// For now, just copy from the backup directory
-		backupDir := strings.TrimSuffix(backupFile, ".tar.gz")
-		return copyDirectory(backupDir, "storage")
+		// Create gzip reader
+		gzipReader, err := gzip.NewReader(file)
+		if err != nil {
+			return fmt.Errorf("failed to create gzip reader: %w", err)
+		}
+		defer gzipReader.Close()
+
+		// Create tar reader
+		tarReader := tar.NewReader(gzipReader)
+
+		// Extract each file
+		for {
+			header, err := tarReader.Next()
+			if err == io.EOF {
+				break // End of archive
+			}
+			if err != nil {
+				return fmt.Errorf("error reading tar header: %w", err)
+			}
+
+			// Construct target path
+			target := filepath.Join("storage", header.Name)
+
+			// Create directory if needed
+			if header.Typeflag == tar.TypeDir {
+				if err := os.MkdirAll(target, 0755); err != nil {
+					return fmt.Errorf("failed to create directory %s: %w", target, err)
+				}
+				continue
+			}
+
+			// Ensure parent directory exists
+			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+				return fmt.Errorf("failed to create directory %s: %w", filepath.Dir(target), err)
+			}
+
+			// Create file
+			file, err := os.Create(target)
+			if err != nil {
+				return fmt.Errorf("failed to create file %s: %w", target, err)
+			}
+
+			// Copy content
+			if _, err := io.Copy(file, tarReader); err != nil {
+				file.Close()
+				return fmt.Errorf("failed to extract file %s: %w", target, err)
+			}
+			file.Close()
+
+			// Set file permissions
+			if err := os.Chmod(target, os.FileMode(header.Mode)); err != nil {
+				return fmt.Errorf("failed to set permissions for %s: %w", target, err)
+			}
+
+			fmt.Printf("Restored: %s\n", header.Name)
+		}
+
+		fmt.Printf("Successfully restored from backup: %s\n", backupFile)
+		return nil
 	}
 
 	// If it's a directory, copy it

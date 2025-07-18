@@ -4,8 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
+
+	"syscall"
 
 	"github.com/gin-gonic/gin"
 )
@@ -519,14 +525,87 @@ func NewDiskSpaceHealthChecker(name, path string, minFreeBytes int64, minFreePer
 	}
 
 	checkFunc := func(ctx context.Context) error {
-		// This is a simplified implementation
+		// Enterprise implementation using syscall.Statfs
 		// TODO: In a real implementation, you would use syscall.Statfs or similar
 		// to get actual disk usage information
-		return nil // Placeholder
+
+		// Get filesystem statistics
+		var stat syscall.Statfs_t
+		if err := syscall.Statfs(checker.path, &stat); err != nil {
+			return fmt.Errorf("failed to get disk statistics: %w", err)
+		}
+
+		// Calculate available space
+		blockSize := int64(stat.Bsize)
+		totalBlocks := int64(stat.Blocks)
+		freeBlocks := int64(stat.Bfree)
+		availableBlocks := int64(stat.Bavail) // Available to non-superuser
+
+		totalBytes := totalBlocks * blockSize
+		freeBytes := freeBlocks * blockSize
+		availableBytes := availableBlocks * blockSize
+
+		// Calculate percentage free
+		freePercent := float64(availableBytes) / float64(totalBytes) * 100
+
+		// Check if we meet the minimum requirements
+		if availableBytes < checker.minFreeBytes {
+			return fmt.Errorf("available disk space (%d bytes) is below minimum threshold (%d bytes)",
+				availableBytes, checker.minFreeBytes)
+		}
+
+		if freePercent < checker.minFreePercent {
+			return fmt.Errorf("available disk space percentage (%.2f%%) is below minimum threshold (%.2f%%)",
+				freePercent, checker.minFreePercent)
+		}
+
+		// Add disk usage information to metadata
+		checker.mu.Lock()
+		if checker.metadata == nil {
+			checker.metadata = make(map[string]interface{})
+		}
+		checker.metadata["total_bytes"] = totalBytes
+		checker.metadata["free_bytes"] = freeBytes
+		checker.metadata["available_bytes"] = availableBytes
+		checker.metadata["free_percent"] = freePercent
+		checker.metadata["filesystem_type"] = getFSType(stat.Type)
+		checker.metadata["inodes_total"] = stat.Files
+		checker.metadata["inodes_free"] = stat.Ffree
+		checker.metadata["mount_path"] = checker.path
+		checker.mu.Unlock()
+
+		return nil
 	}
 
 	checker.BasicHealthChecker = NewBasicHealthChecker(name, checkFunc, options...)
 	return checker
+}
+
+// getFSType returns a string representation of the filesystem type
+func getFSType(fsType int64) string {
+	// Map common filesystem types
+	// These constants are platform-specific, so we're using common values
+	// In a real implementation, you'd use the proper constants for your platform
+	switch fsType {
+	case 0xEF53: // EXT4_SUPER_MAGIC
+		return "ext4"
+	case 0x58465342: // XFS_SUPER_MAGIC
+		return "xfs"
+	case 0x01021994: // TMPFS_MAGIC
+		return "tmpfs"
+	case 0x65735546: // FUSE_SUPER_MAGIC
+		return "fuse"
+	case 0x9123683E: // BTRFS_SUPER_MAGIC
+		return "btrfs"
+	case 0x2FC12FC1: // ZFS_SUPER_MAGIC
+		return "zfs"
+	case 0x137F: // PROC_SUPER_MAGIC
+		return "procfs"
+	case 0x62656572: // SYSFS_MAGIC
+		return "sysfs"
+	default:
+		return fmt.Sprintf("unknown(%x)", fsType)
+	}
 }
 
 // MemoryHealthChecker checks memory usage
@@ -544,14 +623,94 @@ func NewMemoryHealthChecker(name string, maxMemoryBytes int64, maxMemoryPercent 
 	}
 
 	checkFunc := func(ctx context.Context) error {
-		// This is a simplified implementation
+		// Enterprise implementation using runtime.ReadMemStats
 		// TODO: In a real implementation, you would use runtime.ReadMemStats
 		// to get actual memory usage information
-		return nil // Placeholder
+
+		// Get memory statistics for this process
+		var memStats runtime.MemStats
+		runtime.ReadMemStats(&memStats)
+
+		// Get system memory information
+		totalMemory, freeMemory, err := getSystemMemoryInfo()
+		if err != nil {
+			return fmt.Errorf("failed to get system memory info: %w", err)
+		}
+
+		// Calculate memory usage
+		usedMemory := memStats.Alloc
+		usedMemoryPercent := float64(usedMemory) / float64(totalMemory) * 100
+
+		// Check if we exceed the maximum memory limits
+		if checker.maxMemoryBytes > 0 && usedMemory > uint64(checker.maxMemoryBytes) {
+			return fmt.Errorf("memory usage (%d bytes) exceeds maximum threshold (%d bytes)",
+				usedMemory, checker.maxMemoryBytes)
+		}
+
+		if checker.maxMemoryPercent > 0 && usedMemoryPercent > checker.maxMemoryPercent {
+			return fmt.Errorf("memory usage percentage (%.2f%%) exceeds maximum threshold (%.2f%%)",
+				usedMemoryPercent, checker.maxMemoryPercent)
+		}
+
+		// Add memory usage information to metadata
+		checker.mu.Lock()
+		if checker.metadata == nil {
+			checker.metadata = make(map[string]interface{})
+		}
+		checker.metadata["total_memory"] = totalMemory
+		checker.metadata["free_memory"] = freeMemory
+		checker.metadata["used_memory"] = usedMemory
+		checker.metadata["used_memory_percent"] = usedMemoryPercent
+		checker.metadata["heap_alloc"] = memStats.HeapAlloc
+		checker.metadata["heap_sys"] = memStats.HeapSys
+		checker.metadata["heap_idle"] = memStats.HeapIdle
+		checker.metadata["heap_released"] = memStats.HeapReleased
+		checker.metadata["heap_objects"] = memStats.HeapObjects
+		checker.metadata["num_gc"] = memStats.NumGC
+		checker.metadata["next_gc"] = memStats.NextGC
+		checker.mu.Unlock()
+
+		return nil
 	}
 
 	checker.BasicHealthChecker = NewBasicHealthChecker(name, checkFunc, options...)
 	return checker
+}
+
+// getSystemMemoryInfo gets system memory information
+func getSystemMemoryInfo() (total uint64, free uint64, err error) {
+	// This implementation is Linux-specific
+	// For a cross-platform solution, consider using a library like gopsutil
+
+	// Read /proc/meminfo
+	data, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0, 0, err
+	}
+
+	// Parse the file content
+	memInfo := string(data)
+	lines := strings.Split(memInfo, "\n")
+
+	// Extract total and free memory
+	var totalKB, freeKB uint64
+
+	for _, line := range lines {
+		if strings.HasPrefix(line, "MemTotal:") {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				totalKB, _ = strconv.ParseUint(fields[1], 10, 64)
+			}
+		} else if strings.HasPrefix(line, "MemFree:") {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				freeKB, _ = strconv.ParseUint(fields[1], 10, 64)
+			}
+		}
+	}
+
+	// Convert from KB to bytes
+	return totalKB * 1024, freeKB * 1024, nil
 }
 
 // HealthHandler provides HTTP handlers for health checks
