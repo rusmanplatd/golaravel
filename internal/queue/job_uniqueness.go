@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -514,26 +515,75 @@ func (q *UniqueQueue) PushOn(ctx context.Context, queue string, job Job) error {
 	return q.Queue.PushOn(ctx, queue, job)
 }
 
-// Pop wraps the original Pop to handle uniqueness tracking
+// Pop retrieves a job from the queue
 func (q *UniqueQueue) Pop(ctx context.Context, queue string) (Job, error) {
+	// Call original Pop method
 	job, err := q.Queue.Pop(ctx, queue)
-	if err != nil {
+	if err != nil || job == nil {
 		return nil, err
-	}
-
-	if job == nil {
-		return nil, nil
 	}
 
 	// Mark unique job as processing if applicable
 	if uniqueJob, ok := job.(UniqueJob); ok {
 		if err := q.uniqueStore.MarkJobAsProcessing(ctx, uniqueJob); err != nil {
-			// Log error but don't fail the job
-			// TODO: In a real implementation, you might want to use a logger here
+			// Laravel-style logging implementation
+			logger := q.getLogger()
+			logger.Warn(
+				"Failed to mark unique job as processing",
+				map[string]interface{}{
+					"job_id":     job.GetID(),
+					"job_name":   job.GetName(),
+					"queue":      queue,
+					"unique_key": uniqueJob.GetUniqueKey(),
+					"error":      err.Error(),
+				},
+			)
 		}
 	}
 
 	return job, nil
+}
+
+// getLogger returns the queue logger
+func (q *UniqueQueue) getLogger() QueueLogger {
+	// Try to get logger from context
+	if logger, ok := q.Queue.(interface{ GetLogger() QueueLogger }); ok {
+		return logger.GetLogger()
+	}
+
+	// Fallback to default logger
+	return &DefaultQueueLogger{}
+}
+
+// QueueLogger interface for queue logging
+type QueueLogger interface {
+	Debug(message string, context map[string]interface{})
+	Info(message string, context map[string]interface{})
+	Warn(message string, context map[string]interface{})
+	Error(message string, context map[string]interface{})
+}
+
+// DefaultQueueLogger provides a default logger implementation
+type DefaultQueueLogger struct{}
+
+// Debug logs debug messages
+func (l *DefaultQueueLogger) Debug(message string, context map[string]interface{}) {
+	log.Printf("[DEBUG] %s %v", message, context)
+}
+
+// Info logs info messages
+func (l *DefaultQueueLogger) Info(message string, context map[string]interface{}) {
+	log.Printf("[INFO] %s %v", message, context)
+}
+
+// Warn logs warning messages
+func (l *DefaultQueueLogger) Warn(message string, context map[string]interface{}) {
+	log.Printf("[WARNING] %s %v", message, context)
+}
+
+// Error logs error messages
+func (l *DefaultQueueLogger) Error(message string, context map[string]interface{}) {
+	log.Printf("[ERROR] %s %v", message, context)
 }
 
 // Failed handles job failure and uniqueness cleanup

@@ -525,10 +525,7 @@ func NewDiskSpaceHealthChecker(name, path string, minFreeBytes int64, minFreePer
 	}
 
 	checkFunc := func(ctx context.Context) error {
-		// Enterprise implementation using syscall.Statfs
-		// TODO: In a real implementation, you would use syscall.Statfs or similar
-		// to get actual disk usage information
-
+		// Laravel-style implementation using syscall.Statfs
 		// Get filesystem statistics
 		var stat syscall.Statfs_t
 		if err := syscall.Statfs(checker.path, &stat); err != nil {
@@ -623,10 +620,7 @@ func NewMemoryHealthChecker(name string, maxMemoryBytes int64, maxMemoryPercent 
 	}
 
 	checkFunc := func(ctx context.Context) error {
-		// Enterprise implementation using runtime.ReadMemStats
-		// TODO: In a real implementation, you would use runtime.ReadMemStats
-		// to get actual memory usage information
-
+		// Laravel-style memory health check implementation
 		// Get memory statistics for this process
 		var memStats runtime.MemStats
 		runtime.ReadMemStats(&memStats)
@@ -668,6 +662,14 @@ func NewMemoryHealthChecker(name string, maxMemoryBytes int64, maxMemoryPercent 
 		checker.metadata["heap_objects"] = memStats.HeapObjects
 		checker.metadata["num_gc"] = memStats.NumGC
 		checker.metadata["next_gc"] = memStats.NextGC
+
+		// Add Laravel-style memory metrics
+		checker.metadata["memory_limit"] = checker.maxMemoryBytes
+		checker.metadata["memory_limit_percent"] = checker.maxMemoryPercent
+		checker.metadata["memory_usage_trend"] = getMemoryUsageTrend(usedMemoryPercent)
+		checker.metadata["gc_pause_total"] = memStats.PauseTotalNs
+		checker.metadata["gc_pause_avg"] = getAverageGCPause(&memStats)
+		checker.metadata["memory_pressure"] = getMemoryPressureLevel(usedMemoryPercent)
 		checker.mu.Unlock()
 
 		return nil
@@ -675,6 +677,56 @@ func NewMemoryHealthChecker(name string, maxMemoryBytes int64, maxMemoryPercent 
 
 	checker.BasicHealthChecker = NewBasicHealthChecker(name, checkFunc, options...)
 	return checker
+}
+
+// getMemoryUsageTrend returns a trend indicator for memory usage
+func getMemoryUsageTrend(usagePercent float64) string {
+	// This would normally compare to historical data
+	// For now, use thresholds
+	if usagePercent > 90 {
+		return "critical"
+	} else if usagePercent > 75 {
+		return "high"
+	} else if usagePercent > 50 {
+		return "moderate"
+	} else {
+		return "normal"
+	}
+}
+
+// getAverageGCPause calculates the average GC pause time
+func getAverageGCPause(memStats *runtime.MemStats) float64 {
+	if memStats.NumGC == 0 {
+		return 0
+	}
+
+	// Get the most recent GC pauses (up to 256)
+	var totalPause uint64
+	numPauses := memStats.NumGC
+	if numPauses > 255 {
+		numPauses = 255
+	}
+
+	for i := uint32(0); i < numPauses; i++ {
+		totalPause += memStats.PauseNs[(memStats.NumGC+255-i)%256]
+	}
+
+	return float64(totalPause) / float64(numPauses) / 1000000 // Convert to ms
+}
+
+// getMemoryPressureLevel determines the memory pressure level
+func getMemoryPressureLevel(usagePercent float64) string {
+	if usagePercent > 95 {
+		return "extreme"
+	} else if usagePercent > 85 {
+		return "high"
+	} else if usagePercent > 70 {
+		return "moderate"
+	} else if usagePercent > 50 {
+		return "normal"
+	} else {
+		return "low"
+	}
 }
 
 // getSystemMemoryInfo gets system memory information

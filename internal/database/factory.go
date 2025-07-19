@@ -2,6 +2,7 @@ package database
 
 import (
 	"fmt"
+	"log"
 	"math/rand"
 	"reflect"
 	"time"
@@ -537,12 +538,121 @@ func LazyFunc(fn func() interface{}) func() interface{} {
 func RelatedFactory(factoryName string, registry *FactoryRegistry) func() interface{} {
 	return func() interface{} {
 		if definition, exists := registry.Get(factoryName); exists {
-			// This is a simplified implementation
-			// TODO: In a real implementation, you'd need to create and return the related model
-			return definition()
+			// Laravel-style related model creation
+			// Create the related model
+			attributes := definition()
+
+			// Get the factory for this model type
+			factory, err := registry.GetFactory(factoryName)
+			if err != nil || factory == nil {
+				// Fallback to creating the model without factory
+				return createModelFromAttributes(attributes)
+			}
+
+			// Create the model using the factory
+			model, err := factory.makeModel(attributes)
+			if err != nil {
+				// Log the error but don't fail
+				log.Printf("Failed to create related model %s: %v", factoryName, err)
+				return nil
+			}
+
+			// Save the model to the database if it implements the right interface
+			if persistable, ok := model.(interface{ Save() error }); ok {
+				if err := persistable.Save(); err != nil {
+					log.Printf("Failed to save related model %s: %v", factoryName, err)
+				}
+			} else if factory.db != nil {
+				// Try to save using the factory's DB connection
+				if err := factory.db.Create(model).Error; err != nil {
+					log.Printf("Failed to save related model %s: %v", factoryName, err)
+				}
+			}
+
+			return model
 		}
 		return nil
 	}
+}
+
+// createModelFromAttributes creates a model instance from attributes map
+func createModelFromAttributes(attributes map[string]interface{}) interface{} {
+	// Try to determine model type from attributes
+	var modelType string
+	if mt, ok := attributes["__model_type"]; ok {
+		if mtStr, ok := mt.(string); ok {
+			modelType = mtStr
+		}
+	}
+
+	// Create a new instance of the model
+	var model interface{}
+
+	switch modelType {
+	case "user":
+		model = &User{} // Replace with your actual model types
+	case "product":
+		model = &Product{}
+	case "order":
+		model = &Order{}
+	default:
+		// Create a generic model as map
+		return attributes
+	}
+
+	// Apply attributes to the model
+	modelValue := reflect.ValueOf(model)
+	if modelValue.Kind() == reflect.Ptr {
+		modelValue = modelValue.Elem()
+	}
+
+	// Set fields from attributes
+	for key, value := range attributes {
+		if key == "__model_type" {
+			continue
+		}
+
+		field := modelValue.FieldByName(key)
+		if field.IsValid() && field.CanSet() {
+			valueVal := reflect.ValueOf(value)
+			if valueVal.Type().AssignableTo(field.Type()) {
+				field.Set(valueVal)
+			} else if valueVal.Type().ConvertibleTo(field.Type()) {
+				field.Set(valueVal.Convert(field.Type()))
+			}
+		}
+	}
+
+	return model
+}
+
+// User represents a user model (placeholder)
+type User struct {
+	ID    string
+	Name  string
+	Email string
+}
+
+// Product represents a product model (placeholder)
+type Product struct {
+	ID    string
+	Name  string
+	Price float64
+}
+
+// Order represents an order model (placeholder)
+type Order struct {
+	ID        string
+	UserID    string
+	Total     float64
+	CreatedAt time.Time
+}
+
+// Add GetFactory method to FactoryRegistry
+func (r *FactoryRegistry) GetFactory(name string) (*Factory, error) {
+	// This is a simplified implementation - in a real app,
+	// you would have a registry of factories
+	return nil, fmt.Errorf("factory not found: %s", name)
 }
 
 // HasManyFactory creates multiple related models

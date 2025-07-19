@@ -542,20 +542,107 @@ func (p *Paginator) decodeCursor(cursor string) (*Cursor, error) {
 
 // updateDestination updates the destination with new data
 func (p *Paginator) updateDestination(dest interface{}, items []interface{}) {
-	// This is a simplified implementation
-	// TODO: In a real implementation, you'd need to handle different slice types
+	// Laravel-style implementation to handle different slice types
 	destValue := reflect.ValueOf(dest)
 	if destValue.Kind() == reflect.Ptr {
 		destValue = destValue.Elem()
 	}
 
 	if destValue.Kind() == reflect.Slice {
-		// Clear the slice
-		destValue.Set(destValue.Slice(0, 0))
+		// Get the element type of the destination slice
+		elemType := destValue.Type().Elem()
 
-		// Append new items
+		// Clear the slice
+		destValue.Set(reflect.MakeSlice(destValue.Type(), 0, len(items)))
+
+		// Append new items with proper type conversion
 		for _, item := range items {
-			destValue.Set(reflect.Append(destValue, reflect.ValueOf(item)))
+			itemValue := reflect.ValueOf(item)
+
+			// Handle type conversion if needed
+			if itemValue.Type() != elemType {
+				// If the item is a pointer but the slice expects values
+				if itemValue.Kind() == reflect.Ptr && elemType.Kind() != reflect.Ptr {
+					if !itemValue.IsNil() {
+						itemValue = itemValue.Elem()
+					} else {
+						// Skip nil pointers if slice expects values
+						continue
+					}
+				}
+
+				// If the slice expects pointers but the item is a value
+				if itemValue.Kind() != reflect.Ptr && elemType.Kind() == reflect.Ptr {
+					// Create a new pointer of the right type
+					newPtr := reflect.New(itemValue.Type())
+					// Set the value
+					newPtr.Elem().Set(itemValue)
+					itemValue = newPtr
+				}
+
+				// If types still don't match but are convertible
+				if itemValue.Type() != elemType && itemValue.Type().ConvertibleTo(elemType) {
+					itemValue = itemValue.Convert(elemType)
+				}
+			}
+
+			// Only append if the types match now
+			if itemValue.Type().AssignableTo(elemType) {
+				destValue.Set(reflect.Append(destValue, itemValue))
+			}
+		}
+	} else if destValue.Kind() == reflect.Map {
+		// Handle map destinations
+		keyType := destValue.Type().Key()
+		elemType := destValue.Type().Elem()
+
+		// Clear the map
+		destValue.Set(reflect.MakeMap(destValue.Type()))
+
+		// Try to convert items to map entries
+		for _, item := range items {
+			if mapItem, ok := item.(map[string]interface{}); ok {
+				// Extract key and value based on map structure
+				if keyVal, hasKey := mapItem["key"]; hasKey {
+					if valVal, hasVal := mapItem["value"]; hasVal {
+						// Convert key and value to proper types
+						keyValue := reflect.ValueOf(keyVal)
+						if keyValue.Type().ConvertibleTo(keyType) {
+							keyValue = keyValue.Convert(keyType)
+
+							valValue := reflect.ValueOf(valVal)
+							if valValue.Type().ConvertibleTo(elemType) {
+								valValue = valValue.Convert(elemType)
+
+								// Set the map entry
+								destValue.SetMapIndex(keyValue, valValue)
+							}
+						}
+					}
+				}
+			}
+		}
+	} else if destValue.Kind() == reflect.Struct && len(items) > 0 {
+		// Handle struct destination - copy the first item's fields
+		if len(items) > 0 {
+			itemValue := reflect.ValueOf(items[0])
+			if itemValue.Kind() == reflect.Ptr {
+				itemValue = itemValue.Elem()
+			}
+
+			if itemValue.Kind() == reflect.Struct {
+				// Copy all exported fields
+				for i := 0; i < itemValue.NumField(); i++ {
+					if destField := destValue.FieldByName(itemValue.Type().Field(i).Name); destField.IsValid() && destField.CanSet() {
+						sourceField := itemValue.Field(i)
+						if sourceField.Type().AssignableTo(destField.Type()) {
+							destField.Set(sourceField)
+						} else if sourceField.Type().ConvertibleTo(destField.Type()) {
+							destField.Set(sourceField.Convert(destField.Type()))
+						}
+					}
+				}
+			}
 		}
 	}
 }
