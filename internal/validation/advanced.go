@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/gin-gonic/gin"
 )
 
 // RuleComposer provides a fluent interface for building validation rules
@@ -567,74 +565,6 @@ func CreateValidatorWithPreset(preset string) (*Validator, map[string]interface{
 	return globalValidationFactory.CreateValidator(preset)
 }
 
-// ValidationMiddleware provides validation middleware for Gin
-type ValidationMiddleware struct {
-	validator *Validator
-}
-
-// NewValidationMiddleware creates a new validation middleware
-func NewValidationMiddleware() *ValidationMiddleware {
-	return &ValidationMiddleware{
-		validator: NewValidator(),
-	}
-}
-
-// ValidateRequest validates the request with given rules
-func (vm *ValidationMiddleware) ValidateRequest(rules map[string]interface{}) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		data := make(map[string]interface{})
-
-		// Extract data based on content type
-		if strings.Contains(c.ContentType(), "application/json") {
-			if err := c.ShouldBindJSON(&data); err != nil {
-				c.JSON(400, gin.H{"error": "Invalid JSON format"})
-				c.Abort()
-				return
-			}
-		} else {
-			// Form data
-			c.Request.ParseForm()
-			for key, values := range c.Request.Form {
-				if len(values) > 0 {
-					data[key] = values[0]
-				}
-			}
-
-			// Query parameters
-			for key, values := range c.Request.URL.Query() {
-				if len(values) > 0 {
-					data[key] = values[0]
-				}
-			}
-		}
-
-		// Validate
-		errors := vm.validator.ValidateMap(data, rules)
-		if len(errors) > 0 {
-			c.JSON(422, gin.H{
-				"message": "The given data was invalid.",
-				"errors":  errors,
-			})
-			c.Abort()
-			return
-		}
-
-		// Store validated data in context
-		c.Set("validated_data", data)
-		c.Next()
-	}
-}
-
-// ValidateWithPreset validates the request with a preset
-func (vm *ValidationMiddleware) ValidateWithPreset(preset string) gin.HandlerFunc {
-	rules, exists := GetValidationPreset(preset)
-	if !exists {
-		panic(fmt.Sprintf("Validation preset '%s' not found", preset))
-	}
-
-	return vm.ValidateRequest(rules)
-}
-
 // Helper functions
 
 // convertPHPDateFormat converts PHP date format to Go time format
@@ -664,17 +594,6 @@ func convertPHPDateFormat(phpFormat string) string {
 	}
 
 	return goFormat
-}
-
-// GetValidatedData extracts validated data from Gin context
-func GetValidatedData(c *gin.Context) (map[string]interface{}, bool) {
-	data, exists := c.Get("validated_data")
-	if !exists {
-		return nil, false
-	}
-
-	validatedData, ok := data.(map[string]interface{})
-	return validatedData, ok
 }
 
 // ValidateJSONData validates JSON data with rules (renamed to avoid conflict)
