@@ -346,8 +346,8 @@ func (d *DefaultEventDispatcher) HasListeners(eventName string) bool {
 
 // handleListener handles a single listener
 func (d *DefaultEventDispatcher) handleListener(listener Listener, event Event) error {
-	// Laravel-style event queueing implementation
-	// TODO: In the future, integrate with queue system for queueable listeners
+	// Laravel-style event queueing implementation for listeners that should be processed asynchronously
+	// Integrate with queue system for queueable listeners
 	if listener.ShouldQueue() {
 		// Get queue name from listener or use default
 		queueName := listener.GetQueue()

@@ -114,8 +114,11 @@ func (s *MeetingService) UpdateMeeting(meeting *models.Meeting, userId string) e
 		isHost := false
 		for _, participant := range participants {
 			if participant.ID == userId {
-				// TODO: Check role when participant role is available
-				isHost = true
+				// Check if user has host or co-host role
+				participantRole, err := s.meetingRepository.GetParticipantRole(meeting.ID, userId)
+				if err == nil && (participantRole == "host" || participantRole == "co-host") {
+					isHost = true
+				}
 				break
 			}
 		}

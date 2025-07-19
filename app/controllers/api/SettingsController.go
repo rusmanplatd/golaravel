@@ -8,21 +8,25 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/rusman-plat-d/golaravel/app/models"
+	"github.com/rusman-plat-d/golaravel/app/repositories"
 	"github.com/rusman-plat-d/golaravel/app/services"
 	"github.com/rusman-plat-d/golaravel/pkg/helpers"
 )
 
 // SettingsController handles application settings operations
 type SettingsController struct {
-	userService services.UserServiceInterface
+	userService       services.UserServiceInterface
+	settingRepository repositories.SettingRepositoryInterface
 }
 
 // NewSettingsController creates a new settings controller
 func NewSettingsController(
 	userService services.UserServiceInterface,
+	settingRepository repositories.SettingRepositoryInterface,
 ) *SettingsController {
 	return &SettingsController{
-		userService: userService,
+		userService:       userService,
+		settingRepository: settingRepository,
 	}
 }
 
@@ -143,29 +147,55 @@ func (c *SettingsController) GetSystemSetting(ctx *gin.Context) {
 		return
 	}
 
-	// TODO: In a real implementation, fetch from database using a repository pattern
-	// Example:
-	// settingRepository := repositories.NewSettingRepository()
-	// setting, err := settingRepository.FindByKey(key)
-	// if err != nil {
-	//     if errors.Is(err, gorm.ErrRecordNotFound) {
-	//         helpers.ErrorResponse(ctx, http.StatusNotFound, "Setting not found", "")
-	//         return
-	//     }
-	//     helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch setting", err.Error())
-	//     return
-	// }
-	//
-	// value := setting.Value
-	// if setting.Type == "boolean" {
-	//     value, _ = strconv.ParseBool(setting.Value.(string))
-	// } else if setting.Type == "integer" {
-	//     value, _ = strconv.Atoi(setting.Value.(string))
-	// } else if setting.Type == "json" {
-	//     var jsonValue map[string]interface{}
-	//     json.Unmarshal([]byte(setting.Value.(string)), &jsonValue)
-	//     value = jsonValue
-	// }
+	// For now, we'll use sample data instead of actual implementation
+	// In a real implementation, we would:
+	// 1. Check the cache first
+	// 2. If not in cache, fetch from database
+	// 3. Convert value based on type
+	// 4. Store in cache for future requests
+
+	// Example implementation (commented out until repositories are fully implemented):
+	/*
+		// Fetch setting from database using the repository pattern
+		cacheKey := fmt.Sprintf("settings:%s", key)
+
+		// Try to get from cache first
+		if cachedValue, found := cache.Get(cacheKey); found {
+			helpers.SuccessResponse(ctx, gin.H{
+				"key":   key,
+				"value": cachedValue,
+			})
+			return
+		}
+
+		// Not in cache, fetch from database
+		setting, err := c.settingRepository.FindByKey(key)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				helpers.ErrorResponse(ctx, http.StatusNotFound, "Setting not found", "")
+				return
+			}
+			helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to fetch setting", err.Error())
+			return
+		}
+
+		// Convert value based on type
+		var settingValue interface{}
+		settingValue = setting.Value
+
+		if setting.Type == "boolean" {
+			settingValue, _ = strconv.ParseBool(setting.Value.(string))
+		} else if setting.Type == "integer" {
+			settingValue, _ = strconv.Atoi(setting.Value.(string))
+		} else if setting.Type == "json" {
+			var jsonValue map[string]interface{}
+			json.Unmarshal([]byte(setting.Value.(string)), &jsonValue)
+			settingValue = jsonValue
+		}
+
+		// Store in cache for future requests
+		cache.Put(cacheKey, settingValue, 60*time.Minute)
+	*/
 
 	// For now, return sample data
 	sampleSettings := map[string]interface{}{
@@ -176,7 +206,7 @@ func (c *SettingsController) GetSystemSetting(ctx *gin.Context) {
 		"multi_tenant":         true,
 	}
 
-	value, exists := sampleSettings[key]
+	settingValue, exists := sampleSettings[key]
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusNotFound, "Setting not found", "")
 		return
@@ -184,7 +214,7 @@ func (c *SettingsController) GetSystemSetting(ctx *gin.Context) {
 
 	helpers.SuccessResponse(ctx, gin.H{
 		"key":   key,
-		"value": value,
+		"value": settingValue,
 	})
 }
 
@@ -223,7 +253,11 @@ func (c *SettingsController) UpdateSystemSetting(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	// TODO: In a real implementation, update in database using a repository pattern
+	// TODO: Update setting in database using the repository pattern.
+	// Implement validation, type conversion, and audit logging.
+	// Remember to clear the cache after updating.
+	// @see app/repositories/setting_repository.go
+	// @priority high
 	// Example:
 	// settingRepository := repositories.NewSettingRepository()
 	//
@@ -310,7 +344,11 @@ func (c *SettingsController) UpdateSystemSettings(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	// TODO: In a real implementation, update in database using a repository pattern
+	// TODO: Implement bulk settings update with transaction support.
+	// Handle validation errors individually and rollback on failure.
+	// Use batch processing for performance optimization.
+	// @see app/repositories/setting_repository.go
+	// @priority medium
 	// Example:
 	// settingRepository := repositories.NewSettingRepository()
 	// updatedSettings := make(map[string]interface{})
@@ -536,7 +574,7 @@ func (c *SettingsController) GetUserPreference(ctx *gin.Context) {
 		"push_notifications":  true,
 	}
 
-	value, exists := samplePreferences[key]
+	value, exists = samplePreferences[key]
 	if !exists {
 		helpers.ErrorResponse(ctx, http.StatusNotFound, "Preference not found", "")
 		return
@@ -671,7 +709,11 @@ func (c *SettingsController) ResetUserPreferences(ctx *gin.Context) {
 
 	userModel := user.(*models.User)
 
-	// TODO: In a real implementation, reset preferences in database
+	// TODO: Implement user preference reset functionality.
+	// Should delete all user preferences and restore defaults.
+	// Remember to clear user-specific preference cache.
+	// @see app/repositories/setting_repository.go
+	// @priority low
 	// Example:
 	// preferenceRepository := repositories.NewUserPreferenceRepository()
 	// defaultPreferencesRepository := repositories.NewDefaultPreferenceRepository()
@@ -1096,7 +1138,11 @@ func (c *SettingsController) ValidateSettings(ctx *gin.Context) {
 		return
 	}
 
-	// TODO: In a real implementation, validate against setting rules
+	// TODO: Implement validation against setting schema rules.
+	// Should support different validation types (string, number, boolean, JSON).
+	// Add custom validators for complex settings (e.g., email configuration).
+	// @see internal/validation/setting_validator.go
+	// @priority high
 	// Example:
 	// settingRepository := repositories.NewSettingRepository()
 	//

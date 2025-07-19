@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
@@ -28,6 +29,7 @@ type CalendarRepositoryInterface interface {
 	RemoveCalendarShare(calendarId, userId string) error
 	UpdateCalendarSharePermission(calendarId, userId, permission string) error
 	GetCalendarShares(calendarId string) ([]models.User, error)
+	GetSharePermission(calendarId, userId string) (string, error)
 
 	// User calendars
 	FindUserCalendars(userId string) ([]models.Calendar, error)
@@ -255,6 +257,27 @@ func (r *CalendarRepository) GetCalendarShares(calendarId string) ([]models.User
 		Find(&users).Error
 
 	return users, err
+}
+
+// GetSharePermission retrieves the permission level for a specific calendar share
+func (r *CalendarRepository) GetSharePermission(calendarId, userId string) (string, error) {
+	var calendarShare struct {
+		Permission string
+	}
+
+	err := r.db.Table("calendar_shares").
+		Select("permission").
+		Where("calendar_id = ? AND user_id = ?", calendarId, userId).
+		First(&calendarShare).Error
+
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", errors.New("share not found")
+		}
+		return "", err
+	}
+
+	return calendarShare.Permission, nil
 }
 
 // FindUserCalendars retrieves calendars owned by a user

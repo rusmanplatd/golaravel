@@ -118,8 +118,11 @@ func (s *CalendarService) UpdateCalendar(calendar *models.Calendar, userId strin
 		hasWritePermission := false
 		for _, user := range shares {
 			if user.ID == userId {
-				// TODO: Check permission when share permission is available
-				hasWritePermission = true
+				// Check if user has write permission for this calendar
+				hasPermission, _ := s.checkCalendarSharePermission(calendar.ID, userId, "write")
+				if hasPermission {
+					hasWritePermission = true
+				}
 				break
 			}
 		}
@@ -336,17 +339,16 @@ func (s *CalendarService) GetEventById(id string, userId string) (*models.Calend
 
 // CreateEvent creates a new calendar event
 func (s *CalendarService) CreateEvent(event *models.CalendarEvent, userId string) error {
-	// Set user ID
+	// Set user ID and validate event
 	event.UserID = userId
 	event.CreatedBy = userId
 	event.UpdatedBy = userId
 
-	// Validate event
 	if err := s.validateEvent(event); err != nil {
 		return err
 	}
 
-	// If calendar ID is provided, check if user has access to the calendar
+	// If event belongs to a calendar, check if user can add events to it
 	if event.CalendarID != "" {
 		calendar, err := s.calendarRepository.FindCalendarById(event.CalendarID)
 		if err != nil {
@@ -363,8 +365,11 @@ func (s *CalendarService) CreateEvent(event *models.CalendarEvent, userId string
 			hasWritePermission := false
 			for _, user := range shares {
 				if user.ID == userId {
-					// TODO: Check permission when share permission is available
-					hasWritePermission = true
+					// Check if user has write permission for this calendar
+					hasPermission, _ := s.checkCalendarSharePermission(event.CalendarID, userId, "write")
+					if hasPermission {
+						hasWritePermission = true
+					}
 					break
 				}
 			}
@@ -406,8 +411,11 @@ func (s *CalendarService) UpdateEvent(event *models.CalendarEvent, userId string
 				hasWritePermission := false
 				for _, user := range shares {
 					if user.ID == userId {
-						// TODO: Check permission when share permission is available
-						hasWritePermission = true
+						// Check if user has write permission for this calendar
+						hasPermission, _ := s.checkCalendarSharePermission(existingEvent.CalendarID, userId, "write")
+						if hasPermission {
+							hasWritePermission = true
+						}
 						break
 					}
 				}
@@ -461,8 +469,11 @@ func (s *CalendarService) DeleteEvent(id string, userId string) error {
 				hasWritePermission := false
 				for _, user := range shares {
 					if user.ID == userId {
-						// TODO: Check permission when share permission is available
-						hasWritePermission = true
+						// Check if user has write permission for this calendar
+						hasPermission, _ := s.checkCalendarSharePermission(existingEvent.CalendarID, userId, "write")
+						if hasPermission {
+							hasWritePermission = true
+						}
 						break
 					}
 				}
@@ -722,4 +733,28 @@ func (s *CalendarService) validateEvent(event *models.CalendarEvent) error {
 	}
 
 	return nil
+}
+
+// checkCalendarSharePermission checks if a user has the specified permission level for a calendar
+func (s *CalendarService) checkCalendarSharePermission(calendarID, userID, requiredPermission string) (bool, error) {
+	// Get share permission
+	sharePermission, err := s.calendarRepository.GetSharePermission(calendarID, userID)
+	if err != nil {
+		return false, err
+	}
+
+	// Check permission level
+	switch requiredPermission {
+	case "read":
+		// Any permission level grants read access
+		return sharePermission == "read" || sharePermission == "write" || sharePermission == "admin", nil
+	case "write":
+		// Write or admin permission grants write access
+		return sharePermission == "write" || sharePermission == "admin", nil
+	case "admin":
+		// Only admin permission grants admin access
+		return sharePermission == "admin", nil
+	default:
+		return false, errors.New("invalid permission level")
+	}
 }

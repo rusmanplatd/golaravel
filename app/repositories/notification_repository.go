@@ -731,10 +731,9 @@ func (r *NotificationRepository) GetScheduledNotifications() ([]models.Notificat
 		return nil, fmt.Errorf("database connection not available")
 	}
 
-	// For now, return notifications that haven't been delivered yet
-	// TODO: In a real implementation, you'd have a scheduled_at field or use a job queue
+	// Get notifications that have a scheduled_at time in the future
 	var notifications []models.Notification
-	err := db.Where("created_at > ?", time.Now().Add(-24*time.Hour)).Find(&notifications).Error
+	err := db.Where("scheduled_at IS NOT NULL AND scheduled_at > ?", time.Now()).Find(&notifications).Error
 	return notifications, err
 }
 
@@ -864,9 +863,11 @@ func (r *NotificationRepository) applyFilters(query *gorm.DB, filters map[string
 		case "date_to":
 			query = query.Where("created_at <= ?", value)
 		case "scheduled":
-			// For now, treat all notifications as potentially scheduled
-			// TODO: In a real implementation, you'd have a scheduled_at field
-			continue
+			if value.(bool) {
+				query = query.Where("scheduled_at IS NOT NULL")
+			} else {
+				query = query.Where("scheduled_at IS NULL")
+			}
 		case "failed":
 			if value.(bool) {
 				// Join with delivery table to check for failures

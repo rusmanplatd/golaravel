@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
@@ -25,6 +26,7 @@ type MeetingRepositoryInterface interface {
 	RemoveParticipant(meetingId, userId string) error
 	UpdateParticipantStatus(meetingId, userId, status string) error
 	GetParticipants(meetingId string) ([]models.User, error)
+	GetParticipantRole(meetingId, userId string) (string, error)
 
 	// Filtering
 	FindByOrganizer(organizerId string, params map[string]interface{}) ([]models.Meeting, error)
@@ -220,6 +222,27 @@ func (r *MeetingRepository) GetParticipants(meetingId string) ([]models.User, er
 		Find(&users).Error
 
 	return users, err
+}
+
+// GetParticipantRole retrieves the role of a participant in a meeting
+func (r *MeetingRepository) GetParticipantRole(meetingId, userId string) (string, error) {
+	var participant struct {
+		Role string
+	}
+
+	err := r.db.Table("meeting_participants").
+		Select("role").
+		Where("meeting_id = ? AND user_id = ?", meetingId, userId).
+		First(&participant).Error
+
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", errors.New("participant not found")
+		}
+		return "", err
+	}
+
+	return participant.Role, nil
 }
 
 // FindByOrganizer retrieves meetings organized by a specific user
