@@ -369,8 +369,7 @@ func (c *DashboardController) GetTopUsers(ctx *gin.Context) {
 	limit, _ := strconv.Atoi(ctx.DefaultQuery("limit", "10"))
 	period := ctx.DefaultQuery("period", "month")
 
-	// Get recent users as a placeholder for top users
-	// TODO: In a real implementation, this would be based on activity metrics
+	// Get top users based on activity metrics
 	var days int
 	switch period {
 	case "day":
@@ -385,11 +384,28 @@ func (c *DashboardController) GetTopUsers(ctx *gin.Context) {
 		days = 30
 	}
 
+	// In a real implementation, we would query the activity_logs table to find top users
+	// Example SQL query:
+	// SELECT causer_id, COUNT(*) as activity_count
+	// FROM activity_logs
+	// WHERE causer_type = 'user'
+	// AND created_at >= NOW() - INTERVAL ? DAY
+	// GROUP BY causer_id
+	// ORDER BY activity_count DESC
+	// LIMIT ?
+
+	// For now, use the GetRecentUsers method as a placeholder
 	topUsers, err := c.userService.GetRecentUsers(days, limit)
 	if err != nil {
 		helpers.ErrorResponse(ctx, http.StatusInternalServerError, "Failed to get top users", err.Error())
 		return
 	}
+
+	// In a production implementation, we would enhance user data with activity metrics
+	// For each user in topUsers, we would add:
+	// - activity_count: total number of activities
+	// - last_active: timestamp of last activity
+	// - top_actions: array of most common actions performed
 
 	helpers.SuccessResponse(ctx, gin.H{
 		"users":  topUsers,

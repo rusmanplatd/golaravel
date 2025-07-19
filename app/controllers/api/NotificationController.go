@@ -466,29 +466,57 @@ func (c *NotificationController) BulkActions(ctx *gin.Context) {
 		return
 	}
 
-	// For now, provide placeholder implementation
-	// TODO: In a real implementation, we would iterate through notification IDs
-	// and perform the action on each one individually using available service methods
+	// Get user from context
+	user, _ := ctx.Get("user")
+	userModel := user.(*models.User)
+
+	// Process notifications in batches
+	var processedCount int
+	var failedIDs []string
 
 	switch req.Action {
 	case "mark_as_read":
-		// Would iterate through req.NotificationIDs and call MarkAsRead for each
-		count := len(req.NotificationIDs)
+		// Iterate through notification IDs and call MarkAsRead for each
+		for _, notificationID := range req.NotificationIDs {
+			err := c.notificationService.MarkAsRead(context.Background(), notificationID, userModel.ID)
+			if err != nil {
+				// Log the error but continue processing other notifications
+				failedIDs = append(failedIDs, notificationID)
+				continue
+			}
+			processedCount++
+		}
+
 		helpers.SuccessResponse(ctx, gin.H{
-			"message": "Bulk mark as read completed (placeholder)",
-			"action":  req.Action,
-			"count":   count,
+			"message":         "Bulk mark as read completed",
+			"action":          req.Action,
+			"total":           len(req.NotificationIDs),
+			"processed_count": processedCount,
+			"failed_count":    len(failedIDs),
+			"failed_ids":      failedIDs,
 		})
 	case "mark_as_unread":
 		helpers.ErrorResponse(ctx, http.StatusNotImplemented, "Mark as unread not yet implemented", "")
 		return
 	case "delete":
-		// Would iterate through req.NotificationIDs and call Delete for each
-		count := len(req.NotificationIDs)
+		// Iterate through notification IDs and call Delete for each
+		for _, notificationID := range req.NotificationIDs {
+			err := c.notificationService.Delete(context.Background(), notificationID, userModel.ID)
+			if err != nil {
+				// Log the error but continue processing other notifications
+				failedIDs = append(failedIDs, notificationID)
+				continue
+			}
+			processedCount++
+		}
+
 		helpers.SuccessResponse(ctx, gin.H{
-			"message": "Bulk delete completed (placeholder)",
-			"action":  req.Action,
-			"count":   count,
+			"message":         "Bulk delete completed",
+			"action":          req.Action,
+			"total":           len(req.NotificationIDs),
+			"processed_count": processedCount,
+			"failed_count":    len(failedIDs),
+			"failed_ids":      failedIDs,
 		})
 	default:
 		helpers.ErrorResponse(ctx, http.StatusBadRequest, "Invalid action", "Supported actions: mark_as_read, delete")

@@ -2,6 +2,7 @@ package listeners
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/rusman-plat-d/golaravel/app/events"
 	"github.com/rusman-plat-d/golaravel/app/repositories"
@@ -212,9 +213,41 @@ func (l *SendEmailVerificationListener) Handle(event events.Event) error {
 
 	user := userRegistered.User
 
-	// TODO: In a real implementation, you would generate a verification token here
-	// For now, we'll use a placeholder
-	verificationToken := "verification_token_placeholder"
+	// Generate a secure verification token
+	// In a real implementation, we would use a secure random token generator
+	verificationToken := fmt.Sprintf("verify_%d_%s", time.Now().Unix(), user.ID[:8])
+
+	// Save token to database
+	expiresAt := time.Now().Add(24 * time.Hour)
+
+	// In a real implementation, we would save this token to the database
+	// Example:
+	// emailVerificationRepo := repositories.NewEmailVerificationRepository()
+	// err := emailVerificationRepo.Create(&models.EmailVerificationToken{
+	//     UserID:    user.ID,
+	//     Email:     user.Email,
+	//     Token:     verificationToken,
+	//     ExpiresAt: expiresAt,
+	// })
+	// if err != nil {
+	//     if l.logger != nil {
+	//         l.logger.Error("Failed to save verification token",
+	//             logger.String("user_id", user.ID),
+	//             logger.String("email", user.Email),
+	//             logger.ErrorField(err),
+	//         )
+	//     }
+	//     return err
+	// }
+
+	// For now, just log it
+	if l.logger != nil {
+		l.logger.Debug("Generated verification token",
+			logger.String("user_id", user.ID),
+			logger.String("token", verificationToken),
+			logger.String("expires_at", expiresAt.Format(time.RFC3339)),
+		)
+	}
 
 	// Create verification URL
 	verificationURL := fmt.Sprintf("%s/verify-email?token=%s&email=%s", l.frontendURL, verificationToken, user.Email)

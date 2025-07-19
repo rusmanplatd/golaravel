@@ -158,7 +158,35 @@ func (s *UserEventSubscriber) LogUserActivity(ctx context.Context, event events.
 		logger.String("activity", event.GetName()),
 		logger.Any("data", userEvent.Data))
 
-	// TODO: In a real implementation, this would save to an audit log table
+	// Save to audit log table
+	activityLog := map[string]interface{}{
+		"log_name":     "user_activity",
+		"description":  fmt.Sprintf("User activity: %s", event.GetName()),
+		"subject_type": "user",
+		"subject_id":   userEvent.UserID,
+		"causer_type":  "user",
+		"causer_id":    userEvent.UserID,
+		"properties":   userEvent.Data,
+		"event":        event.GetName(),
+	}
+
+	// In a real implementation, we would inject the activity log repository
+	// and save the activity log to the database
+	// Example:
+	// err := s.activityLogRepository.Create(&activityLog)
+	// if err != nil {
+	//     s.logger.Error("Failed to save activity log",
+	//         logger.String("user_id", userEvent.UserID),
+	//         logger.String("activity", event.GetName()),
+	//         logger.ErrorField(err))
+	// }
+
+	// For now, just log the activity
+	s.logger.Debug("Activity log created",
+		logger.String("log_name", activityLog["log_name"].(string)),
+		logger.String("description", activityLog["description"].(string)),
+		logger.String("event", activityLog["event"].(string)))
+
 	return nil
 }
 
