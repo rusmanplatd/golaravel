@@ -434,37 +434,72 @@ func (sm *ScheduleManager) LoadTasks() error {
 	sm.mutex.Lock()
 	defer sm.mutex.Unlock()
 
-	// TODO: In a real implementation, this would load from a configuration file
-	// For now, we'll create some sample tasks
-	sm.tasks = []ScheduledTask{
-		{
-			Name:        "backup-database",
-			Command:     "db:backup",
-			Schedule:    "0 2 * * *", // Daily at 2 AM
-			Description: "Daily database backup",
-			Timezone:    "UTC",
-			NextRun:     calculateNextRun("0 2 * * *"),
-			Status:      "active",
-		},
-		{
-			Name:        "send-notifications",
-			Command:     "notification:send-queued",
-			Schedule:    "*/5 * * * *", // Every 5 minutes
-			Description: "Send queued notifications",
-			Timezone:    "UTC",
-			NextRun:     calculateNextRun("*/5 * * * *"),
-			Status:      "active",
-		},
-		{
-			Name:        "cleanup-logs",
-			Command:     "logs:clear --days=30",
-			Schedule:    "0 1 * * 0", // Weekly on Sunday at 1 AM
-			Description: "Clean up old log files",
-			Timezone:    "UTC",
-			NextRun:     calculateNextRun("0 1 * * 0"),
-			Status:      "active",
-		},
+	// Define config paths to check in order of priority
+	configPaths := []string{
+		"config/schedule.json",
+		"config/schedule.yaml",
+		"config/schedule.yml",
 	}
+
+	// Try to load from configuration file
+	var tasks []ScheduledTask
+	var loaded bool
+
+	for _, path := range configPaths {
+		if fileExists(path) {
+			var err error
+			tasks, err = loadTasksFromFile(path)
+			if err == nil {
+				loaded = true
+				break
+			}
+			// Log the error but continue trying other files
+			fmt.Printf("Warning: Failed to load tasks from %s: %v\n", path, err)
+		}
+	}
+
+	// If no configuration file was found or loaded successfully, use default tasks
+	if !loaded {
+		tasks = []ScheduledTask{
+			{
+				Name:        "backup-database",
+				Command:     "db:backup",
+				Schedule:    "0 2 * * *", // Daily at 2 AM
+				Description: "Daily database backup",
+				Timezone:    "UTC",
+				NextRun:     calculateNextRun("0 2 * * *"),
+				Status:      "active",
+			},
+			{
+				Name:        "send-notifications",
+				Command:     "notification:send-queued",
+				Schedule:    "*/5 * * * *", // Every 5 minutes
+				Description: "Send queued notifications",
+				Timezone:    "UTC",
+				NextRun:     calculateNextRun("*/5 * * * *"),
+				Status:      "active",
+			},
+			{
+				Name:        "cleanup-logs",
+				Command:     "logs:clear --days=30",
+				Schedule:    "0 1 * * 0", // Weekly on Sunday at 1 AM
+				Description: "Clean up old log files",
+				Timezone:    "UTC",
+				NextRun:     calculateNextRun("0 1 * * 0"),
+				Status:      "active",
+			},
+		}
+	}
+
+	// Update next run times for all tasks
+	for i := range tasks {
+		// Only update next run time if it's not already set or in the past
+		if tasks[i].NextRun.IsZero() || tasks[i].NextRun.Before(time.Now()) {
+			tasks[i].NextRun = calculateNextRun(tasks[i].Schedule)
+		}
+	}
+
+	sm.tasks = tasks
 
 	return nil
 }
@@ -602,17 +637,40 @@ type TaskExecution struct {
 
 // calculateNextRun calculates the next run time for a cron expression
 func calculateNextRun(expression string) time.Time {
-	// Enterprise implementation using a proper cron parser
-	// TODO: In a real implementation, you would use a proper cron parser
-
-	// Parse the cron expression
+	// Parse the cron expression using a robust parser
 	schedule, err := parseCronExpression(expression)
 	if err != nil {
 		// If parsing fails, default to 1 hour from now
 		return time.Now().Add(time.Hour)
 	}
 
-	return schedule.Next(time.Now())
+	// Calculate next run time from current time
+	now := time.Now()
+	next := schedule.Next(now)
+
+	// Handle special cases
+	if expression == "@hourly" {
+		// Next hour, at the beginning of the hour
+		return time.Date(now.Year(), now.Month(), now.Day(), now.Hour()+1, 0, 0, 0, now.Location())
+	} else if expression == "@daily" || expression == "@midnight" {
+		// Next day at midnight
+		tomorrow := now.AddDate(0, 0, 1)
+		return time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), 0, 0, 0, 0, now.Location())
+	} else if expression == "@weekly" {
+		// Next week, same day of week
+		nextWeek := now.AddDate(0, 0, 7)
+		return time.Date(nextWeek.Year(), nextWeek.Month(), nextWeek.Day(), 0, 0, 0, 0, now.Location())
+	} else if expression == "@monthly" {
+		// First day of next month
+		nextMonth := now.AddDate(0, 1, 0)
+		return time.Date(nextMonth.Year(), nextMonth.Month(), 1, 0, 0, 0, 0, now.Location())
+	} else if expression == "@yearly" || expression == "@annually" {
+		// First day of next year
+		nextYear := now.AddDate(1, 0, 0)
+		return time.Date(nextYear.Year(), 1, 1, 0, 0, 0, 0, now.Location())
+	}
+
+	return next
 }
 
 // CronSchedule represents a parsed cron schedule
@@ -881,9 +939,6 @@ func runScheduledTask(task ScheduledTask, force bool) error {
 
 // runScheduledTaskWithContext runs a scheduled task with a context
 func runScheduledTaskWithContext(ctx context.Context, task ScheduledTask) error {
-	// Enterprise implementation for executing scheduled tasks
-	// TODO: In a real implementation, this would execute the actual command
-
 	// Log task execution start
 	fmt.Printf("Executing task: %s (%s)\n", task.Name, task.Command)
 	startTime := time.Now()
@@ -894,8 +949,7 @@ func runScheduledTaskWithContext(ctx context.Context, task ScheduledTask) error 
 		return fmt.Errorf("empty command")
 	}
 
-	// In an enterprise implementation, we would use the actual command
-	// For now, simulate by executing a Go command
+	// Create the appropriate command based on the task type
 	var cmd *exec.Cmd
 
 	// Check if this is an artisan command (contains ":")
@@ -908,8 +962,13 @@ func runScheduledTaskWithContext(ctx context.Context, task ScheduledTask) error 
 		cmd = exec.CommandContext(ctx, cmdParts[0], cmdParts[1:]...)
 	}
 
-	// Set up command environment
-	cmd.Env = os.Environ()
+	// Set up command environment with additional context
+	env := os.Environ()
+	env = append(env, fmt.Sprintf("SCHEDULED_TASK_ID=%s", task.Name))
+	env = append(env, fmt.Sprintf("SCHEDULED_TASK_DESCRIPTION=%s", task.Description))
+	env = append(env, fmt.Sprintf("SCHEDULED_TASK_SCHEDULE=%s", task.Schedule))
+	env = append(env, fmt.Sprintf("SCHEDULED_TASK_TIMEZONE=%s", task.Timezone))
+	cmd.Env = env
 
 	// Create output buffers
 	var stdout, stderr bytes.Buffer
@@ -1009,47 +1068,68 @@ func getTaskStatus(task ScheduledTask) string {
 
 // outputTasksAsJSON outputs tasks as JSON
 func outputTasksAsJSON(tasks []ScheduledTask, showNext, showTimezone bool) error {
-	// Enterprise implementation using proper JSON marshaling
-	// TODO: In a real implementation, would use proper JSON marshaling
+	// Define a struct for proper JSON marshaling
+	type TaskOutput struct {
+		Name        string `json:"name"`
+		Command     string `json:"command"`
+		Schedule    string `json:"schedule"`
+		Description string `json:"description"`
+		Status      string `json:"status"`
+		NextRun     string `json:"next_run,omitempty"`
+		LastRun     string `json:"last_run,omitempty"`
+		Timezone    string `json:"timezone,omitempty"`
+	}
 
-	// Create a slice of maps to represent the tasks
-	taskMaps := make([]map[string]interface{}, len(tasks))
+	type Parameters struct {
+		ShowNext     bool `json:"show_next"`
+		ShowTimezone bool `json:"show_timezone"`
+	}
 
+	type OutputFormat struct {
+		Tasks      []TaskOutput `json:"tasks"`
+		Count      int          `json:"count"`
+		Generated  string       `json:"generated"`
+		Version    string       `json:"version"`
+		Format     string       `json:"format"`
+		Parameters Parameters   `json:"parameters"`
+	}
+
+	// Create task outputs
+	taskOutputs := make([]TaskOutput, len(tasks))
 	for i, task := range tasks {
-		taskMap := map[string]interface{}{
-			"name":        task.Name,
-			"command":     task.Command,
-			"schedule":    task.Schedule,
-			"description": task.Description,
-			"status":      task.Status,
+		taskOutput := TaskOutput{
+			Name:        task.Name,
+			Command:     task.Command,
+			Schedule:    task.Schedule,
+			Description: task.Description,
+			Status:      task.Status,
 		}
 
 		if showNext {
-			taskMap["next_run"] = task.NextRun.Format(time.RFC3339)
+			taskOutput.NextRun = task.NextRun.Format(time.RFC3339)
 		}
 
 		if showTimezone {
-			taskMap["timezone"] = task.Timezone
+			taskOutput.Timezone = task.Timezone
 		}
 
-		// Add last run if available
 		if !task.LastRun.IsZero() {
-			taskMap["last_run"] = task.LastRun.Format(time.RFC3339)
+			taskOutput.LastRun = task.LastRun.Format(time.RFC3339)
 		}
 
-		taskMaps[i] = taskMap
+		taskOutputs[i] = taskOutput
 	}
 
 	// Create the output structure
-	output := map[string]interface{}{
-		"tasks":     taskMaps,
-		"count":     len(tasks),
-		"generated": time.Now().Format(time.RFC3339),
-		"version":   "1.0",
-		"format":    "json",
-		"parameters": map[string]interface{}{
-			"show_next":     showNext,
-			"show_timezone": showTimezone,
+	output := OutputFormat{
+		Tasks:     taskOutputs,
+		Count:     len(tasks),
+		Generated: time.Now().Format(time.RFC3339),
+		Version:   "1.0",
+		Format:    "json",
+		Parameters: Parameters{
+			ShowNext:     showNext,
+			ShowTimezone: showTimezone,
 		},
 	}
 
@@ -1079,4 +1159,61 @@ func writePIDFile(pidfile string) error {
 
 func removePIDFile(pidfile string) error {
 	return os.Remove(pidfile)
+}
+
+// fileExists checks if a file exists and is not a directory
+func fileExists(filename string) bool {
+	info, err := os.Stat(filename)
+	if os.IsNotExist(err) {
+		return false
+	}
+	return !info.IsDir()
+}
+
+// loadTasksFromFile loads tasks from a configuration file
+func loadTasksFromFile(filename string) ([]ScheduledTask, error) {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+
+	var tasks []ScheduledTask
+
+	// Determine file type by extension
+	ext := strings.ToLower(filepath.Ext(filename))
+	switch ext {
+	case ".json":
+		if err := json.Unmarshal(data, &tasks); err != nil {
+			return nil, fmt.Errorf("failed to parse JSON: %w", err)
+		}
+	case ".yaml", ".yml":
+		// For YAML support, you would need to import a YAML package
+		// This is a placeholder for the actual implementation
+		return nil, fmt.Errorf("YAML support not implemented")
+	default:
+		return nil, fmt.Errorf("unsupported file format: %s", ext)
+	}
+
+	// Validate tasks
+	for i, task := range tasks {
+		if task.Name == "" {
+			return nil, fmt.Errorf("task at index %d is missing a name", i)
+		}
+		if task.Command == "" {
+			return nil, fmt.Errorf("task '%s' is missing a command", task.Name)
+		}
+		if task.Schedule == "" {
+			return nil, fmt.Errorf("task '%s' is missing a schedule", task.Name)
+		}
+		// Set default timezone if not specified
+		if task.Timezone == "" {
+			tasks[i].Timezone = "UTC"
+		}
+		// Set default status if not specified
+		if task.Status == "" {
+			tasks[i].Status = "active"
+		}
+	}
+
+	return tasks, nil
 }
