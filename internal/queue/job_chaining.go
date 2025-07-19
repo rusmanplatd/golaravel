@@ -11,6 +11,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // JobChain represents a chain of jobs with execution flow control
@@ -1053,67 +1054,277 @@ func NewDatabaseChainStorage(db *gorm.DB) *DatabaseChainStorage {
 	return &DatabaseChainStorage{db: db}
 }
 
+// JobChainModel represents a job chain in the database
+type JobChainModel struct {
+	ID          string    `gorm:"primaryKey;type:char(26)"`
+	Name        string    `gorm:"index;size:255"`
+	Description string    `gorm:"size:1000"`
+	Status      string    `gorm:"index;size:50"`
+	Data        string    `gorm:"type:jsonb"`
+	CreatedAt   time.Time `gorm:"index"`
+	UpdatedAt   time.Time
+	StartedAt   *time.Time
+	CompletedAt *time.Time
+	FailedAt    *time.Time
+	Metadata    string `gorm:"type:jsonb"`
+}
+
+// JobChainStepModel represents a job chain step in the database
+type JobChainStepModel struct {
+	ID          string `gorm:"primaryKey;type:char(26)"`
+	ChainID     string `gorm:"index;type:char(26)"`
+	Name        string `gorm:"size:255"`
+	Type        string `gorm:"size:50"`
+	Status      string `gorm:"index;size:50"`
+	Data        string `gorm:"type:jsonb"`
+	StepOrder   int    `gorm:"index"`
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	StartedAt   *time.Time
+	CompletedAt *time.Time
+	FailedAt    *time.Time
+	Error       string `gorm:"size:1000"`
+	Metadata    string `gorm:"type:jsonb"`
+}
+
 func (s *DatabaseChainStorage) SaveChain(ctx context.Context, chain *JobChain) error {
-	// Serialize chain to JSON
+	// Serialize chain to JSON for the data field
 	chainData, err := json.Marshal(chain)
 	if err != nil {
 		return fmt.Errorf("failed to serialize chain: %w", err)
 	}
 
-	// Save to database (simplified implementation)
-	// TODO: In a real implementation, you would have a proper chain table
-	return s.db.WithContext(ctx).Exec(
-		"INSERT INTO job_chains (id, name, status, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET status = ?, data = ?, updated_at = ?",
-		chain.ID, chain.Name, chain.Status, string(chainData), chain.CreatedAt, chain.UpdatedAt,
-		chain.Status, string(chainData), chain.UpdatedAt,
-	).Error
+	// Serialize metadata
+	metadataData, err := json.Marshal(chain.Metadata)
+	if err != nil {
+		return fmt.Errorf("failed to serialize metadata: %w", err)
+	}
+
+	// Begin transaction
+	tx := s.db.WithContext(ctx).Begin()
+	if tx.Error != nil {
+		return fmt.Errorf("failed to begin transaction: %w", tx.Error)
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	// Create or update chain record
+	chainModel := &JobChainModel{
+		ID:          chain.ID,
+		Name:        chain.Name,
+		Description: chain.Description,
+		Status:      string(chain.Status),
+		Data:        string(chainData),
+		CreatedAt:   chain.CreatedAt,
+		UpdatedAt:   chain.UpdatedAt,
+		StartedAt:   chain.StartedAt,
+		CompletedAt: chain.CompletedAt,
+		FailedAt:    chain.FailedAt,
+		Metadata:    string(metadataData),
+	}
+
+	// Use upsert to handle both insert and update cases
+	if err := tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"name", "description", "status", "data", "updated_at", "started_at", "completed_at", "failed_at", "metadata"}),
+	}).Create(chainModel).Error; err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to save chain: %w", err)
+	}
+
+	// Delete existing steps for this chain if updating
+	if err := tx.Where("chain_id = ?", chain.ID).Delete(&JobChainStepModel{}).Error; err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to delete existing steps: %w", err)
+	}
+
+	// Save steps
+	for i, step := range chain.Steps {
+		// Serialize step data
+		stepData, err := json.Marshal(step)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("failed to serialize step: %w", err)
+		}
+
+		// Serialize step metadata
+		stepMetadata, err := json.Marshal(step.Metadata)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("failed to serialize step metadata: %w", err)
+		}
+
+		stepModel := &JobChainStepModel{
+			ID:          step.ID,
+			ChainID:     chain.ID,
+			Name:        step.Name,
+			Type:        string(step.Type),
+			Status:      string(step.Status),
+			Data:        string(stepData),
+			StepOrder:   i,
+			CreatedAt:   chain.CreatedAt,
+			UpdatedAt:   chain.UpdatedAt,
+			StartedAt:   step.StartedAt,
+			CompletedAt: step.CompletedAt,
+			FailedAt:    step.FailedAt,
+			Error:       step.Error,
+			Metadata:    string(stepMetadata),
+		}
+
+		if err := tx.Create(stepModel).Error; err != nil {
+			tx.Rollback()
+			return fmt.Errorf("failed to save step: %w", err)
+		}
+	}
+
+	// Commit transaction
+	if err := tx.Commit().Error; err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	return nil
 }
 
 func (s *DatabaseChainStorage) LoadChain(ctx context.Context, chainID string) (*JobChain, error) {
-	var chainData string
-	if err := s.db.WithContext(ctx).Raw("SELECT data FROM job_chains WHERE id = ?", chainID).Scan(&chainData).Error; err != nil {
+	// Load chain model
+	var chainModel JobChainModel
+	if err := s.db.WithContext(ctx).Where("id = ?", chainID).First(&chainModel).Error; err != nil {
 		return nil, fmt.Errorf("failed to load chain: %w", err)
 	}
 
+	// Deserialize chain data
 	var chain JobChain
-	if err := json.Unmarshal([]byte(chainData), &chain); err != nil {
-		return nil, fmt.Errorf("failed to deserialize chain: %w", err)
+	if err := json.Unmarshal([]byte(chainModel.Data), &chain); err != nil {
+		return nil, fmt.Errorf("failed to deserialize chain data: %w", err)
+	}
+
+	// Load steps
+	var stepModels []JobChainStepModel
+	if err := s.db.WithContext(ctx).Where("chain_id = ?", chainID).Order("step_order").Find(&stepModels).Error; err != nil {
+		return nil, fmt.Errorf("failed to load chain steps: %w", err)
+	}
+
+	// Reconstruct steps array if needed (in case the data is stale)
+	if len(stepModels) > 0 {
+		// Clear existing steps to avoid duplicates
+		chain.Steps = make([]*ChainStep, len(stepModels))
+
+		// Deserialize each step
+		for i, stepModel := range stepModels {
+			var step ChainStep
+			if err := json.Unmarshal([]byte(stepModel.Data), &step); err != nil {
+				return nil, fmt.Errorf("failed to deserialize step data: %w", err)
+			}
+			chain.Steps[i] = &step
+		}
 	}
 
 	return &chain, nil
 }
 
 func (s *DatabaseChainStorage) DeleteChain(ctx context.Context, chainID string) error {
-	return s.db.WithContext(ctx).Exec("DELETE FROM job_chains WHERE id = ?", chainID).Error
+	// Begin transaction
+	tx := s.db.WithContext(ctx).Begin()
+	if tx.Error != nil {
+		return fmt.Errorf("failed to begin transaction: %w", tx.Error)
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	// Delete steps first (foreign key constraint)
+	if err := tx.Where("chain_id = ?", chainID).Delete(&JobChainStepModel{}).Error; err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to delete chain steps: %w", err)
+	}
+
+	// Delete chain
+	if err := tx.Where("id = ?", chainID).Delete(&JobChainModel{}).Error; err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to delete chain: %w", err)
+	}
+
+	// Commit transaction
+	if err := tx.Commit().Error; err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	return nil
 }
 
 func (s *DatabaseChainStorage) ListChains(ctx context.Context, filter *ChainFilter) ([]*JobChain, error) {
-	// Simplified implementation
-	var chainDataList []string
-	query := s.db.WithContext(ctx).Table("job_chains").Select("data")
+	// Query chain models
+	var chainModels []JobChainModel
+	query := s.db.WithContext(ctx).Order("created_at DESC")
 
 	if filter != nil {
 		if len(filter.Status) > 0 {
-			query = query.Where("status IN ?", filter.Status)
+			// Convert status enums to strings
+			statusStrings := make([]string, len(filter.Status))
+			for i, status := range filter.Status {
+				statusStrings[i] = string(status)
+			}
+			query = query.Where("status IN ?", statusStrings)
 		}
 		if filter.Name != "" {
 			query = query.Where("name LIKE ?", "%"+filter.Name+"%")
+		}
+		if filter.CreatedAt != nil {
+			query = query.Where("created_at >= ?", filter.CreatedAt)
 		}
 		if filter.Limit > 0 {
 			query = query.Limit(filter.Limit)
 		}
 	}
 
-	if err := query.Find(&chainDataList).Error; err != nil {
+	if err := query.Find(&chainModels).Error; err != nil {
 		return nil, fmt.Errorf("failed to list chains: %w", err)
 	}
 
-	var chains []*JobChain
-	for _, chainData := range chainDataList {
-		var chain JobChain
-		if err := json.Unmarshal([]byte(chainData), &chain); err != nil {
-			continue // Skip invalid chains
+	// Load step models for all chains in a single query for efficiency
+	var chainIDs []string
+	for _, chainModel := range chainModels {
+		chainIDs = append(chainIDs, chainModel.ID)
+	}
+
+	var stepModels []JobChainStepModel
+	if len(chainIDs) > 0 {
+		if err := s.db.WithContext(ctx).Where("chain_id IN ?", chainIDs).Order("chain_id, step_order").Find(&stepModels).Error; err != nil {
+			return nil, fmt.Errorf("failed to load chain steps: %w", err)
 		}
+	}
+
+	// Group steps by chain ID for efficient lookup
+	stepsByChainID := make(map[string][]*ChainStep)
+	for _, stepModel := range stepModels {
+		var step ChainStep
+		if err := json.Unmarshal([]byte(stepModel.Data), &step); err != nil {
+			return nil, fmt.Errorf("failed to deserialize step data: %w", err)
+		}
+		stepsByChainID[stepModel.ChainID] = append(stepsByChainID[stepModel.ChainID], &step)
+	}
+
+	// Deserialize chains
+	chains := make([]*JobChain, 0, len(chainModels))
+	for _, chainModel := range chainModels {
+		var chain JobChain
+		if err := json.Unmarshal([]byte(chainModel.Data), &chain); err != nil {
+			// Log error but continue with other chains
+			continue
+		}
+
+		// Set steps from our pre-loaded and grouped steps
+		if steps, ok := stepsByChainID[chainModel.ID]; ok {
+			chain.Steps = steps
+		}
+
 		chains = append(chains, &chain)
 	}
 

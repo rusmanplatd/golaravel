@@ -214,7 +214,6 @@ func (sr *StreamResponse) handleRangeRequest(c *gin.Context) bool {
 
 	// Handle multiple ranges with multipart response
 	// Laravel-style multipart range implementation
-	// TODO: Implement multipart ranges
 
 	// Generate a unique boundary
 	boundary := generateBoundary()
@@ -223,19 +222,9 @@ func (sr *StreamResponse) handleRangeRequest(c *gin.Context) bool {
 	c.Header("Content-Type", fmt.Sprintf("multipart/byteranges; boundary=%s", boundary))
 	c.Status(http.StatusPartialContent)
 
-	// Calculate total response size
-	var totalSize int64
-	for _, r := range ranges {
-		// Size of multipart headers + range data + boundary
-		partHeaderSize := int64(len(fmt.Sprintf("\r\n--%s\r\nContent-Type: %s\r\nContent-Range: bytes %d-%d/%d\r\n\r\n",
-			boundary, sr.MimeType, r.Start, r.End, sr.Size)))
-		totalSize += partHeaderSize + (r.End - r.Start + 1)
-	}
-	// Add final boundary
-	totalSize += int64(len(fmt.Sprintf("\r\n--%s--\r\n", boundary)))
-
-	// Set content length
-	c.Header("Content-Length", strconv.FormatInt(totalSize, 10))
+	// Remove Content-Length header since we're using Transfer-Encoding: chunked
+	c.Header("Transfer-Encoding", "chunked")
+	c.Writer.Header().Del("Content-Length")
 
 	// Stream each part
 	writer := c.Writer
