@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,6 +45,11 @@ type QueueMetrics struct {
 	// Histograms
 	JobDurationHistogram map[string]int64 `json:"job_duration_histogram"`
 	WaitTimeHistogram    map[string]int64 `json:"wait_time_histogram"`
+
+	// Custom metrics
+	// Map of category -> key -> count
+	// Example: "job.custom_event" -> "payment_processed" -> 42
+	CustomCounters map[string]map[string]int64 `json:"custom_counters,omitempty"`
 }
 
 // PrometheusMetricsCollector implements MetricsCollector for Prometheus
@@ -583,19 +590,71 @@ func (i *InMemoryMetricsCollector) RecordCustomMetric(name string, value float64
 
 // IncrementCounter increments a counter metric
 func (i *InMemoryMetricsCollector) IncrementCounter(name string, tags map[string]string) {
-	// For simplicity, we'll just increment the appropriate counter based on the name
-	// TODO: In a real implementation, you might want to store custom counters
+	i.mutex.Lock()
+	defer i.mutex.Unlock()
+
+	// First, handle the standard metrics
 	if len(tags) > 0 {
 		if queueName, exists := tags["queue"]; exists {
 			jobType := tags["job_type"]
+
+			// Get or create metrics for this queue
+			metrics := i.getOrCreateMetrics(queueName)
+
+			// Handle standard metrics
 			switch name {
 			case "job.started":
-				i.IncrementJobsQueued(queueName, jobType)
+				metrics.JobsQueued++
+				return
 			case "job.completed":
-				i.IncrementJobsProcessed(queueName, jobType)
+				metrics.JobsProcessed++
+				return
 			case "job.failed":
-				i.IncrementJobsFailed(queueName, jobType)
+				metrics.JobsFailed++
+				return
 			}
+
+			// For custom counters, store them in a dedicated map
+			if metrics.CustomCounters == nil {
+				metrics.CustomCounters = make(map[string]map[string]int64)
+			}
+
+			// Create category map if it doesn't exist
+			category := name
+			if _, exists := metrics.CustomCounters[category]; !exists {
+				metrics.CustomCounters[category] = make(map[string]int64)
+			}
+
+			// Create a key from the tags
+			var key string
+			if jobType != "" {
+				key = jobType
+			} else {
+				// Create a key from all tags
+				keys := make([]string, 0, len(tags))
+				for k := range tags {
+					if k != "queue" { // Skip queue as it's already used for metrics lookup
+						keys = append(keys, k)
+					}
+				}
+				sort.Strings(keys) // Sort for consistent key generation
+
+				var keyParts []string
+				for _, k := range keys {
+					keyParts = append(keyParts, fmt.Sprintf("%s=%s", k, tags[k]))
+				}
+				key = strings.Join(keyParts, ",")
+
+				if key == "" {
+					key = "default" // Fallback if no tags
+				}
+			}
+
+			// Increment the counter
+			metrics.CustomCounters[category][key]++
+
+			// Update last updated timestamp
+			metrics.LastUpdated = time.Now()
 		}
 	}
 }

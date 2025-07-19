@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -550,29 +551,89 @@ func GetCallback(name string) (func(map[string]interface{}) error, bool) {
 func (e *JobChainExecutor) executeCallbackStep(ctx context.Context, chain *JobChain, step *ChainStep) error {
 	// Execute callback function if specified in metadata
 	if callbackName, ok := step.Metadata["callback"].(string); ok {
-		// Laravel-style callback registry implementation
-		// TODO: In a real implementation, you would have a registry of callback functions
-
 		// Get callback from registry
 		callback, exists := GetCallback(callbackName)
 		if !exists {
-			return fmt.Errorf("callback not found: %s", callbackName)
+			// Try to load callback dynamically if possible
+			if dynamicCallback, err := e.loadDynamicCallback(callbackName); err == nil {
+				callback = dynamicCallback
+				exists = true
+
+				// Register the dynamically loaded callback for future use
+				RegisterCallback(callbackName, dynamicCallback)
+			} else {
+				return fmt.Errorf("callback not found: %s", callbackName)
+			}
 		}
 
-		// Prepare callback context
+		// Prepare callback context with rich information
 		callbackContext := map[string]interface{}{
 			"chain_id":       chain.ID,
+			"chain_name":     chain.Name,
 			"step_id":        step.ID,
+			"step_name":      step.Name,
 			"shared_context": chain.sharedContext,
 			"metadata":       step.Metadata,
+			"timestamp":      time.Now().Unix(),
+			"environment":    os.Getenv("APP_ENV"),
 		}
 
-		// Execute callback
-		if err := callback(callbackContext); err != nil {
+		// Add chain metadata to context
+		if chain.Metadata != nil {
+			for k, v := range chain.Metadata {
+				if _, exists := callbackContext[k]; !exists {
+					callbackContext[k] = v
+				}
+			}
+		}
+
+		// Execute callback with timeout
+		var err error
+		done := make(chan error, 1)
+
+		// Get timeout from step or default to 30 seconds
+		timeout := step.Timeout
+		if timeout == 0 {
+			timeout = 30 * time.Second
+		}
+
+		// Create timeout context
+		timeoutCtx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+
+		// Execute callback in goroutine
+		go func() {
+			done <- callback(callbackContext)
+		}()
+
+		// Wait for callback to complete or timeout
+		select {
+		case err = <-done:
+			// Callback completed
+		case <-timeoutCtx.Done():
+			// Callback timed out
+			err = fmt.Errorf("callback execution timed out after %s", timeout)
+		}
+
+		// Handle callback execution result
+		if err != nil {
+			// Log error
+			e.eventBus.Emit(&ChainEvent{
+				Type:      ChainEventStepFailed,
+				ChainID:   chain.ID,
+				StepID:    step.ID,
+				Timestamp: time.Now(),
+				Metadata: map[string]interface{}{
+					"step_type": string(step.Type),
+					"callback":  callbackName,
+					"error":     err.Error(),
+				},
+			})
+
 			return fmt.Errorf("callback execution failed: %w", err)
 		}
 
-		// Log callback execution
+		// Log successful callback execution
 		e.eventBus.Emit(&ChainEvent{
 			Type:      ChainEventStepCompleted,
 			ChainID:   chain.ID,
@@ -1348,6 +1409,8 @@ const (
 	ChainEventStepCompleted ChainEventType = "step_completed"
 	ChainEventStepFailed    ChainEventType = "step_failed"
 	ChainEventStepRetry     ChainEventType = "step_retry"
+	ChainEventLog           ChainEventType = "log"
+	ChainEventNotification  ChainEventType = "notification"
 )
 
 // ChainEvent represents a chain event
@@ -1567,4 +1630,85 @@ func ScriptCondition(script string) *StepCondition {
 		Type:   ConditionTypeScript,
 		Script: script,
 	}
+}
+
+// loadDynamicCallback attempts to load a callback function dynamically
+func (e *JobChainExecutor) loadDynamicCallback(callbackName string) (func(map[string]interface{}) error, error) {
+	// This is a Laravel-style implementation for dynamically loading callbacks
+	// In a real implementation, this could:
+	// 1. Load from a plugin system
+	// 2. Look up in a database
+	// 3. Use reflection to find registered callbacks in the codebase
+	// 4. Load from a script file
+
+	// For now, we'll implement a basic registry of common callbacks
+	commonCallbacks := map[string]func(map[string]interface{}) error{
+		"log": func(ctx map[string]interface{}) error {
+			// Simple logging callback
+			message := "Chain callback executed"
+			if msgVal, ok := ctx["message"].(string); ok {
+				message = msgVal
+			}
+
+			// Log the message using the event bus
+			if e.eventBus != nil {
+				e.eventBus.Emit(&ChainEvent{
+					Type:      ChainEventLog,
+					ChainID:   fmt.Sprintf("%v", ctx["chain_id"]),
+					StepID:    fmt.Sprintf("%v", ctx["step_id"]),
+					Timestamp: time.Now(),
+					Metadata: map[string]interface{}{
+						"message": message,
+					},
+				})
+			}
+			return nil
+		},
+		"notify": func(ctx map[string]interface{}) error {
+			// Simple notification callback
+			// In a real implementation, this would send an actual notification
+			if e.eventBus != nil {
+				e.eventBus.Emit(&ChainEvent{
+					Type:      ChainEventNotification,
+					ChainID:   fmt.Sprintf("%v", ctx["chain_id"]),
+					StepID:    fmt.Sprintf("%v", ctx["step_id"]),
+					Timestamp: time.Now(),
+					Metadata: map[string]interface{}{
+						"message": ctx["message"],
+					},
+				})
+			}
+			return nil
+		},
+		"update_context": func(ctx map[string]interface{}) error {
+			// Update the shared context with values from metadata
+			if sharedCtx, ok := ctx["shared_context"].(map[string]interface{}); ok {
+				if metadata, ok := ctx["metadata"].(map[string]interface{}); ok {
+					if updates, ok := metadata["context_updates"].(map[string]interface{}); ok {
+						for k, v := range updates {
+							sharedCtx[k] = v
+						}
+					}
+				}
+			}
+			return nil
+		},
+	}
+
+	// Check if we have a built-in callback with this name
+	if callback, exists := commonCallbacks[callbackName]; exists {
+		return callback, nil
+	}
+
+	// Try to parse callback name for a method call
+	if strings.Contains(callbackName, "::") {
+		parts := strings.Split(callbackName, "::")
+		if len(parts) == 2 {
+			// This could be a class::method style callback
+			// In a real implementation, you would use reflection to find and call the method
+			return nil, fmt.Errorf("class method callbacks not implemented: %s", callbackName)
+		}
+	}
+
+	return nil, fmt.Errorf("callback not found: %s", callbackName)
 }

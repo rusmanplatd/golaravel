@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -331,6 +332,23 @@ func (f JobEventListenerFunc) Handle(ctx context.Context, event JobEvent) error 
 	return f(ctx, event)
 }
 
+// EventDispatchError represents an error that occurred during event dispatching
+type EventDispatchError struct {
+	EventName string  `json:"event_name"`
+	Errors    []error `json:"errors"`
+	Message   string  `json:"message"`
+}
+
+// Error implements the error interface
+func (e *EventDispatchError) Error() string {
+	return e.Message
+}
+
+// Unwrap returns the underlying errors
+func (e *EventDispatchError) Unwrap() []error {
+	return e.Errors
+}
+
 // Job Event Dispatcher
 
 // JobEventDispatcher manages job event dispatching
@@ -365,11 +383,31 @@ func (d *JobEventDispatcher) Dispatch(ctx context.Context, event JobEvent) error
 		return nil
 	}
 
+	var errs []error
+
+	// Dispatch the event to all listeners, collecting errors
 	for _, listener := range listeners {
 		if err := listener.Handle(ctx, event); err != nil {
-			// Log error but continue with other listeners
-			// TODO: In a real implementation, you might want to handle this differently
-			continue
+			// Collect the error but continue with other listeners
+			// This is the Laravel-style approach - continue processing but track failures
+			errs = append(errs, fmt.Errorf("listener error for event %s: %w", event.GetName(), err))
+		}
+	}
+
+	// If we collected any errors, combine them into a single error
+	if len(errs) > 0 {
+		// Create a combined error message
+		var errMsgs []string
+		for _, err := range errs {
+			errMsgs = append(errMsgs, err.Error())
+		}
+
+		// Create a structured error with all the individual errors
+		return &EventDispatchError{
+			EventName: event.GetName(),
+			Errors:    errs,
+			Message: fmt.Sprintf("failed to dispatch event %s to %d listeners: %s",
+				event.GetName(), len(errs), strings.Join(errMsgs, "; ")),
 		}
 	}
 

@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"github.com/rusman-plat-d/golaravel/internal/queue"
 	"github.com/spf13/cobra"
 )
@@ -534,19 +537,58 @@ func (h *QueueHealthChecker) checkDatabaseConnectivity(ctx context.Context) *Hea
 		}
 	}
 
-	// TODO: In a real implementation, we would use the database driver to check connectivity
-	// For example with SQL databases:
-	// db, err := sql.Open("postgres", dbHost)
-	// if err != nil {
-	//     isConnected = false
-	//     errorMsg = err.Error()
-	// }
-	// err = db.PingContext(ctx)
-	// if err != nil {
-	//     isConnected = false
-	//     errorMsg = err.Error()
-	// }
-	// defer db.Close()
+	// Check database connectivity using the appropriate driver
+	if dbDriver != "" && dbHost != "" {
+		// Parse database connection string to determine driver type
+		var driverName string
+		if strings.HasPrefix(dbHost, "postgres://") || strings.HasPrefix(dbHost, "postgresql://") {
+			driverName = "postgres"
+		} else if strings.HasPrefix(dbHost, "mysql://") {
+			driverName = "mysql"
+		} else if strings.HasPrefix(dbHost, "sqlite://") || strings.HasPrefix(dbHost, "file:") || strings.HasSuffix(dbHost, ".db") || strings.HasSuffix(dbHost, ".sqlite") || strings.HasSuffix(dbHost, ".sqlite3") {
+			driverName = "sqlite3"
+		} else {
+			// Default to postgres if we can't determine
+			driverName = "postgres"
+		}
+
+		// Open database connection
+		db, err := sql.Open(driverName, dbHost)
+		if err != nil {
+			isConnected = false
+			errorMsg = err.Error()
+		} else {
+			// Set connection pool parameters
+			db.SetMaxOpenConns(25)
+			db.SetMaxIdleConns(5)
+			db.SetConnMaxLifetime(5 * time.Minute)
+
+			// Try to ping the database
+			pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+
+			pingStart := time.Now()
+			err = db.PingContext(pingCtx)
+			responseTime = time.Since(pingStart)
+
+			if err != nil {
+				isConnected = false
+				errorMsg = err.Error()
+			}
+
+			// Get connection pool stats
+			stats := db.Stats()
+			poolStatus = fmt.Sprintf("open=%d idle=%d inUse=%d",
+				stats.OpenConnections,
+				stats.Idle,
+				stats.InUse)
+
+			defer db.Close()
+		}
+	} else {
+		isConnected = false
+		errorMsg = "No database configuration found"
+	}
 
 	status := "healthy"
 	message := "Database connection is healthy"
@@ -612,19 +654,73 @@ func (h *QueueHealthChecker) checkRedisConnectivity(ctx context.Context) *Health
 		}
 	}
 
-	// TODO: In a real implementation, we would connect to Redis and check connectivity
-	// For example:
-	// client := redis.NewClient(&redis.Options{
-	//     Addr:     fmt.Sprintf("%s:%s", redisHost, redisPort),
-	//     Password: "", // Redis password
-	//     DB:       0,  // Default DB
-	// })
-	// _, err := client.Ping(ctx).Result()
-	// if err != nil {
-	//     isConnected = false
-	//     errorMsg = err.Error()
-	// }
-	// defer client.Close()
+	// Connect to Redis and check connectivity
+	if redisHost != "" {
+		// Parse Redis connection options from connection string
+		var password string
+		var db int
+
+		// Check if connection string contains password or DB
+		if strings.Contains(redisHost, "@") {
+			// Format: password@host:port
+			parts := strings.Split(redisHost, "@")
+			if len(parts) == 2 {
+				password = parts[0]
+				redisHost = parts[1]
+			}
+		}
+
+		// Check if DB is specified
+		if strings.Contains(redisHost, "/") {
+			// Format: host:port/db
+			parts := strings.Split(redisHost, "/")
+			if len(parts) == 2 {
+				redisHost = parts[0]
+				dbStr := parts[1]
+				if dbNum, err := strconv.Atoi(dbStr); err == nil {
+					db = dbNum
+				}
+			}
+		}
+
+		// Create Redis client
+		client := redis.NewClient(&redis.Options{
+			Addr:     fmt.Sprintf("%s:%s", redisHost, redisPort),
+			Password: password,
+			DB:       db,
+		})
+
+		// Set context with timeout
+		pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		// Ping Redis
+		pingStart := time.Now()
+		_, err := client.Ping(pingCtx).Result()
+		responseTime = time.Since(pingStart)
+
+		if err != nil {
+			isConnected = false
+			errorMsg = err.Error()
+		} else {
+			// Get Redis info
+			info, err := client.Info(pingCtx, "memory").Result()
+			if err == nil {
+				// Parse memory usage
+				for _, line := range strings.Split(info, "\r\n") {
+					if strings.HasPrefix(line, "used_memory_human:") {
+						memoryUsage = strings.TrimPrefix(line, "used_memory_human:")
+						break
+					}
+				}
+			}
+		}
+
+		defer client.Close()
+	} else {
+		isConnected = false
+		errorMsg = "No Redis configuration found"
+	}
 
 	status := "healthy"
 	message := "Redis connection is healthy"
