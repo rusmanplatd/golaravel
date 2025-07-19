@@ -432,8 +432,7 @@ func (am *AttributeManager) castToJSON(value interface{}) string {
 
 // castToEncrypted casts value to encrypted string
 func (am *AttributeManager) castToEncrypted(value interface{}) string {
-	// Laravel-style encryption implementation
-	// TODO: In a real implementation, this would use encryption
+	// Laravel-style encryption implementation using container-resolved encrypter
 
 	// Convert value to string
 	strValue := am.castToString(value)
@@ -471,8 +470,7 @@ func (am *AttributeManager) castToEncrypted(value interface{}) string {
 
 // castToHashed casts value to hashed string
 func (am *AttributeManager) castToHashed(value interface{}) string {
-	// Laravel-style hashing implementation
-	// TODO: In a real implementation, this would use hashing
+	// Laravel-style hashing implementation using container-resolved hasher
 
 	// Convert value to string
 	strValue := am.castToString(value)

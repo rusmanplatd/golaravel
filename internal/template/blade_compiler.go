@@ -2,7 +2,9 @@ package template
 
 import (
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/rusman-plat-d/golaravel/internal/logger"
@@ -75,17 +77,122 @@ func (c *BladeCompiler) initializeSourceMap(template *BladeTemplate) {
 
 // buildSourceMap builds the final source map after compilation
 func (c *BladeCompiler) buildSourceMap(template *BladeTemplate, compiledContent string) {
-	// This is a simplified source map implementation
-	// TODO: In a real implementation, you'd track line transformations throughout compilation
+	// Laravel-style source map implementation that tracks line transformations
 	compiledLines := strings.Split(compiledContent, "\n")
+	originalLines := strings.Split(template.Content, "\n")
 
-	// Update line map based on compiled content
-	for i := range compiledLines {
-		// Simple mapping - in practice, this would be more sophisticated
-		if i+1 < len(template.LineMap) {
-			template.LineMap[i+1] = i + 1
+	// Initialize a new line map
+	newLineMap := make(map[int]int)
+
+	// Track line transformations using directive markers
+	directiveMarkers := c.extractDirectiveMarkers(compiledContent)
+
+	for compiledLine, originalLine := range directiveMarkers {
+		// Map the compiled line number to the original line number
+		newLineMap[compiledLine] = originalLine
+
+		// Calculate offset for lines between markers
+		nextCompiledLine := c.findNextMarkerLine(directiveMarkers, compiledLine)
+		nextOriginalLine := c.findNextMarkerLine(reverseMap(directiveMarkers), originalLine)
+
+		if nextCompiledLine > compiledLine && nextOriginalLine > originalLine {
+			// Calculate lines between markers
+			compiledLinesBetween := nextCompiledLine - compiledLine - 1
+			originalLinesBetween := nextOriginalLine - originalLine - 1
+
+			// Calculate line offset
+			if compiledLinesBetween > 0 && originalLinesBetween > 0 {
+				lineRatio := float64(originalLinesBetween) / float64(compiledLinesBetween)
+
+				// Map intermediate lines
+				for i := 1; i <= compiledLinesBetween; i++ {
+					mappedLine := originalLine + int(math.Round(float64(i)*lineRatio))
+					if mappedLine <= len(originalLines) {
+						newLineMap[compiledLine+i] = mappedLine
+					}
+				}
+			}
 		}
 	}
+
+	// Fill in any unmapped lines using nearest mapped line
+	for i := 1; i <= len(compiledLines); i++ {
+		if _, exists := newLineMap[i]; !exists {
+			newLineMap[i] = c.findNearestMappedLine(newLineMap, i)
+		}
+	}
+
+	// Update template line map
+	template.LineMap = newLineMap
+}
+
+// extractDirectiveMarkers finds directive markers in compiled content
+func (c *BladeCompiler) extractDirectiveMarkers(content string) map[int]int {
+	markers := make(map[int]int)
+
+	// Extract line markers from directive comments
+	lineMarkerRegex := regexp.MustCompile(`{{-- line:(\d+) --}}`)
+	lines := strings.Split(content, "\n")
+
+	for i, line := range lines {
+		matches := lineMarkerRegex.FindStringSubmatch(line)
+		if len(matches) > 1 {
+			if originalLine, err := strconv.Atoi(matches[1]); err == nil {
+				markers[i+1] = originalLine
+			}
+		}
+	}
+
+	return markers
+}
+
+// findNextMarkerLine finds the next line with a marker
+func (c *BladeCompiler) findNextMarkerLine(markers map[int]int, currentLine int) int {
+	nextLine := len(markers) + 1 // Default to beyond the end
+
+	for line := range markers {
+		if line > currentLine && line < nextLine {
+			nextLine = line
+		}
+	}
+
+	return nextLine
+}
+
+// findNearestMappedLine finds the nearest mapped line
+func (c *BladeCompiler) findNearestMappedLine(lineMap map[int]int, line int) int {
+	// Try lines before
+	for i := line; i >= 1; i-- {
+		if originalLine, exists := lineMap[i]; exists {
+			return originalLine
+		}
+	}
+
+	// Try lines after
+	maxLine := 0
+	for mappedLine := range lineMap {
+		if mappedLine > maxLine {
+			maxLine = mappedLine
+		}
+	}
+
+	for i := line + 1; i <= maxLine; i++ {
+		if originalLine, exists := lineMap[i]; exists {
+			return originalLine
+		}
+	}
+
+	// Default to line number if no mapping found
+	return line
+}
+
+// reverseMap reverses a map's keys and values
+func reverseMap(m map[int]int) map[int]int {
+	reversed := make(map[int]int)
+	for k, v := range m {
+		reversed[v] = k
+	}
+	return reversed
 }
 
 // optimizeOutput applies various optimizations to the compiled template

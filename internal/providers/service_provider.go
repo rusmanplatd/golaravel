@@ -339,14 +339,26 @@ func (r *ProviderRegistry) discoverFromComposer(composerPath string) error {
 	if composer.Extra.Laravel.Providers != nil {
 		for _, providerClass := range composer.Extra.Laravel.Providers {
 			// Laravel-style provider instantiation
-			// TODO: Implement provider instantiation
+			// Resolve provider instance from container if available
+			var provider ServiceProvider
+			if r.container.Bound(providerClass) {
+				instance, err := r.container.Make(providerClass)
+				if err == nil {
+					if p, ok := instance.(ServiceProvider); ok {
+						provider = p
+					}
+				}
+			}
 
-			// Create provider instance using reflection
-			provider, err := createProviderFromClassName(providerClass)
-			if err != nil {
-				// Log error but continue with other providers
-				log.Printf("Failed to instantiate provider %s: %v", providerClass, err)
-				continue
+			// If not resolved from container, create using reflection
+			if provider == nil {
+				var err error
+				provider, err = createProviderFromClassName(providerClass)
+				if err != nil {
+					// Log error but continue with other providers
+					log.Printf("Failed to instantiate provider %s: %v", providerClass, err)
+					continue
+				}
 			}
 
 			// Register the provider
@@ -374,23 +386,37 @@ func (r *ProviderRegistry) discoverFromGolaravel(golaravelPath string) error {
 	// Register providers from the package
 	for _, providerConfig := range config.Providers {
 		// Laravel-style provider instantiation
-		// TODO: Implement provider instantiation
+		// First try to resolve from container by class name
+		var provider ServiceProvider
+		if r.container.Bound(providerConfig.Class) {
+			instance, err := r.container.Make(providerConfig.Class)
+			if err == nil {
+				if p, ok := instance.(ServiceProvider); ok {
+					provider = p
+				}
+			}
+		}
 
-		// Create provider instance using reflection
-		provider, err := createProviderFromClassName(providerConfig.Class)
-		if err != nil {
-			// Log error but continue with other providers
-			log.Printf("Failed to instantiate provider %s: %v", providerConfig.Class, err)
-			continue
+		// If not resolved from container, create using reflection
+		if provider == nil {
+			var err error
+			provider, err = createProviderFromClassName(providerConfig.Class)
+			if err != nil {
+				// Log error but continue with other providers
+				log.Printf("Failed to instantiate provider %s: %v", providerConfig.Class, err)
+				continue
+			}
 		}
 
 		// Set provider properties from config
 		if baseProvider, ok := provider.(interface {
 			SetDeferred(bool) *BaseServiceProvider
 			SetProvides([]string) *BaseServiceProvider
+			SetDependencies([]string) *BaseServiceProvider
 		}); ok {
 			baseProvider.SetDeferred(providerConfig.Deferred)
 			baseProvider.SetProvides(providerConfig.Provides)
+			baseProvider.SetDependencies(providerConfig.Dependencies)
 		}
 
 		// Register the provider

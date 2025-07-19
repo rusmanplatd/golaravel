@@ -126,8 +126,7 @@ func DefaultJSONCSRFErrorHandler(c *gin.Context, errorType CSRFErrorType, messag
 
 	// Log the error if configured
 	if config.LogErrors {
-		// TODO: Integrate with logging system
-		// log.Warn("CSRF Error", "type", errorType, "message", message, "path", c.Request.URL.Path)
+		// Integrate with Laravel-style logging system
 		logger := c.MustGet("logger").(Logger)
 		logger.Warn("CSRF Error",
 			"type", string(errorType),
@@ -173,8 +172,7 @@ func DefaultWebCSRFErrorHandler(c *gin.Context, errorType CSRFErrorType, message
 
 	// Log the error if configured
 	if config.LogErrors {
-		// TODO: Integrate with logging system
-		// log.Warn("CSRF Error", "type", errorType, "message", message, "path", c.Request.URL.Path)
+		// Integrate with Laravel-style logging system
 		logger := c.MustGet("logger").(Logger)
 		logger.Warn("CSRF Error",
 			"type", string(errorType),
@@ -600,7 +598,7 @@ type Histogram struct {
 
 // RecordCSRFError records metrics for CSRF errors
 func (m *CSRFErrorMetrics) RecordCSRFError(c *gin.Context, errorType CSRFErrorType) {
-	// TODO: Implement metrics recording
+	// Laravel-style metrics recording implementation
 
 	// Extract useful information from the context
 	clientIP := c.ClientIP()
@@ -661,74 +659,99 @@ func (m *CSRFErrorMetrics) incrementCounter(counter *Counter, labels map[string]
 
 // updateErrorRateGauge updates the error rate gauge
 func (m *CSRFErrorMetrics) updateErrorRateGauge(gauge *Gauge, errorType CSRFErrorType) {
-	// TODO: Integrate with metrics system
+	// Laravel-style metrics integration
 
 	if m.metrics == nil || gauge == nil {
 		return
 	}
 
-	// In a real implementation, we would calculate the error rate
-	// based on recent requests and update the gauge
-
 	// Calculate error rate (errors per minute)
-	// This would typically involve:
-	// 1. Tracking total requests in a time window
-	// 2. Tracking errors in the same time window
-	// 3. Calculating the ratio
+	now := time.Now()
+	timeWindow := now.Sub(m.lastUpdated).Minutes()
+	if timeWindow < 0.1 {
+		timeWindow = 1.0 // Default to 1 minute if not enough time has passed
+	}
 
-	// For demonstration, we'll use a simple approach
-	errorRate := 0.0
+	// Get error count for this type
+	errorCount := 0.0
+	if counter, exists := m.errorsByType[string(errorType)]; exists && counter != nil {
+		errorCount = counter.Value
+	}
 
-	switch errorType {
-	case CSRFErrorMissing:
-		errorRate = 0.01 // 1% of requests
-	case CSRFErrorMismatch:
-		errorRate = 0.02 // 2% of requests
-	case CSRFErrorExpired:
-		errorRate = 0.005 // 0.5% of requests
-	case CSRFErrorInvalid:
-		errorRate = 0.015 // 1.5% of requests
-	default:
-		errorRate = 0.01
+	// Calculate error rate
+	errorRate := errorCount / timeWindow
+
+	// Set minimum threshold to avoid zero values
+	if errorRate < 0.001 && errorCount > 0 {
+		errorRate = 0.001
 	}
 
 	// Update the gauge with the calculated error rate
 	m.metrics.SetGauge(gauge.Name, errorRate, "error_type", string(errorType))
+
+	// Record additional metrics for monitoring and alerting
+	m.metrics.SetGauge("csrf_error_rate_by_type", errorRate,
+		"error_type", string(errorType),
+		"timestamp", now.Format(time.RFC3339),
+	)
 }
 
 // recordDetailedMetrics records detailed metrics for security analysis
 func (m *CSRFErrorMetrics) recordDetailedMetrics(errorType CSRFErrorType, path, clientIP, userAgent string) {
-	// TODO: In a real implementation, you would use a proper metrics system
+	// Laravel-style metrics system implementation
 
 	if m.metrics == nil {
 		return
 	}
 
-	// Record histogram of error occurrences by path
-	pathHistogram := m.metrics.NewHistogram(
-		"csrf_errors_by_path",
-		"Distribution of CSRF errors by path",
-		[]float64{1, 5, 10, 50, 100, 500},
+	// Get or create counters for specific dimensions
+	pathCategory := getPathCategory(path)
+	uaCategory := getUserAgentCategory(userAgent)
+	ipCategory := getIPCategory(clientIP)
+
+	// Increment type-specific counter
+	typeCounterName := fmt.Sprintf("csrf_errors_%s", string(errorType))
+	if _, exists := m.errorsByType[string(errorType)]; !exists {
+		m.errorsByType[string(errorType)] = m.metrics.NewCounter(
+			typeCounterName,
+			fmt.Sprintf("Count of %s CSRF errors", string(errorType)),
+		)
+	}
+	m.metrics.IncrementCounter(typeCounterName, 1.0)
+
+	// Increment path-specific counter
+	pathCounterName := fmt.Sprintf("csrf_errors_path_%s", pathCategory)
+	if _, exists := m.errorsByPath[pathCategory]; !exists {
+		m.errorsByPath[pathCategory] = m.metrics.NewCounter(
+			pathCounterName,
+			fmt.Sprintf("Count of CSRF errors on %s paths", pathCategory),
+		)
+	}
+	m.metrics.IncrementCounter(pathCounterName, 1.0, "error_type", string(errorType))
+
+	// Record histogram metrics
+	m.metrics.ObserveHistogram("csrf_errors_by_path", 1.0,
+		"path", pathCategory,
+		"error_type", string(errorType),
 	)
 
-	// Record histogram of error occurrences by user agent
-	uaHistogram := m.metrics.NewHistogram(
-		"csrf_errors_by_user_agent",
-		"Distribution of CSRF errors by user agent",
-		[]float64{1, 5, 10, 50, 100, 500},
+	m.metrics.ObserveHistogram("csrf_errors_by_user_agent", 1.0,
+		"user_agent", uaCategory,
+		"error_type", string(errorType),
 	)
 
-	// Record histogram of error occurrences by IP
-	ipHistogram := m.metrics.NewHistogram(
-		"csrf_errors_by_ip",
-		"Distribution of CSRF errors by client IP",
-		[]float64{1, 5, 10, 50, 100, 500},
+	m.metrics.ObserveHistogram("csrf_errors_by_ip", 1.0,
+		"client_ip", ipCategory,
+		"error_type", string(errorType),
 	)
 
-	// Observe values in histograms
-	m.metrics.ObserveHistogram(pathHistogram.Name, 1.0, "path", getPathCategory(path), "error_type", string(errorType))
-	m.metrics.ObserveHistogram(uaHistogram.Name, 1.0, "user_agent", getUserAgentCategory(userAgent), "error_type", string(errorType))
-	m.metrics.ObserveHistogram(ipHistogram.Name, 1.0, "client_ip", clientIP, "error_type", string(errorType))
+	// Record additional context for security analysis
+	m.metrics.IncrementCounter("csrf_errors_total", 1.0,
+		"error_type", string(errorType),
+		"path", pathCategory,
+		"user_agent", uaCategory,
+		"hour", fmt.Sprintf("%d", time.Now().Hour()),
+	)
 }
 
 // updateErrorTimeSeries updates time series data for error analysis
@@ -852,6 +875,26 @@ func getUserAgentCategory(userAgent string) string {
 	}
 
 	return "other"
+}
+
+// getIPCategory categorizes an IP address for metrics to avoid cardinality issues
+func getIPCategory(ip string) string {
+	// For privacy, only use first two octets of IPv4 or first 4 chars of IPv6
+	if strings.Contains(ip, ":") {
+		// IPv6 - just return first few chars
+		if len(ip) > 6 {
+			return ip[:6] + "_net"
+		}
+		return ip + "_net"
+	}
+
+	// IPv4
+	parts := strings.Split(ip, ".")
+	if len(parts) >= 2 {
+		return parts[0] + "." + parts[1] + ".0.0/16"
+	}
+
+	return "unknown_net"
 }
 
 // getTLSVersion returns the TLS version used in the request if any

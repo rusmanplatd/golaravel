@@ -13,6 +13,35 @@ var (
 	ErrServiceNotFound = errors.New("service not found")
 )
 
+// Global container instance
+var instance *Container
+var instanceMu sync.RWMutex
+
+// GetInstance returns the global container instance
+func GetInstance() *Container {
+	instanceMu.RLock()
+	if instance != nil {
+		defer instanceMu.RUnlock()
+		return instance
+	}
+	instanceMu.RUnlock()
+
+	// Create a new container if none exists
+	instanceMu.Lock()
+	defer instanceMu.Unlock()
+	if instance == nil {
+		instance = NewContainer()
+	}
+	return instance
+}
+
+// SetInstance sets the global container instance
+func SetInstance(container *Container) {
+	instanceMu.Lock()
+	defer instanceMu.Unlock()
+	instance = container
+}
+
 // Container manages dependency injection for the application
 type Container struct {
 	bindings           map[string]binding

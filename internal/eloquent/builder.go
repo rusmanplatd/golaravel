@@ -1206,26 +1206,48 @@ func (b *Builder) Lock(lock ...string) *Builder {
 	}
 
 	// Laravel-style locking implementation
-	// TODO: Use lockType when implementing actual locking
-
-	// Apply the lock clause to the query
-	if lockType == "FOR UPDATE" {
+	switch lockType {
+	case "FOR UPDATE":
 		b.query = b.query.Clauses(&clause.Locking{Strength: "UPDATE"})
-	} else if lockType == "LOCK IN SHARE MODE" || lockType == "FOR SHARE" {
+	case "LOCK IN SHARE MODE", "FOR SHARE":
 		b.query = b.query.Clauses(&clause.Locking{Strength: "SHARE"})
-	} else if lockType == "SKIP LOCKED" {
+	case "SKIP LOCKED":
 		b.query = b.query.Clauses(&clause.Locking{
 			Strength: "UPDATE",
 			Options:  "SKIP LOCKED",
 		})
-	} else if lockType == "NOWAIT" {
+	case "NOWAIT":
 		b.query = b.query.Clauses(&clause.Locking{
 			Strength: "UPDATE",
 			Options:  "NOWAIT",
 		})
-	} else {
-		// Custom lock clause
-		b.query = b.query.Set("gorm:query_option", lockType)
+	default:
+		// Custom lock clause - parse the lockType string to extract strength and options
+		parts := strings.Fields(lockType)
+		if len(parts) >= 2 && (parts[0] == "FOR" || parts[0] == "LOCK") {
+			strength := "UPDATE"
+			options := ""
+
+			if parts[1] == "SHARE" || parts[1] == "IN" && len(parts) >= 3 && parts[2] == "SHARE" {
+				strength = "SHARE"
+			}
+
+			// Extract options like NOWAIT or SKIP LOCKED
+			for i := 2; i < len(parts); i++ {
+				if parts[i] == "NOWAIT" || parts[i] == "SKIP" && i+1 < len(parts) && parts[i+1] == "LOCKED" {
+					options = strings.Join(parts[i:], " ")
+					break
+				}
+			}
+
+			b.query = b.query.Clauses(&clause.Locking{
+				Strength: strength,
+				Options:  options,
+			})
+		} else {
+			// If the format is not recognized, use as raw SQL option
+			b.query = b.query.Set("gorm:query_option", lockType)
+		}
 	}
 
 	return b
